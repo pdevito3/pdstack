@@ -364,7 +364,7 @@
       "path": "plugins/pstack/skills/poteto-help/SKILL.md",
       "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
       "status": "modified",
-      "why": "Points /bro to wait-what, names writing-for-agents in place of plugin-dev:skill-development, and adds the merge-risk, show-me, and ablate rows to the skill table and its sentence to the review bullets. Links the model and routing questions to setup-pdstack's inline Other runtimes section in place of `references/runtimes.md`, which pdstack does not copy. Says that the router Playbooks section lists the playbooks by name, because the shorter router no longer says when each applies. Drops the Codex and Pi mapping paragraph and the `session hook: off` sentence, because pdstack v1 supports Claude Code only. Adds Keep pdstack current and how to run a named skill."
+      "why": "Points /bro to wait-what, names writing-for-agents in place of plugin-dev:skill-development, and adds the merge-risk, show-me, and ablate rows to the skill table and its sentence to the review bullets. Links the model and routing questions to setup-pdstack's inline Other runtimes section in place of `references/runtimes.md`, which pdstack does not copy. Says that the router Playbooks section lists the playbooks by name, because the shorter router no longer says when each applies. Drops the Codex and Pi mapping paragraph and the `session hook: off` sentence, because pdstack v1 supports Claude Code only. Names the Wayfinder playbook beside Multi-phase plan. Adds Keep pdstack current and how to run a named skill."
     },
     "plugins/pdstack/skills/pdstack/playbooks/authoring-a-skill.md": {
       "source": "michael-denyer/pstack-claude",
@@ -433,7 +433,7 @@
       "path": "plugins/pstack/skills/poteto-mode/playbooks/multi-phase-plan.md",
       "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
       "status": "modified",
-      "why": "Writes the plan under `planPath` from `.agents/pdstack.json` unless the operator names a path. Names the execution playbook in the plan's opening, autopilot-stack when a PR builds on another and autopilot-full when each PR stands alone, because the shortened plan no longer names one. Step 2 sends questions that need more than one session to the Wayfinder playbook, and takes a cleared wayfinder map as input."
+      "why": "Writes the plan under `planPath` from `.agents/pdstack.json` unless the operator names a path. Names the execution playbook in the plan's opening, autopilot-stack when a PR builds on another and autopilot-full when each PR stands alone, because the shortened plan no longer names one. Step 2 takes a wayfinder map as input, puts a new question that needs more than one session on that map, and without a map sends such questions to the Wayfinder playbook."
     },
     "plugins/pdstack/skills/pdstack/playbooks/opening-a-pr.md": {
       "source": "michael-denyer/pstack-claude",

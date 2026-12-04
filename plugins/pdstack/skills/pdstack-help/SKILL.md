@@ -127,7 +127,7 @@ Playbooks are step lists inside `/pdstack`, not skills, so they have no slash co
 
 Without `/pdstack`, a phrase such as "babysit this pr" can start pstack's standalone [`/babysit`](../babysit/SKILL.md) skill instead. The [Playbooks section](../pdstack/SKILL.md#playbooks) lists every playbook by name. Read [Babysit](../pdstack/playbooks/babysit.md) or [Shipping](../pdstack/playbooks/shipping.md) for the port's PR workflow.
 
-pstack has no planning skill. Claude Code's plan mode works alongside it. For work that spans phases or stacked PRs, asking `/pdstack` for a plan runs the [Multi-phase plan playbook](../pdstack/playbooks/multi-phase-plan.md), which writes the plan and doesn't implement it. For a design question, the Prototype playbook or `/architect` settles it in code first.
+pstack has no planning skill. Claude Code's plan mode works alongside it. For work that spans phases or stacked PRs, asking `/pdstack` for a plan runs the [Multi-phase plan playbook](../pdstack/playbooks/multi-phase-plan.md), which writes the plan and doesn't implement it. When the open questions need more than one session to settle, the [Wayfinder playbook](../pdstack/playbooks/wayfinder.md) charts them as a map of decision tickets first. For a design question, the Prototype playbook or `/architect` settles it in code first.
 
 Principles are one-rule skills that `/pdstack` reads and cites in its replies. The user rarely invokes one. They steer with the names instead, as in "apply prove it works. show me the real output." On Claude Code the `principle-*` leaves are hidden from the slash menu and `/pdstack` reads them by path; other runtimes may list them in their skill picker. The [Principles index](../pdstack/SKILL.md#principles) lists them.
 
