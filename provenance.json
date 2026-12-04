@@ -433,7 +433,7 @@
       "path": "plugins/pstack/skills/poteto-mode/playbooks/multi-phase-plan.md",
       "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
       "status": "modified",
-      "why": "Writes the plan under `planPath` from `.agents/pdstack.json` unless the operator names a path. Names the execution playbook in the plan's opening, autopilot-stack when a PR builds on another and autopilot-full when each PR stands alone, because the shortened plan no longer names one. Step 2 takes a wayfinder map as input, puts a new question that needs more than one session on that map, and without a map sends such questions to the Wayfinder playbook."
+      "why": "Writes the plan under `planPath` from `.agents/pdstack.json` unless the operator names a path. Names the execution playbook in the plan's opening, autopilot-stack when a PR builds on another and autopilot-full when each PR stands alone, because the shortened plan no longer names one. Step 2 sends a wayfinder map that is not yet clear back to the Wayfinder playbook, takes a cleared map as input, puts a new question that needs more than one session on that map, and without a map sends such questions to the Wayfinder playbook."
     },
     "plugins/pdstack/skills/pdstack/playbooks/opening-a-pr.md": {
       "source": "michael-denyer/pstack-claude",
