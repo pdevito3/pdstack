@@ -982,7 +982,7 @@
       "path": "skills/engineering/setup-matt-pocock-skills/issue-tracker-local.md",
       "sha": "5beb35b040e3de97e54fa9e386d7e42d15c295c2",
       "status": "modified",
-      "why": "Adds the `open` and `closed` statuses and the Close operation, so a ticket that the Wayfinder playbook closes as out of scope leaves the frontier and unblocks its dependents (issue #72). Says that a new ticket starts at `Status: open` and that its title is the `#` heading. Names all five map sections. Drops the link to `triage-labels.md`, which pdstack does not copy."
+      "why": "Adds the `closed` status and the Close operation, so a ticket that the Wayfinder playbook closes as out of scope leaves the frontier, unblocks its dependents, and prompts a review of them (issue #72). Says that a new ticket has no `Status:` line, that a ticket is open until it is `resolved` or `closed`, and that its title is the `#` heading. Names all five map sections with the playbook's headings. Drops the link to `triage-labels.md`, which pdstack does not copy."
     },
     "plugins/pdstack/skills/sharpen/SKILL.md": {
       "source": "michael-denyer/pstack-claude",

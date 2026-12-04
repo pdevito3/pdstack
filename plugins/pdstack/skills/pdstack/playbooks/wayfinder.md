@@ -2,7 +2,7 @@
 
 **You own the map, not the build. The map is the deliverable. It is done when no decision stands between the operator and the destination.**
 
-Use this playbook when the open questions of an effort need more than one session to settle. For each tracker write (map, ticket, blocking edge, frontier query, claim, resolve), use the "Wayfinding operations" section of `docs/agents/issue-tracker.md`. If the doc is absent, use the operations in `../../setup-pdstack/templates/issue-tracker-local.md`. If the doc has no such section, derive the operations from its conventions and tell the operator to rerun `setup-pdstack`. Other sessions can edit the same map. After each edit to the map body, read it again, and apply your change again if it is missing.
+Use this playbook when the open questions of an effort need more than one session to settle. For each tracker write (map, ticket, blocking edge, frontier query, claim, resolve, close), use the "Wayfinding operations" section of `docs/agents/issue-tracker.md`. If the doc is absent, use the operations in `../../setup-pdstack/templates/issue-tracker-local.md`. If the doc has no such section, derive the operations from its conventions and tell the operator to rerun `setup-pdstack`. Other sessions can edit the same map. After each edit to the map body, read it again, and apply your change again if it is missing.
 
 **The map** is one tracker item with these sections:
 
@@ -38,7 +38,7 @@ The operator gives a map, and can name a ticket. A parent that runs several work
    - When open tickets remain, list each claimed ticket and each blocked ticket with its blockers, and stop.
    - When no open ticket remains but Not yet specified has entries, map that fog breadth-first as in Chart step 2. Ticket each patch you can now state sharply, move each patch past the destination to Out of scope, and stop.
 3. Resolve it by its type. Call each skill that Notes names.
-4. Post the answer as the resolution, close the ticket, and append its line to Decisions so far.
+4. Resolve the ticket: post the answer, mark it resolved, and append its line to Decisions so far.
 5. Update the map. Create and wire each new ticket the answer surfaced, and start the research agents for the new frontier. Move each fog patch that is now sharp into a ticket and delete it from Not yet specified. Close each ticket that the answer puts past the destination, with its line in Out of scope. Update or close each ticket that the answer makes wrong.
 6. If no open ticket remains and Not yet specified is empty, the way is clear. When the destination is a change, run **Multi-phase plan** with the map as its input. Otherwise the cleared map is the deliverable. If tickets remain, stop. One session resolves one ticket, research tickets excepted.
 
