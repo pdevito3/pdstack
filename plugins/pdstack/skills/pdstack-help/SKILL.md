@@ -95,6 +95,7 @@ To run a named skill, check its frontmatter first. The user can type a skill wit
 | Turn their own working habits into a personal mode skill | [`/automate-me`](../automate-me/SKILL.md) |
 | Turn what a finished task taught into skill edits | [`/reflect`](../reflect/SKILL.md) |
 | Stop agents from repeating the same mistakes in this repo | [`/correct`](../correct/SKILL.md) |
+| Turn agent docs and skills into checks, and keep only the text that a blinded eval proves earns its context | [`/ablate`](../ablate/SKILL.md) |
 | Find their way around pstack | `/pdstack-help` |
 
 If a skill directory next to this one is missing from the table, read its frontmatter and route by its description. The `principle-*` directories are covered under principles below.
