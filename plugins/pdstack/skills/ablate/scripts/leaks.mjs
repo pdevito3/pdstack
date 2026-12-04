@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 //   node leaks.mjs <clone-root> <transcript.jsonl>
 //
-// Prints the skills and plugins the session loaded, then each tool use that
-// names an absolute path outside the clone. Exits 1 when it finds one.
+// Prints the skills and plugins the session loaded, its permission denials,
+// and each tool use that names an absolute path outside the clone. Exits 1 on
+// a denial or an outside path.
 import { readFileSync, realpathSync } from "node:fs";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -33,13 +34,19 @@ export function leaks(jsonl, cloneRoot) {
 }
 
 export function loaded(jsonl) {
+  let init = null;
+  let denied = 0;
   for (const raw of jsonl.split("\n")) {
+    let record;
     try {
-      const record = JSON.parse(raw);
-      if (record?.type === "system" && record.subtype === "init") return { skills: record.skills ?? [], plugins: (record.plugins ?? []).map((plugin) => plugin.name) };
-    } catch {}
+      record = JSON.parse(raw);
+    } catch {
+      continue;
+    }
+    if (record?.type === "system" && record.subtype === "init") init = { skills: record.skills ?? [], plugins: (record.plugins ?? []).map((plugin) => plugin.name) };
+    if (record?.type === "result") denied += record.permission_denials?.length ?? 0;
   }
-  return null;
+  return init && { ...init, denied };
 }
 
 function main() {
@@ -50,10 +57,10 @@ function main() {
   }
   const jsonl = readFileSync(transcript, "utf8");
   const init = loaded(jsonl);
-  console.log(init ? `skills\t${init.skills.join(",")}\nplugins\t${init.plugins.join(",")}` : "init\tmissing: record with --output-format stream-json --verbose");
+  console.log(init ? `skills\t${init.skills.join(",")}\nplugins\t${init.plugins.join(",")}\ndenied\t${init.denied}` : "init\tmissing: record with --output-format stream-json --verbose");
   const found = leaks(jsonl, realpathSync(cloneRoot));
   for (const line of found) console.log(`outside\t${line}`);
-  if (found.length) process.exit(1);
+  if (found.length || init?.denied) process.exit(1);
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) main();

@@ -68,20 +68,35 @@ export function opensIn(jsonl, paths) {
   return opened;
 }
 
+// Claude Code loads these with no tool use: the root and .claude CLAUDE.md,
+// the files they import with @, and rule files with no paths scope.
+export function alwaysLoaded(files) {
+  const always = new Set();
+  for (const { path, text } of files) {
+    if (path === "CLAUDE.md" || path === ".claude/CLAUDE.md") {
+      always.add(path);
+      for (const [, target] of text.matchAll(/(?:^|\s)@([\w./-]+)/gm)) always.add(target.replace(/^\.\//, ""));
+    }
+    if (/^\.claude\/rules\/.*\.md$/.test(path) && !/^---[\s\S]*?^paths:/m.test(text)) always.add(path);
+  }
+  return always;
+}
+
 export function inventory(files, transcripts) {
+  const always = alwaysLoaded(files);
   const paths = files.map((file) => file.path);
   const opens = transcripts.map((jsonl) => opensIn(jsonl, paths));
   return files.map(({ path, bytes }) => ({
     path,
     bytes,
-    opened: path === "CLAUDE.md" ? "always" : `${opens.filter((set) => set.has(path)).length}/${transcripts.length}`,
+    opened: always.has(path) ? "always" : `${opens.filter((set) => set.has(path)).length}/${transcripts.length}`,
   }));
 }
 
 function main() {
   const transcripts = process.argv.slice(2);
   const tracked = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" }).split("\0").filter(Boolean);
-  const files = tracked.filter((path) => isAgentText(path) && existsSync(path)).map((path) => ({ path, bytes: statSync(path).size }));
+  const files = tracked.filter((path) => isAgentText(path) && existsSync(path)).map((path) => ({ path, bytes: statSync(path).size, text: readFileSync(path, "utf8") }));
   const rows = inventory(files, transcripts.map((file) => readFileSync(file, "utf8")));
   const header = transcripts.length ? "path\tbytes\topened" : "path\tbytes";
   console.log(header);

@@ -37,11 +37,24 @@ test("a read or a command that names a different file with the same ending does 
   ]);
 });
 
-test("the root CLAUDE.md is always loaded, and a nested one loads when the agent works in its folder", () => {
-  const files = [{ path: "CLAUDE.md", bytes: 10 }, { path: "api/CLAUDE.md", bytes: 10 }, { path: "web/CLAUDE.md", bytes: 10 }];
-  assert.deepEqual(inventory(files, [use("Read", { file_path: "/tmp/clone/api/handler.ts" })]), [
-    { path: "CLAUDE.md", bytes: 10, opened: "always" },
-    { path: "api/CLAUDE.md", bytes: 10, opened: "1/1" },
-    { path: "web/CLAUDE.md", bytes: 10, opened: "0/1" },
-  ]);
+test("auto-loaded files are always loaded, and a nested CLAUDE.md loads when the agent works in its folder", () => {
+  const files = [
+    { path: "CLAUDE.md", bytes: 10, text: "See @AGENTS.md first." },
+    { path: "AGENTS.md", bytes: 10, text: "" },
+    { path: ".claude/rules/style.md", bytes: 10, text: "Use tabs." },
+    { path: ".claude/rules/api.md", bytes: 10, text: "---\npaths: src/api/**\n---\nUse zod." },
+    { path: "api/CLAUDE.md", bytes: 10, text: "" },
+    { path: "web/CLAUDE.md", bytes: 10, text: "" },
+  ];
+  assert.deepEqual(
+    inventory(files, [use("Read", { file_path: "/tmp/clone/api/handler.ts" })]).map(({ path, opened }) => [path, opened]),
+    [
+      ["CLAUDE.md", "always"],
+      ["AGENTS.md", "always"],
+      [".claude/rules/style.md", "always"],
+      [".claude/rules/api.md", "0/1"],
+      ["api/CLAUDE.md", "1/1"],
+      ["web/CLAUDE.md", "0/1"],
+    ],
+  );
 });
