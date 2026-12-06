@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.1](https://github.com/pdevito3/pdstack/compare/v0.11.0...v0.11.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* **setup-pdstack:** add a closed status to the local tracker ([#74](https://github.com/pdevito3/pdstack/issues/74)) ([6ddda09](https://github.com/pdevito3/pdstack/commit/6ddda093cb9898212b5a149c77660755d666973b))
+
 ## [0.11.0](https://github.com/pdevito3/pdstack/compare/v0.10.0...v0.11.0) (2026-12-04)
 
 
