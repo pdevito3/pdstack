@@ -18,6 +18,20 @@ To get your local edits into the installed plugin, run `/plugin marketplace upda
 
 On another machine, you can install from GitHub with `/plugin marketplace add pdevito3/pdstack`.
 
+## Portable guidance export
+
+The maintained source for principles, verification skills and selected playbooks is in `core/`. Claude-specific compatibility overlays live in `adapters/claude/`. After changing the core or overlays, run `node tools/sync-core.mjs` to update Claude plugin copies. The tests reject drift and overlays that no longer apply. To make a guidance-only folder for Codex or Infinitary, run:
+
+```sh
+node tools/export-portable.mjs /path/to/new-pdstack-guidance
+```
+
+The destination must not exist. The export currently includes the principles, verification-skill authoring and maintenance, formal verification guidance, and the investigation, refactoring, bug-fix and feature playbooks. It does not include Claude's hooks, scripts or the other Claude playbooks. The portable router asks the current host to use its own tools and to report unavailable verification or review capabilities.
+
+For Codex, place the exported `skills` contents under the project's `.agents/skills/` without overwriting project skills, then use `pdstack-portable`. For Infinitary, the exported folder is a guidance-only runbook candidate; project skills take precedence over runbook skills. The repository root itself is not a runbook because it contains executable source. A Git-hosted runbook must publish the generated folder as the root of a separate Git source; each installed snapshot is updated and approved independently. Exporting does not install a runbook or change app settings.
+
+The Claude plugin remains the entry point for its complete existing behavior. Portable guidance does not yet cover every Claude playbook or helper.
+
 ## Development
 
 To load the working tree directly, start Claude Code with the plugin folder:
@@ -39,7 +53,8 @@ The provenance check clones the upstream repos into `.upstreams/` of the main ch
 
 ## Layout
 
-- `plugins/pdstack/` is the plugin: the `pdstack` router skill and its playbooks, the leaf skills, the principles, the agents, the stack packs, and the scripts.
+- `core/` is the maintained source of shared principles, verification skills and selected playbooks; Claude plugin copies are synchronized with its adapter overlays.
+- `plugins/pdstack/` is the Claude plugin: the `pdstack` router and playbooks, leaf skills, generated principle copies, agents, stack packs, and scripts.
 - `tools/` holds the repo checks. They do not ship in the plugin.
 - `provenance.json` pins each copied file to its upstream commit.
 - `docs/spec/v1.md` is the v1 spec. `CONTEXT.md` defines the vocabulary.
