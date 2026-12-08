@@ -12,8 +12,8 @@ const LOADED_MARKERS = [
   /"type":"read",(?:"\w+":"(?:[^"\\]|\\.)*",)*"path":"(?:[^"\\]|\\.)*?skills(?:\/|\\\\)pdstack(?:\/|\\\\)SKILL\.md"/,
 ];
 
-// A slash command on Claude Code or a `$skill` mention on Codex calls its own skill.
-const SKILL_INVOCATION = /^(?:\/|\$[a-z][\w:-]*(?:\s|$))/;
+const CODEX_SKILL_MENTION = /^\$[a-z][\w:-]*(?:\s|$)/;
+const CODEX_ROLLOUT = /(?:^|[\\/])rollout-[^\\/]*\.jsonl$/;
 
 export const REMINDER = [
   "pdstack is active in this session.",
@@ -22,8 +22,11 @@ export const REMINDER = [
   "A merge, a cleanup, or a fix to an open PR is a request too.",
 ].join(" ");
 
-export function shouldRemind(prompt, transcriptJsonl) {
-  if (typeof prompt !== "string" || SKILL_INVOCATION.test(prompt.trimStart())) return false;
+export function shouldRemind({ prompt, transcript_path }, transcriptJsonl) {
+  if (typeof prompt !== "string") return false;
+  const request = prompt.trimStart();
+  if (request.startsWith("/")) return false;
+  if (CODEX_ROLLOUT.test(transcript_path) && CODEX_SKILL_MENTION.test(request)) return false;
   return LOADED_MARKERS.some((marker) => marker.test(transcriptJsonl));
 }
 
@@ -43,5 +46,5 @@ if (invokedDirectly()) {
   try {
     transcript = readFileSync(event.transcript_path, "utf8");
   } catch {}
-  if (shouldRemind(event.prompt, transcript)) console.log(REMINDER);
+  if (shouldRemind(event, transcript)) console.log(REMINDER);
 }

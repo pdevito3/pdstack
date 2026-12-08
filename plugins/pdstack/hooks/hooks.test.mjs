@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { describe, test } from "node:test";
 
 import { reminder } from "./after-merge.mjs";
@@ -53,18 +53,27 @@ describe("route-follow-up", () => {
   const otherSkill = JSON.stringify({ type: "user", isMeta: true, message: { content: [{ type: "text", text: "Base directory for this skill: /home/u/pdstack/plugins/pdstack/skills/pdstack-help\n\n# Help" }] } });
   const windows = JSON.stringify({ type: "user", isMeta: true, message: { content: [{ type: "text", text: "Base directory for this skill: C:\\u\\pdstack\\plugins\\pdstack\\skills\\pdstack\n\n# Poteto mode" }] } });
 
+  const claude = (prompt) => ({ prompt, transcript_path: "/home/u/.claude/projects/-home-u-repo/5c1485cc-4b04-4647-b85c-db4767769f36.jsonl" });
+  const onCodex = (prompt) => ({ ...codex.userPromptSubmit, prompt });
+
   test("reminds only in a session that loaded the pdstack skill", () => {
-    assert.equal(shouldRemind("now merge it", loaded), true);
-    assert.equal(shouldRemind("now merge it", windows), true);
-    assert.equal(shouldRemind("now merge it", otherSkill), false);
-    assert.equal(shouldRemind("now merge it", ""), false);
+    assert.equal(shouldRemind(claude("now merge it"), loaded), true);
+    assert.equal(shouldRemind(claude("now merge it"), windows), true);
+    assert.equal(shouldRemind(claude("now merge it"), otherSkill), false);
+    assert.equal(shouldRemind(claude("now merge it"), ""), false);
   });
 
-  test("leaves a slash command or a Codex skill mention to its own skill", () => {
-    assert.equal(shouldRemind("/ketchup", loaded), false);
-    assert.equal(shouldRemind("$pdstack:ketchup", loaded), false);
-    assert.equal(shouldRemind("$5 is too much, cut it", loaded), true);
-    assert.equal(shouldRemind("$HOME is wrong in the script", loaded), true);
+  test("leaves a slash command to its own skill", () => {
+    assert.equal(shouldRemind(claude("/ketchup"), loaded), false);
+    assert.equal(shouldRemind(onCodex("/ketchup"), loaded), false);
+  });
+
+  test("leaves a $skill mention to its own skill on Codex only", () => {
+    assert.equal(shouldRemind(onCodex("$pdstack:ketchup"), loaded), false);
+    assert.equal(shouldRemind(onCodex("$5 is too much, cut it"), loaded), true);
+    assert.equal(shouldRemind(onCodex("$HOME is wrong in the script"), loaded), true);
+    assert.equal(shouldRemind(claude("$ref breaks the schema"), loaded), true);
+    assert.equal(shouldRemind(claude("$pdstack:ketchup"), loaded), true);
   });
 
   test("prints the reminder as plain context from the transcript on disk", () => {
@@ -75,6 +84,8 @@ describe("route-follow-up", () => {
       const result = hook("route-follow-up.mjs", { prompt: "clean up the old worktrees", transcript_path: transcript });
       assert.equal(result.status, 0, result.stderr);
       assert.equal(result.stdout.trim(), REMINDER);
+      const dollar = hook("route-follow-up.mjs", { prompt: "$ref breaks the schema", transcript_path: transcript });
+      assert.equal(dollar.stdout.trim(), REMINDER);
       const missing = hook("route-follow-up.mjs", { prompt: "hi", transcript_path: join(dir, "none.jsonl") });
       assert.equal(missing.status, 0, missing.stderr);
       assert.equal(missing.stdout, "");
@@ -85,21 +96,26 @@ describe("route-follow-up", () => {
 
   describe("on a Codex rollout", () => {
     const { sessionMeta, skillList, mention, read } = codex.rollout;
-    const run = (...records) => {
+    const runPrompt = (prompt, ...records) => {
       const dir = mkdtempSync(join(tmpdir(), "route-follow-up-codex-"));
       try {
-        const transcript = join(dir, "rollout.jsonl");
+        const transcript = join(dir, basename(codex.userPromptSubmit.transcript_path));
         writeFileSync(transcript, `${records.map((record) => JSON.stringify(record)).join("\n")}\n`);
-        const result = hook("route-follow-up.mjs", { ...codex.userPromptSubmit, transcript_path: transcript });
+        const result = hook("route-follow-up.mjs", { ...codex.userPromptSubmit, prompt, transcript_path: transcript });
         assert.equal(result.status, 0, result.stderr);
         return result.stdout.trim();
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }
     };
+    const run = (...records) => runPrompt(codex.userPromptSubmit.prompt, ...records);
 
     test("reminds after a $pdstack mention", () => {
       assert.equal(run(sessionMeta, skillList, mention), REMINDER);
+    });
+
+    test("stays quiet for a $pdstack mention in the new prompt", () => {
+      assert.equal(runPrompt("$pdstack:pdstack fix the failing test", sessionMeta, skillList, mention), "");
     });
 
     test("reminds after the model read pdstack's SKILL.md", () => {
