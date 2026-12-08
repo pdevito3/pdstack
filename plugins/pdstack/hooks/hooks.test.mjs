@@ -8,6 +8,8 @@ import { describe, test } from "node:test";
 import { reminder } from "./after-merge.mjs";
 import { REMINDER, shouldRemind } from "./route-follow-up.mjs";
 
+const codex = JSON.parse(readFileSync(join(import.meta.dirname, "codex-fixtures.json"), "utf8"));
+
 const hook = (file, event) =>
   spawnSync(process.execPath, [join(import.meta.dirname, file)], { input: JSON.stringify(event), encoding: "utf8" });
 const bash = (command) => ({ tool_name: "Bash", tool_input: { command } });
@@ -38,6 +40,12 @@ describe("after-merge", () => {
     assert.ok(readFileSync(script, "utf8").includes("post-merge"), script);
     assert.equal(hook("after-merge.mjs", bash("ls")).stdout, "");
   });
+
+  test("names the PR from a Codex PostToolUse payload", () => {
+    const result = hook("after-merge.mjs", codex.postToolUse);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(JSON.parse(result.stdout).hookSpecificOutput.additionalContext, /post-merge-cleanup\.mjs" 58`/);
+  });
 });
 
 describe("route-follow-up", () => {
@@ -52,8 +60,10 @@ describe("route-follow-up", () => {
     assert.equal(shouldRemind("now merge it", ""), false);
   });
 
-  test("leaves a slash command to its own skill", () => {
+  test("leaves a slash command or a Codex skill mention to its own skill", () => {
     assert.equal(shouldRemind("/ketchup", loaded), false);
+    assert.equal(shouldRemind("$pdstack:ketchup", loaded), false);
+    assert.equal(shouldRemind("$5 is too much, cut it", loaded), true);
   });
 
   test("prints the reminder as plain context from the transcript on disk", () => {
@@ -70,5 +80,44 @@ describe("route-follow-up", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  describe("on a Codex rollout", () => {
+    const { sessionMeta, skillList, mention, read } = codex.rollout;
+    const run = (...records) => {
+      const dir = mkdtempSync(join(tmpdir(), "route-follow-up-codex-"));
+      try {
+        const transcript = join(dir, "rollout.jsonl");
+        writeFileSync(transcript, `${records.map((record) => JSON.stringify(record)).join("\n")}\n`);
+        const result = hook("route-follow-up.mjs", { ...codex.userPromptSubmit, transcript_path: transcript });
+        assert.equal(result.status, 0, result.stderr);
+        return result.stdout.trim();
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    };
+
+    test("reminds after a $pdstack mention", () => {
+      assert.equal(run(sessionMeta, skillList, mention), REMINDER);
+    });
+
+    test("reminds after the model read pdstack's SKILL.md", () => {
+      assert.equal(run(sessionMeta, skillList, read), REMINDER);
+    });
+
+    test("stays quiet when the session only lists the skill", () => {
+      assert.equal(run(sessionMeta, skillList), "");
+      const root = /`r2` = `([^`]+)`/.exec(skillList.payload.content[0].text)[1];
+      const fullPaths = structuredClone(skillList);
+      fullPaths.payload.content[0].text = fullPaths.payload.content[0].text.replaceAll("(file: r2/", `(file: ${root}/`);
+      assert.match(fullPaths.payload.content[0].text, /skills\/pdstack\/SKILL\.md/);
+      assert.equal(run(sessionMeta, fullPaths), "");
+    });
+
+    test("reminds for a Windows path", () => {
+      const windows = structuredClone(read);
+      windows.payload.item.parsed_cmd[0].path = "C:\\u\\.codex\\skills\\pdstack\\SKILL.md";
+      assert.equal(run(sessionMeta, skillList, windows), REMINDER);
+    });
   });
 });

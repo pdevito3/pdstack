@@ -3,8 +3,17 @@ import { readFileSync, realpathSync } from "node:fs";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
-// The skill's load record, JSON-escaped in the transcript: "...skills/pdstack\n".
-const PDSTACK_LOADED = /Base directory for this skill: [^"]*?skills(?:\/|\\\\)pdstack\\n/;
+const LOADED_MARKERS = [
+  // Claude Code skill load: "Base directory for this skill: .../skills/pdstack\n".
+  /Base directory for this skill: [^"]*?skills(?:\/|\\\\)pdstack\\n/,
+  // Codex `$pdstack` mention: a user message that opens "<skill>\n<name>...</name>\n<path>.../skills/pdstack/SKILL.md</path>".
+  /<skill>\\n<name>[^<"]*<\/name>\\n<path>[^<"]*?skills(?:\/|\\\\)pdstack(?:\/|\\\\)SKILL\.md<\/path>/,
+  // Codex model read: a parsed_cmd entry {"type":"read",...,"path":".../skills/pdstack/SKILL.md"}.
+  /"type":"read",(?:"\w+":"(?:[^"\\]|\\.)*",)*"path":"(?:[^"\\]|\\.)*?skills(?:\/|\\\\)pdstack(?:\/|\\\\)SKILL\.md"/,
+];
+
+// A slash command on Claude Code or a `$skill` mention on Codex calls its own skill.
+const SKILL_INVOCATION = /^(?:\/|\$[a-z])/i;
 
 export const REMINDER = [
   "pdstack is active in this session.",
@@ -13,9 +22,9 @@ export const REMINDER = [
   "A merge, a cleanup, or a fix to an open PR is a request too.",
 ].join(" ");
 
-export function shouldRemind(prompt, transcript) {
-  if (typeof prompt !== "string" || prompt.trimStart().startsWith("/")) return false;
-  return PDSTACK_LOADED.test(transcript);
+export function shouldRemind(prompt, transcriptJsonl) {
+  if (typeof prompt !== "string" || SKILL_INVOCATION.test(prompt.trimStart())) return false;
+  return LOADED_MARKERS.some((marker) => marker.test(transcriptJsonl));
 }
 
 // node leaves argv[1] unresolved and may set it to a non-file (`node -e ... arg`).
