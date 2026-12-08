@@ -3,12 +3,21 @@ import { parseFrontmatter } from "../lib/skills.mjs";
 
 // Infinitary's admission rules, read from infinitary-labs/infinitary-apps:
 // src/core/runbooks/runbookFiles.ts, src/shared/runbooks.ts, src/core/plugins/pluginSource.ts,
-// src/core/axi/appToolRegistry.ts, and src/core/session/projectResources.ts.
+// src/core/axi/appToolRegistry.ts, src/core/session/projectResources.ts, src/core/plugins/pluginInstaller.ts,
+// src/shared/personal/manifest.ts, src/shared/surfaces.ts, and the ids in resources/runbooks/*/runbook.json.
 const GUIDANCE_EXTENSIONS = new Set([".md", ".txt", ".json", ".html", ".css", ".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".bmp"]);
 const SECTION_EXTENSIONS = new Set([".md", ".txt", ".json"]);
 export const FILE_CAP = 400;
 export const BYTES_CAP = 8 * 1024 * 1024;
 const RUNBOOK_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const ADDED_ID = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+const ADDED_ID_MAX = 48;
+const TAKEN_IDS = new Set([
+  "architecture", "batches", "bring-secrets", "care", "casual-projects", "computer-cleanup",
+  "delivery", "feedback", "formal-verification", "from-firstmate", "heartbeat", "lessons",
+  "naming", "outside-work-items", "programs", "pull-comments", "sequences", "testing",
+  "activity", "now", "knowledge", "automation", "batches-panel",
+]);
 const SKILL_NAME = /^[a-zA-Z0-9_-]+$/;
 const isString = (value) => typeof value === "string";
 const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -146,8 +155,14 @@ export const ADMISSION_RULES = [
   },
   {
     id: "id",
-    rule: "The runbook id is lowercase letters and digits in hyphen-joined words.",
-    check: ({ manifest }) => (typeof manifest.id === "string" && RUNBOOK_ID.test(manifest.id) ? [] : [`runbook id ${JSON.stringify(manifest.id)} is not lowercase hyphen-joined words`]),
+    rule: `The runbook id is lowercase hyphen-joined words that start with a letter, at most ${ADDED_ID_MAX} characters, and not the id of a built-in runbook or app panel.`,
+    check: ({ manifest }) => {
+      const { id } = manifest;
+      if (typeof id !== "string" || !RUNBOOK_ID.test(id)) return [`runbook id ${JSON.stringify(id)} is not lowercase hyphen-joined words`];
+      if (!ADDED_ID.test(id)) return [`runbook id ${id} does not start with a letter`];
+      if (id.length > ADDED_ID_MAX) return [`runbook id ${id} is longer than ${ADDED_ID_MAX} characters`];
+      return TAKEN_IDS.has(id) ? [`runbook id ${id} is taken by a built-in runbook or app panel`] : [];
+    },
   },
   {
     id: "name",

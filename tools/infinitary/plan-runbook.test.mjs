@@ -141,6 +141,20 @@ for (const [name, mutate] of Object.entries(SCHEMA_BREAKS)) {
   });
 }
 
+const ID_BREAKS = {
+  "an id that starts with a digit": "9lives",
+  "an id over 48 characters": `p${"d".repeat(48)}`,
+  "the id of a built-in runbook": "testing",
+  "the id of an app panel": "now",
+};
+
+for (const [name, id] of Object.entries(ID_BREAKS)) {
+  test(`id refuses ${name}`, () => {
+    const { refusals } = planRunbook(seeded((input) => (input.config.manifest.id = id)));
+    assert.deepEqual(refusals?.map((refusal) => refusal.split(":")[0]), ["id"]);
+  });
+}
+
 test("tool placeholders are checked in skill Markdown with an uppercase extension", () => {
   const { refusals } = planRunbook(seeded((input) => addSkillFile(input, "NOTES.MD", "Call {{tool:nope}}.\n")));
   assert.deepEqual(refusals, ["tool-placeholder: skills/tdd/NOTES.MD uses unknown {{tool:nope}}"]);
