@@ -15,5 +15,5 @@ The project's own docs win over a pack. A pack names other skills with a `pdstac
 
 Infinitary's rules win over a pack in two places:
 
-- Evidence: keep each artifact in your task's evidence folder, and report in the form your rigor level asks for. This replaces the packs' evidence folders, `forensicsDir` from `.agents/pdstack.json` and `$TMPDIR`, and the VERIFIED, NOT VERIFIED and INCONCLUSIVE verdicts.
-- Working copy: run every proof in the task's own working copy. Where a pack says to make a throwaway worktree in the worktree home, use that working copy, not a sibling worktree.
+- Evidence: keep selected proof in your task's evidence folder and bulk captures in its temporary folder, and report in the form your rigor level asks for. This replaces the packs' evidence folders, `forensicsDir` from `.agents/pdstack.json` and `$TMPDIR`, and the VERIFIED, NOT VERIFIED and INCONCLUSIVE verdicts.
+- Working copy: run every proof in the task's own working copy. Where a pack says to use a throwaway worktree, use that working copy, not a sibling worktree, and revert each code edit a proof made before you commit.
