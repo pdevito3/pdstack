@@ -48,13 +48,19 @@ const APP_TOOLS = new Set([
 ]);
 const TOOL_PLACEHOLDER = /\{\{tool:([a-z][a-z0-9_]*)\}\}/g;
 const LINK = /(!?\[[^\]]*\]\()([^)\s]+)/g;
-const CODE = /(```[\s\S]*?```|`[^`\n]*`)/;
+const CODE = /```[\s\S]*?```|`[^`\n]*`/g;
 
 const decode = (bytes) => new TextDecoder().decode(bytes);
 const encode = (text) => new TextEncoder().encode(text);
 const isText = (entry) => posix.extname(entry.out).toLowerCase() === ".md";
-const mapProse = (text, change) => text.split(CODE).map((part, index) => (index % 2 === 0 ? change(part) : part)).join("");
-const proseOf = (text) => text.split(CODE).filter((_, index) => index % 2 === 0).join("\n");
+const inCode = (text) => {
+  const ranges = [...text.matchAll(CODE)].map((match) => [match.index, match.index + match[0].length]);
+  return (offset) => ranges.some(([start, end]) => offset >= start && offset < end);
+};
+const linksOf = (text) => {
+  const isCode = inCode(text);
+  return [...text.matchAll(LINK)].filter((match) => !isCode(match.index));
+};
 const sectionsOf = (manifest) => [manifest.crew ?? []].flat();
 const sectionFiles = (manifest) => [manifest.firstmate, ...sectionsOf(manifest).map((section) => section?.file)].filter((file) => file !== undefined);
 
@@ -73,18 +79,18 @@ function localTarget(target) {
 }
 
 function rewriteLinks(text, from, out, outOf) {
-  return mapProse(text, (prose) =>
-    prose.replace(LINK, (match, opening, target) => {
-      const local = localTarget(target);
-      if (!local || local.path.startsWith("/")) return match;
-      const mapped = outOf.get(posix.join(posix.dirname(from), local.path));
-      return mapped ? `${opening}${encodeURI(posix.relative(posix.dirname(out), mapped))}${local.anchor}` : match;
-    }),
-  );
+  const isCode = inCode(text);
+  return text.replace(LINK, (match, opening, target, offset) => {
+    const local = localTarget(target);
+    if (isCode(offset) || !local || local.path.startsWith("/")) return match;
+    const mapped = outOf.get(posix.join(posix.dirname(from), local.path));
+    return mapped ? `${opening}${encodeURI(posix.relative(posix.dirname(out), mapped))}${local.anchor}` : match;
+  });
 }
 
 function assemble({ files, config, version }) {
-  const manifest = { ...config.manifest, version, ...(Object.keys(config.skills).length ? { skills: "skills" } : {}) };
+  const { skills: _, ...declared } = config.manifest;
+  const manifest = { ...declared, version, ...(Object.keys(config.skills).length ? { skills: "skills" } : {}) };
   const entries = [];
   const missing = [];
   for (const file of new Set(sectionFiles(manifest))) {
@@ -130,11 +136,11 @@ export const ADMISSION_RULES = [
       return [
         ...(isString(manifest.description) ? [] : ["runbook.json has no description"]),
         ...fieldErrors(MANIFEST_FIELDS, manifest, "runbook.json"),
-        ...sectionsOf(manifest).filter(isObject).flatMap((section, index) => [
+        ...sectionsOf(manifest).flatMap((section, index) => (!isObject(section) ? [] : [
           ...(isString(section.file) ? [] : [`crew[${index}] has no file`]),
           ...fieldErrors(SECTION_FIELDS, section, `crew[${index}]`),
           ...(isObject(section.when) ? fieldErrors(SELECTOR_FIELDS, section.when, `crew[${index}].when`) : []),
-        ]),
+        ])),
       ];
     },
   },
@@ -236,7 +242,7 @@ export const ADMISSION_RULES = [
     check: ({ entries }) => {
       const outs = new Set(entries.map((entry) => entry.out));
       return entries.filter((entry) => entry.kind === "file" && isText(entry)).flatMap((entry) =>
-        [...proseOf(decode(entry.bytes)).matchAll(LINK)].flatMap(([, , target]) => {
+        linksOf(decode(entry.bytes)).flatMap(([, , target]) => {
           const local = localTarget(target);
           if (!local) return [];
           const resolved = posix.join(posix.dirname(entry.out), local.path);

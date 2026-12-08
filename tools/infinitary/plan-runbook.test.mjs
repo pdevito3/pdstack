@@ -158,6 +158,23 @@ test("links keep their encoding, and code samples are not links", () => {
   assert.equal(decode(files.get("skills/tdd/more.md")), text);
 });
 
+test("a link whose text holds a code span is rewritten", () => {
+  const sourceOf = (input, path) => input.files.find((entry) => entry.path === path);
+  const { files } = planRunbook(seeded((input) => (sourceOf(input, "adapters/infinitary/guide.md").bytes = encode("Read [`tdd`](../../plugins/pdstack/skills/tdd/SKILL.md).\n"))));
+  assert.equal(decode(files.get("guide.md")), "Read [`tdd`](skills/tdd/SKILL.md).\n");
+});
+
+test("the build owns the manifest's skills key", () => {
+  const { files } = planRunbook(
+    seeded((input) => {
+      input.config.skills = {};
+      input.config.manifest.skills = "skills";
+      input.files.find((entry) => entry.path === "adapters/infinitary/crew/fix.md").bytes = encode("Fix it.\n");
+    }),
+  );
+  assert.equal(JSON.parse(decode(files.get("runbook.json"))).skills, undefined);
+});
+
 test("a link with a malformed escape is refused, not thrown", () => {
   const { refusals } = planRunbook(seeded((input) => addSkillFile(input, "more.md", "See [pct](100%).\n")));
   assert.deepEqual(refusals, ["link: skills/tdd/more.md links to 100%, which is not in the runbook"]);
