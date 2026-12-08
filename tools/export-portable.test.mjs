@@ -1,10 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { appendFile, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, lstat, mkdir, mkdtemp, readdir, readFile, rm, symlink, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { exportPortable } from './export-portable.mjs';
 import { syncPrinciples } from './sync-core.mjs';
+
+const root = resolve(import.meta.dirname, '..');
 
 test('exports the maintained principles as an Infinitary guidance-only runbook', async () => {
   const temp = await mkdtemp(join(tmpdir(), 'pdstack-export-'));
@@ -17,8 +19,7 @@ test('exports the maintained principles as an Infinitary guidance-only runbook',
     assert.equal(manifest.firstmate, 'guidance.md');
     assert.deepEqual(manifest.crew, { file: 'guidance.md' });
     assert.ok((await readFile(join(output, manifest.firstmate), 'utf8')).length > 0);
-    const source = resolve(import.meta.dirname, '../core/skills');
-    await syncPrinciples(resolve(import.meta.dirname, '..'), true);
+    const source = join(root, 'core/skills');
     const expected = (await readdir(source, { withFileTypes: true }))
       .filter((e) => e.isDirectory() && e.name.startsWith('principle-')).map((e) => e.name).sort();
     const actual = (await readdir(join(output, 'skills'))).sort();
@@ -40,54 +41,146 @@ test('exports the maintained principles as an Infinitary guidance-only runbook',
     assert.match(refactoring, /Pin the behavior contract first/);
     assert.match(refactoring, /Follow the host’s review and delivery rules/);
     assert.deepEqual((await readdir(output)).sort(), ['guidance.md', 'runbook.json', 'skills']);
-    async function checkGuidance(folder) {
-      for (const entry of await readdir(folder, { withFileTypes: true })) {
-        assert.equal(entry.isSymbolicLink(), false);
-        if (entry.isDirectory()) await checkGuidance(join(folder, entry.name));
-        else {
-          assert.equal(entry.isFile(), true);
-          assert.match(entry.name, /\.(md|json)$/);
-        }
-      }
-    }
-    await checkGuidance(output);
     await assert.rejects(exportPortable(output), { code: 'EEXIST' });
   } finally {
     await rm(temp, { recursive: true, force: true });
   }
 });
 
-test('synchronizes Claude principle copies from the maintained core', async () => {
+async function folders(path) {
+  const found = [path];
+  for (const entry of await readdir(path, { withFileTypes: true })) {
+    if (entry.isDirectory()) found.push(...(await folders(join(path, entry.name))));
+  }
+  return found;
+}
+
+async function files(path) {
+  const found = [];
+  for (const entry of await readdir(path, { withFileTypes: true })) {
+    if (entry.isDirectory()) found.push(...(await files(join(path, entry.name))));
+    else found.push(join(path, entry.name));
+  }
+  return found;
+}
+
+// The Infinitary runbook payload must stay guidance-only: executable helpers stay in the Claude plugin.
+test('the export writes only Markdown guidance and its JSON manifest, whatever file any core folder holds', async () => {
+  const temp = await mkdtemp(join(tmpdir(), 'pdstack-export-kinds-'));
+  try {
+    const repository = join(temp, 'repository');
+    await cp(join(root, 'core'), join(repository, 'core'), { recursive: true });
+    await cp(join(root, 'plugins/pdstack/.claude-plugin'), join(repository, 'plugins/pdstack/.claude-plugin'), { recursive: true });
+    const guide = join(repository, 'core/playbooks/refactoring.md');
+    const skill = join(repository, 'core/skills/principle-prove-it-works');
+    const kinds = {
+      'helper.mjs': (path) => writeFile(path, 'console.log("helper");\n'),
+      'helper.js': (path) => writeFile(path, 'console.log("helper");\n'),
+      'helper.sh': async (path) => { await writeFile(path, '#!/bin/sh\necho helper\n'); await chmod(path, 0o755); },
+      'helper.py': (path) => writeFile(path, 'print("helper")\n'),
+      helper: async (path) => { await writeFile(path, '#!/bin/sh\necho helper\n'); await chmod(path, 0o755); },
+      'data.json': (path) => writeFile(path, '{}\n'),
+      'runnable.md': async (path) => { await writeFile(path, '# Runnable\n'); await chmod(path, 0o755); },
+      'linked.md': (path) => symlink(guide, path, 'file'),
+      linked: (path) => symlink(skill, path, 'junction'),
+    };
+    async function exportChecked(name) {
+      const output = join(temp, name);
+      const outcome = await exportPortable(output, repository).then(() => 'exported', (error) => error);
+      if (outcome !== 'exported') assert.match(outcome.message, /Unsupported portable skill file/);
+      for (const path of await files(output)) {
+        const stat = await lstat(path);
+        const where = relative(output, path);
+        assert.equal(stat.isSymbolicLink(), false, where);
+        assert.equal(stat.isFile(), true, where);
+        assert.equal(stat.mode & 0o111, 0, `${where} is executable`);
+        assert.ok(where === 'runbook.json' || where.endsWith('.md'), `${where} is not guidance`);
+      }
+      await rm(output, { recursive: true, force: true });
+      return outcome;
+    }
+    assert.equal(await exportChecked('clean'), 'exported');
+    let cases = 0;
+    for (const folder of await folders(join(repository, 'core'))) {
+      for (const [name, make] of Object.entries(kinds)) {
+        const path = join(folder, name);
+        await make(path);
+        const outcome = await exportChecked(`case-${cases++}`);
+        if (name === 'runnable.md') assert.equal(outcome, 'exported', relative(repository, path));
+        await (name.startsWith('linked') ? unlink(path) : rm(path));
+      }
+    }
+    assert.equal(cases, 36 * 9);
+  } finally {
+    await rm(temp, { recursive: true, force: true });
+  }
+});
+
+// Claude behavior is preserved by keeping each plugin copy equal to its core source, with its overlay applied.
+test('sync rebuilds every committed Claude copy, and its check rejects any copy that differs from the core', async () => {
   const temp = await mkdtemp(join(tmpdir(), 'pdstack-sync-'));
   try {
-    const repository = resolve(import.meta.dirname, '..');
-    await mkdir(join(temp, 'core'), { recursive: true });
-    await mkdir(join(temp, 'plugins/pdstack/skills'), { recursive: true });
-    await cp(join(repository, 'core'), join(temp, 'core'), { recursive: true });
-    await cp(join(repository, 'adapters'), join(temp, 'adapters'), { recursive: true });
-    await cp(join(repository, 'plugins/pdstack/skills'), join(temp, 'plugins/pdstack/skills'), { recursive: true });
-    await syncPrinciples(temp);
+    await cp(join(root, 'core'), join(temp, 'core'), { recursive: true });
+    await cp(join(root, 'adapters'), join(temp, 'adapters'), { recursive: true });
+    await cp(join(root, 'plugins/pdstack/skills'), join(temp, 'plugins/pdstack/skills'), { recursive: true });
+    const copyOf = (source) => {
+      const path = relative(join(temp, 'core'), source).split('\\').join('/');
+      return join(temp, 'plugins/pdstack/skills', path.startsWith('playbooks/') ? `pdstack/${path}` : path.replace(/^skills\//, ''));
+    };
+    const pairs = (await files(join(temp, 'core'))).map((source) => [source, copyOf(source)]);
+    assert.equal(pairs.length, 38);
     await syncPrinciples(temp, true);
-    const name = 'principle-prove-it-works';
-    const core = join(temp, 'core/skills', name, 'SKILL.md');
-    const plugin = join(temp, 'plugins/pdstack/skills', name, 'SKILL.md');
-    await appendFile(core, '\nVerify the observed result.\n');
-    await assert.rejects(syncPrinciples(temp, true), /Claude principle differs from core/);
+
+    for (const [, copy] of pairs) await rm(copy);
     await syncPrinciples(temp);
-    assert.equal(await readFile(plugin, 'utf8'), await readFile(core, 'utf8'));
+    for (const [, copy] of pairs) {
+      const committed = join(root, relative(temp, copy));
+      assert.equal(await readFile(copy, 'utf8'), await readFile(committed, 'utf8'), relative(temp, copy));
+    }
     await syncPrinciples(temp, true);
-    const coreReference = join(temp, 'core/skills/create-verification-skill/references/feature-map-example/README.md');
-    const pluginReference = join(temp, 'plugins/pdstack/skills/create-verification-skill/references/feature-map-example/README.md');
-    await appendFile(coreReference, '\nRecord the observed result.\n');
-    await assert.rejects(syncPrinciples(temp, true), /Claude verification reference differs from core/);
-    await syncPrinciples(temp);
-    assert.equal(await readFile(pluginReference, 'utf8'), await readFile(coreReference, 'utf8'));
-    const formalCore = join(temp, 'core/skills/maintain-formal-verification-skill/SKILL.md');
-    const formalPlugin = join(temp, 'plugins/pdstack/skills/maintain-formal-verification-skill/SKILL.md');
-    await appendFile(formalCore, '\nReport the checked property.\n');
-    await syncPrinciples(temp);
-    assert.match(await readFile(formalPlugin, 'utf8'), /Report the checked property\.\n$/);
+
+    for (const [, copy] of pairs) {
+      const original = await readFile(copy);
+      for (const change of [
+        () => writeFile(copy, Buffer.concat([original, Buffer.from('x')])),
+        () => writeFile(copy, original.subarray(0, original.length - 1)),
+        () => rm(copy),
+      ]) {
+        await change();
+        await assert.rejects(syncPrinciples(temp, true), relative(temp, copy));
+        await writeFile(copy, original);
+      }
+    }
+
+    for (const [source, copy] of pairs) {
+      const [originalSource, originalCopy] = [await readFile(source), await readFile(copy)];
+      await writeFile(source, Buffer.concat([originalSource, Buffer.from('\nCore change.\n')]));
+      await assert.rejects(syncPrinciples(temp, true), relative(temp, source));
+      await syncPrinciples(temp);
+      await syncPrinciples(temp, true);
+      assert.match(await readFile(copy, 'utf8'), /\nCore change\.\n$/, relative(temp, copy));
+      await writeFile(source, originalSource);
+      await writeFile(copy, originalCopy);
+    }
+
+    for (const [extra, file] of [['plugins/pdstack/skills/principle-extra', 'SKILL.md'], ['plugins/pdstack/skills/create-verification-skill/references/extra', 'README.md']]) {
+      await mkdir(join(temp, extra));
+      await writeFile(join(temp, extra, file), '# Extra\n');
+      await assert.rejects(syncPrinciples(temp, true), extra);
+      await rm(join(temp, extra), { recursive: true });
+    }
     await syncPrinciples(temp, true);
+  } finally {
+    await rm(temp, { recursive: true, force: true });
+  }
+});
+
+test('sync refuses an overlay whose core passage changed', async () => {
+  const temp = await mkdtemp(join(tmpdir(), 'pdstack-overlay-'));
+  try {
+    await cp(join(root, 'core'), join(temp, 'core'), { recursive: true });
+    await cp(join(root, 'adapters'), join(temp, 'adapters'), { recursive: true });
+    await cp(join(root, 'plugins/pdstack/skills'), join(temp, 'plugins/pdstack/skills'), { recursive: true });
     const portable = join(temp, 'core/skills/create-verification-skill/SKILL.md');
     const text = await readFile(portable, 'utf8');
     await writeFile(portable, text.replace('For project skill paths', 'For skill placement'));
