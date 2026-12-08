@@ -1,6 +1,4 @@
 #!/usr/bin/env node
-// Builds the pdstack Infinitary runbook from the tracked files into dist/infinitary/pdstack/.
-// Usage: node tools/infinitary/build-runbook.mjs
 import { execFileSync } from "node:child_process";
 import { lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
