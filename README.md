@@ -42,11 +42,20 @@ The provenance check clones the upstream repos into `.upstreams/` of the main ch
 
 pdstack also builds a runbook for [Infinitary](https://github.com/infinitary-labs/infinitary-apps). It gives Infinitary's crewmates pdstack's principles, review rubrics, writing standards, and stack packs, and leaves dispatch, delivery, rigor, testing, evidence, and pull requests to Infinitary.
 
+Each pdstack release publishes the runbook to the `infinitary-runbook` branch, with the release version as the runbook version. To add it:
+
+1. In Infinitary, ask the first mate to add the runbook at `https://github.com/pdevito3/pdstack.git#origin/infinitary-runbook`.
+2. Choose **Add it** on the "Add pdstack?" card.
+
+After a pdstack release, ask the first mate to update the runbook. Write the branch as `origin/infinitary-runbook`. Infinitary clones the repo and then checks out the part after `#`, and in a new clone only `origin/infinitary-runbook` names that branch.
+
+To try unreleased changes, build the runbook from your clone:
+
 1. Run `node tools/infinitary/build-runbook.mjs`. It writes the runbook to `dist/infinitary/pdstack/`.
 2. In Infinitary, ask the first mate to add the runbook at the full path of that folder, for example `~/repos/pdstack/dist/infinitary/pdstack`.
 3. Choose **Add it** on the "Add pdstack?" card.
 
-After a change to pdstack, build again and ask the first mate to update the runbook.
+After a change to pdstack, build again and ask the first mate to update the runbook. Infinitary refuses an add under an id that a different source already uses. Remove the runbook from one source before you add it from the other.
 
 ## Layout
 
