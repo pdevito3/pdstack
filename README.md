@@ -2,7 +2,7 @@
 
 A personal, harness-agnostic agent workflow derived from [pstack](https://github.com/cursor/plugins/tree/main/pstack) and [pstack-claude](https://github.com/michael-denyer/pstack-claude). It sends each request to a playbook that plans, builds, verifies, and opens a PR.
 
-Start it with `/pdstack <request>` in Claude Code.
+Start it with `/pdstack <request>` in Claude Code, or with `$pdstack:pdstack <request>` in Codex.
 
 ## Install
 
@@ -17,6 +17,28 @@ Install pdstack from your local clone:
 To get your local edits into the installed plugin, run `/plugin marketplace update pdstack`.
 
 On another machine, you can install from GitHub with `/plugin marketplace add pdevito3/pdstack`.
+
+## Install in Codex
+
+Codex uses the same clone, skills, and hooks. Below, `<codex-home>` is `$CODEX_HOME` when that variable is set and `~/.codex` otherwise.
+
+1. Clone the repo to `~/repos/pdstack`, if you have not already.
+2. Run `codex plugin marketplace add ~/repos/pdstack`.
+3. Run `codex plugin add pdstack@pdstack`.
+4. In the Codex TUI, run `/hooks` and trust the two pdstack hooks. Codex does not run plugin hooks until you trust them.
+5. Add these lines to `<codex-home>/config.toml` to turn on the `update_plan` tool, which pdstack uses for its task list. Without it, pdstack keeps the task list in a `todo.md` file.
+
+   ```toml
+   [tools]
+   update_plan = { enabled = true }
+   ```
+
+6. Run `$pdstack:setup-pdstack` once. It writes the model sheet at `<codex-home>/pdstack-models.md` and adds the model rows to `<codex-home>/AGENTS.md`.
+7. Run `$pdstack:setup-pdstack` in each project repo. It writes `.agents/pdstack.json` and the `docs/agents/` docs.
+
+Start a task with `$pdstack:pdstack <request>`. Other skills are `$pdstack:<name>`.
+
+After you pull new commits into the clone, run `codex plugin add pdstack@pdstack` again. Codex runs a cached copy of the plugin, and this command refreshes it.
 
 ## Development
 

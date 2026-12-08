@@ -9,7 +9,7 @@ Bundled skills live at `../<name>/SKILL.md` from this file, so put this file's a
 
 ## Platform Adaptation
 
-These skills use Claude Code tool names (the `Skill` tool, the `Agent` tool, `AskUserQuestion`) and the Claude model names the `Agent` tool accepts, as each Models section lists them. On Claude Code they work as written. pdstack v1 supports Claude Code only. Another runtime can discover the same Agent Skills tree, but it must use its own tool, model, and configuration equivalents.
+These skills use Claude Code tool names (the `Skill` tool, the `Agent` tool, `AskUserQuestion`) and the Claude model names the `Agent` tool accepts, as each Models section lists them. On Claude Code they work as written. On Codex, read [`references/codex-tools.md`](references/codex-tools.md) for the Codex equivalent of a Claude tool, model, or skill named by these workflows. Another runtime can discover the same Agent Skills tree, but it must use its own tool, model, and configuration equivalents.
 
 Run each pdstack script with `node <path>`, also where a playbook names a bare command or says to run a script directly. This covers the extensionless `scripts/watch-pr/watch-pr` and `scripts/watch-pr/ship-pr`, because Windows does not run a shebang.
 
