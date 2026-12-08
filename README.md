@@ -55,7 +55,7 @@ To try unreleased changes, build the runbook from your clone:
 2. In Infinitary, ask the first mate to add the runbook at the full path of that folder, for example `~/repos/pdstack/dist/infinitary/pdstack`.
 3. Choose **Add it** on the "Add pdstack?" card.
 
-Infinitary refuses an add under an id that a different source already uses. Remove the runbook from one source before you add it from the other.
+After a change to pdstack, build again and ask the first mate to update the runbook. Infinitary refuses an add under an id that a different source already uses. Remove the runbook from one source before you add it from the other.
 
 ## Layout
 
