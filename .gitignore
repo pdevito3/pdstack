@@ -1,3 +1,5 @@
 node_modules/
 .upstreams
 .amp/portals/*
+dist/
+.DS_Store

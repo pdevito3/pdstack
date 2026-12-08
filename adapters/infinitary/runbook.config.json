@@ -1,0 +1,195 @@
+{
+  "sectionsFrom": "adapters/infinitary",
+  "manifest": {
+    "id": "pdstack",
+    "name": "pdstack",
+    "description": "Engineering judgment from pdstack: principles, review rubrics, writing standards, stack packs, and crew guidance for planning, reproducing, fixing, building, refactoring, and reviewing.",
+    "author": "Paul DeVito",
+    "firstmate": "guide.md",
+    "crew": [
+      {
+        "file": "crew/plan.md",
+        "when": {
+          "kind": [
+            "plan"
+          ],
+          "place": [
+            "project"
+          ]
+        }
+      },
+      {
+        "file": "crew/reproduce.md",
+        "when": {
+          "kind": [
+            "reproduce"
+          ],
+          "place": [
+            "project"
+          ]
+        }
+      },
+      {
+        "file": "crew/fix.md",
+        "when": {
+          "kind": [
+            "fix"
+          ],
+          "place": [
+            "project"
+          ]
+        }
+      },
+      {
+        "file": "crew/implement.md",
+        "when": {
+          "kind": [
+            "implement"
+          ],
+          "place": [
+            "project"
+          ]
+        }
+      },
+      {
+        "file": "crew/chore.md",
+        "when": {
+          "kind": [
+            "chore"
+          ],
+          "place": [
+            "project"
+          ]
+        }
+      },
+      {
+        "file": "crew/review.md",
+        "when": {
+          "kind": [
+            "review"
+          ],
+          "place": [
+            "project"
+          ]
+        }
+      }
+    ]
+  },
+  "skills": {
+    "principle-attack-the-premise": [
+      "plugins/pdstack/skills/principle-attack-the-premise"
+    ],
+    "principle-boundary-discipline": [
+      "plugins/pdstack/skills/principle-boundary-discipline"
+    ],
+    "principle-build-the-lever": [
+      "plugins/pdstack/skills/principle-build-the-lever"
+    ],
+    "principle-encode-lessons-in-structure": [
+      "plugins/pdstack/skills/principle-encode-lessons-in-structure"
+    ],
+    "principle-exhaust-the-design-space": [
+      "plugins/pdstack/skills/principle-exhaust-the-design-space"
+    ],
+    "principle-experience-first": [
+      "plugins/pdstack/skills/principle-experience-first"
+    ],
+    "principle-explain-the-number": [
+      "plugins/pdstack/skills/principle-explain-the-number"
+    ],
+    "principle-fix-root-causes": [
+      "plugins/pdstack/skills/principle-fix-root-causes"
+    ],
+    "principle-foundational-thinking": [
+      "plugins/pdstack/skills/principle-foundational-thinking"
+    ],
+    "principle-functional-core": [
+      "plugins/pdstack/skills/principle-functional-core"
+    ],
+    "principle-guard-the-context-window": [
+      "plugins/pdstack/skills/principle-guard-the-context-window"
+    ],
+    "principle-laziness-protocol": [
+      "plugins/pdstack/skills/principle-laziness-protocol"
+    ],
+    "principle-make-operations-idempotent": [
+      "plugins/pdstack/skills/principle-make-operations-idempotent"
+    ],
+    "principle-migrate-callers-then-delete-legacy-apis": [
+      "plugins/pdstack/skills/principle-migrate-callers-then-delete-legacy-apis"
+    ],
+    "principle-minimize-reader-load": [
+      "plugins/pdstack/skills/principle-minimize-reader-load"
+    ],
+    "principle-model-the-domain": [
+      "plugins/pdstack/skills/principle-model-the-domain"
+    ],
+    "principle-never-block-on-the-human": [
+      "plugins/pdstack/skills/principle-never-block-on-the-human"
+    ],
+    "principle-outcome-oriented-execution": [
+      "plugins/pdstack/skills/principle-outcome-oriented-execution"
+    ],
+    "principle-prove-it-works": [
+      "plugins/pdstack/skills/principle-prove-it-works"
+    ],
+    "principle-redesign-from-first-principles": [
+      "plugins/pdstack/skills/principle-redesign-from-first-principles"
+    ],
+    "principle-rich-domain-model": [
+      "plugins/pdstack/skills/principle-rich-domain-model"
+    ],
+    "principle-separate-before-serializing-shared-state": [
+      "plugins/pdstack/skills/principle-separate-before-serializing-shared-state"
+    ],
+    "principle-sequence-verifiable-units": [
+      "plugins/pdstack/skills/principle-sequence-verifiable-units"
+    ],
+    "principle-subtract-before-you-add": [
+      "plugins/pdstack/skills/principle-subtract-before-you-add"
+    ],
+    "principle-test-behavior-not-implementation": [
+      "plugins/pdstack/skills/principle-test-behavior-not-implementation"
+    ],
+    "principle-type-system-discipline": [
+      "plugins/pdstack/skills/principle-type-system-discipline"
+    ],
+    "architect": [
+      "plugins/pdstack/skills/architect"
+    ],
+    "benchmark-checklist": [
+      "plugins/pdstack/skills/benchmark-checklist"
+    ],
+    "blast-radius": [
+      "plugins/pdstack/skills/blast-radius"
+    ],
+    "deslop": [
+      "plugins/pdstack/skills/deslop"
+    ],
+    "tdd": [
+      "plugins/pdstack/skills/tdd"
+    ],
+    "technical-writing": [
+      "plugins/pdstack/skills/technical-writing"
+    ],
+    "thermo-nuclear-code-quality-review": [
+      "plugins/pdstack/skills/thermo-nuclear-code-quality-review"
+    ],
+    "thermo-nuclear-review": [
+      "plugins/pdstack/skills/thermo-nuclear-review"
+    ],
+    "typescript-best-practices": [
+      "plugins/pdstack/skills/typescript-best-practices"
+    ],
+    "unslop": [
+      "plugins/pdstack/skills/unslop"
+    ],
+    "writing-for-agents": [
+      "plugins/pdstack/skills/writing-for-agents"
+    ],
+    "pdstack-stack-packs": [
+      "adapters/infinitary/stack-packs",
+      "plugins/pdstack/packs"
+    ]
+  }
+}

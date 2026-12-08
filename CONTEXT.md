@@ -79,3 +79,7 @@ _Avoid_: Origin, parent
 **Provenance pin**:
 The record that ties one copied file to its upstream, path, and SHA, and states whether pdstack changed it.
 _Avoid_: Lock, fork entry
+
+**Runbook export**:
+The Infinitary runbook that `tools/infinitary/build-runbook.mjs` builds from this repo into `dist/infinitary/pdstack/`. It carries pdstack's principles, review rubrics, writing standards, and stack packs, with crew sections from `adapters/infinitary/`. It gives Infinitary engineering judgment only. Infinitary runs its own orchestrator, so it is not a harness, and the runbook export is not a harness adapter.
+_Avoid_: Infinitary harness, Infinitary plugin
