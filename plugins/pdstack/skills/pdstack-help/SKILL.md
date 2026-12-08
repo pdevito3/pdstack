@@ -39,7 +39,7 @@ When the model sheet is missing and it matters, ask whether the user wants to pi
 2. Read [`/setup-pdstack`](../setup-pdstack/SKILL.md), including its [Other runtimes](../setup-pdstack/SKILL.md#other-runtimes) table, before explaining model choices, effort, sheet loading, or automatic routing. After the model sheet, it offers once each to generate a verification skill and a formal verification skill for the project, unless the project already has one.
 3. Offer a first task prompt with a goal and a check that can pass or fail, per [`references/prompting.md`](references/prompting.md). Use the current runtime's invocation syntax from the [slash-command reference](https://github.com/michael-denyer/pstack-claude/blob/main/docs/reference.md#slash-commands).
 
-Before giving runtime-specific instructions or adapting a recipe, read the [Codex mapping](../pdstack/references/codex-tools.md) when applicable. Its Plugin hooks section covers hook trust and skills-only installs. For other runtimes, use the [runtime support reference](https://github.com/michael-denyer/pstack-claude/blob/main/docs/reference.md#runtime-support).
+Before giving runtime-specific instructions or adapting a recipe, read the [Codex mapping](../pdstack/references/codex-tools.md) when applicable. Its Plugin hooks section covers hook trust and skills-only installs. pdstack supports Claude Code and Codex, and no other runtime.
 
 If cost is the worry, say where the tokens go and how to spend fewer. pstack spends extra tokens on subagents and review panels. Rerun `/setup-pdstack` and pick a lower effort or cheaper models. A role set to `auto` or `inherit-parent` runs on the chat's model, which costs less when the chat runs on a cheaper model. A shorter panel list runs fewer subagents, one for each entry. Save `/pdstack` for work that needs rigor.
 
@@ -47,7 +47,7 @@ If cost is the worry, say where the tokens go and how to spend fewer. pstack spe
 
 1. Find the copy that this session loaded. On Claude Code, a loaded skill prints its `Base directory for this skill:` line. On Codex, the skill's `<path>` or the skill roots table gives it.
 2. On Claude Code, if that path is outside `plugins/cache`, run `git -C <that directory> rev-parse --show-toplevel` to get the clone, then give `git -C <clone> pull --ff-only`. If it is under `plugins/cache`, give `claude plugin update pdstack@<marketplace>`, with the marketplace from `claude plugin list`, then a restart of Claude Code. On Codex, the loaded copy is under `<codex-home>/plugins/cache`, where `<codex-home>` is `$CODEX_HOME` or `~/.codex`. Give `git -C <clone> pull --ff-only` for the clone the user added with `codex plugin marketplace add`, then `codex plugin add pdstack@pdstack`, which refreshes Codex's copy.
-3. Say what reloads when. A file that a skill reads by path, such as a playbook or a script, is live after the pull on Claude Code, and after `codex plugin add` on Codex. Skill descriptions, hooks, and agents reload at session start or after `/reload-plugins` on Claude Code, and in a new session on Codex.
+3. Say what reloads when. A file that a skill reads by path, such as a playbook or a script, is live after the pull on Claude Code, and after `codex plugin add` on Codex. Skill descriptions, hooks, and agents reload at session start or after `/reload-plugins` on Claude Code. Skill descriptions and hooks reload in a new session on Codex. Codex loads no plugin agents, so subagents there follow the Codex mapping's Subagent policy.
 
 ## Start a task with `/pdstack`
 
