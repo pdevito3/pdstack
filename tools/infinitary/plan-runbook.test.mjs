@@ -49,7 +49,7 @@ const BAD_INPUTS = {
   source: (input) => {
     input.config.skills.missing = ["plugins/pdstack/skills/missing"];
   },
-  "manifest-keys": (input) => {
+  "manifest-schema": (input) => {
     input.config.manifest.crew[0].when.kinds = ["fix"];
   },
   id: (input) => {
@@ -125,6 +125,48 @@ for (const rule of ADMISSION_RULES) {
     assert.deepEqual(refusals.filter((refusal) => !refusal.startsWith(`${rule.id}: `)), []);
   });
 }
+
+const SCHEMA_BREAKS = {
+  "a missing description": (input) => delete input.config.manifest.description,
+  "a selector that is not a list": (input) => (input.config.manifest.crew[0].when.kind = "fix"),
+  "a place outside project and personal": (input) => (input.config.manifest.crew[0].when.place = ["Project"]),
+  "a crew section with no file": (input) => input.config.manifest.crew.push({ when: { kind: ["plan"] } }),
+  "a parts folder the build does not ship": (input) => (input.config.manifest.parts = "parts"),
+};
+
+for (const [name, mutate] of Object.entries(SCHEMA_BREAKS)) {
+  test(`manifest-schema refuses ${name}`, () => {
+    const { refusals } = planRunbook(seeded(mutate));
+    assert.ok(refusals?.some((refusal) => refusal.startsWith("manifest-schema: ")), String(refusals));
+  });
+}
+
+test("tool placeholders are checked in skill Markdown with an uppercase extension", () => {
+  const { refusals } = planRunbook(seeded((input) => addSkillFile(input, "NOTES.MD", "Call {{tool:nope}}.\n")));
+  assert.deepEqual(refusals, ["tool-placeholder: skills/tdd/NOTES.MD uses unknown {{tool:nope}}"]);
+});
+
+test("links keep their encoding, and code samples are not links", () => {
+  const text = "See [a](a%20b.md), `handlers[type](event)` and\n```ts\nmap[key](value)\n```\n";
+  const { files, refusals } = planRunbook(
+    seeded((input) => {
+      addSkillFile(input, "a b.md", "a\n");
+      addSkillFile(input, "more.md", text);
+    }),
+  );
+  assert.equal(refusals, undefined);
+  assert.equal(decode(files.get("skills/tdd/more.md")), text);
+});
+
+test("a link with a malformed escape is refused, not thrown", () => {
+  const { refusals } = planRunbook(seeded((input) => addSkillFile(input, "more.md", "See [pct](100%).\n")));
+  assert.deepEqual(refusals, ["link: skills/tdd/more.md links to 100%, which is not in the runbook"]);
+});
+
+test("one file can be both the first-mate section and a crew section", () => {
+  const { refusals } = planRunbook(seeded((input) => input.config.manifest.crew.push({ file: "guide.md", when: { kind: ["plan"] } })));
+  assert.equal(refusals, undefined);
+});
 
 test("every seeded bad input belongs to a rule", () => {
   assert.deepEqual(Object.keys(BAD_INPUTS).sort(), ADMISSION_RULES.map((rule) => rule.id).sort());

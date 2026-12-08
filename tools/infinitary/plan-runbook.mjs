@@ -10,9 +10,35 @@ export const FILE_CAP = 400;
 export const BYTES_CAP = 8 * 1024 * 1024;
 const RUNBOOK_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const SKILL_NAME = /^[a-zA-Z0-9_-]+$/;
-const MANIFEST_KEYS = new Set(["id", "name", "description", "author", "version", "panels", "firstmate", "crew", "skills", "parts", "projects", "replaces", "naming", "startsOff", "wakes", "offers", "cardSections", "readerOffers"]);
-const SECTION_KEYS = new Set(["file", "when", "asks"]);
-const SELECTOR_KEYS = new Set(["kind", "place", "delivery", "care", "backend", "project", "sideEffect", "reader"]);
+const isString = (value) => typeof value === "string";
+const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+const listOf = (test) => (value) => Array.isArray(value) && value.every(test);
+const SELECTOR_FIELDS = {
+  kind: listOf(isString),
+  place: listOf((value) => value === "project" || value === "personal"),
+  delivery: listOf(isString),
+  care: listOf(isString),
+  backend: listOf(isString),
+  project: listOf(isString),
+  sideEffect: listOf((value) => typeof value === "boolean"),
+  reader: listOf((value) => typeof value === "boolean"),
+};
+const SECTION_FIELDS = {
+  file: isString,
+  when: isObject,
+};
+const MANIFEST_FIELDS = {
+  id: isString,
+  name: isString,
+  description: isString,
+  author: isString,
+  version: isString,
+  firstmate: isString,
+  crew: (value) => isObject(value) || listOf(isObject)(value),
+  skills: isString,
+  projects: listOf(isString),
+  startsOff: (value) => value === true,
+};
 const APP_TOOLS = new Set([
   "report", "note_progress", "file_followup", "start_program", "tasks",
   "emit_card", "close_card", "reply", "revise_required_action",
@@ -22,33 +48,46 @@ const APP_TOOLS = new Set([
 ]);
 const TOOL_PLACEHOLDER = /\{\{tool:([a-z][a-z0-9_]*)\}\}/g;
 const LINK = /(!?\[[^\]]*\]\()([^)\s]+)/g;
+const CODE = /(```[\s\S]*?```|`[^`\n]*`)/;
 
 const decode = (bytes) => new TextDecoder().decode(bytes);
 const encode = (text) => new TextEncoder().encode(text);
-const isText = (entry) => entry.out.endsWith(".md");
+const isText = (entry) => posix.extname(entry.out).toLowerCase() === ".md";
+const mapProse = (text, change) => text.split(CODE).map((part, index) => (index % 2 === 0 ? change(part) : part)).join("");
+const proseOf = (text) => text.split(CODE).filter((_, index) => index % 2 === 0).join("\n");
 const sectionsOf = (manifest) => [manifest.crew ?? []].flat();
 const sectionFiles = (manifest) => [manifest.firstmate, ...sectionsOf(manifest).map((section) => section?.file)].filter((file) => file !== undefined);
+
+function decodePath(path) {
+  try {
+    return decodeURI(path);
+  } catch {
+    return path;
+  }
+}
 
 function localTarget(target) {
   if (target.startsWith("#") || /^[a-z][a-z0-9+.-]*:/i.test(target)) return null;
   const hash = target.indexOf("#");
-  return hash === -1 ? { path: target, anchor: "" } : { path: target.slice(0, hash), anchor: target.slice(hash) };
+  return { path: decodePath(hash === -1 ? target : target.slice(0, hash)), anchor: hash === -1 ? "" : target.slice(hash) };
 }
 
 function rewriteLinks(text, from, out, outOf) {
-  return text.replace(LINK, (match, opening, target) => {
-    const local = localTarget(target);
-    if (!local || local.path.startsWith("/")) return match;
-    const mapped = outOf.get(posix.join(posix.dirname(from), decodeURI(local.path)));
-    return mapped ? `${opening}${posix.relative(posix.dirname(out), mapped)}${local.anchor}` : match;
-  });
+  return mapProse(text, (prose) =>
+    prose.replace(LINK, (match, opening, target) => {
+      const local = localTarget(target);
+      if (!local || local.path.startsWith("/")) return match;
+      const mapped = outOf.get(posix.join(posix.dirname(from), local.path));
+      return mapped ? `${opening}${encodeURI(posix.relative(posix.dirname(out), mapped))}${local.anchor}` : match;
+    }),
+  );
 }
 
 function assemble({ files, config, version }) {
   const manifest = { ...config.manifest, version, ...(Object.keys(config.skills).length ? { skills: "skills" } : {}) };
   const entries = [];
   const missing = [];
-  for (const file of sectionFiles(manifest)) {
+  for (const file of new Set(sectionFiles(manifest))) {
     if (typeof file !== "string") continue;
     const from = posix.join(config.sectionsFrom, file);
     const source = files.find((candidate) => candidate.path === from);
@@ -80,15 +119,24 @@ export const ADMISSION_RULES = [
     check: (plan) => plan.missing,
   },
   {
-    id: "manifest-keys",
-    rule: "runbook.json and its crew sections use only the keys Infinitary's strict schema knows.",
-    check: ({ manifest }) => [
-      ...Object.keys(manifest).filter((key) => !MANIFEST_KEYS.has(key)).map((key) => `runbook.json has unknown key ${key}`),
-      ...sectionsOf(manifest).flatMap((section, index) => [
-        ...Object.keys(section ?? {}).filter((key) => !SECTION_KEYS.has(key)).map((key) => `crew[${index}] has unknown key ${key}`),
-        ...Object.keys(section?.when ?? {}).filter((key) => !SELECTOR_KEYS.has(key)).map((key) => `crew[${index}].when has unknown selector ${key}`),
-      ]),
-    ],
+    id: "manifest-schema",
+    rule: "runbook.json matches Infinitary's manifest schema, using only the keys this build ships.",
+    check: ({ manifest }) => {
+      const fieldErrors = (fields, object, where) =>
+        Object.entries(object).flatMap(([key, value]) => {
+          if (!Object.hasOwn(fields, key)) return [`${where} has key ${key}, which this build does not ship`];
+          return fields[key](value) ? [] : [`${where}.${key} does not match Infinitary's schema`];
+        });
+      return [
+        ...(isString(manifest.description) ? [] : ["runbook.json has no description"]),
+        ...fieldErrors(MANIFEST_FIELDS, manifest, "runbook.json"),
+        ...sectionsOf(manifest).filter(isObject).flatMap((section, index) => [
+          ...(isString(section.file) ? [] : [`crew[${index}] has no file`]),
+          ...fieldErrors(SECTION_FIELDS, section, `crew[${index}]`),
+          ...(isObject(section.when) ? fieldErrors(SELECTOR_FIELDS, section.when, `crew[${index}].when`) : []),
+        ]),
+      ];
+    },
   },
   {
     id: "id",
@@ -188,10 +236,10 @@ export const ADMISSION_RULES = [
     check: ({ entries }) => {
       const outs = new Set(entries.map((entry) => entry.out));
       return entries.filter((entry) => entry.kind === "file" && isText(entry)).flatMap((entry) =>
-        [...decode(entry.bytes).matchAll(LINK)].flatMap(([, , target]) => {
+        [...proseOf(decode(entry.bytes)).matchAll(LINK)].flatMap(([, , target]) => {
           const local = localTarget(target);
           if (!local) return [];
-          const resolved = posix.join(posix.dirname(entry.out), decodeURI(local.path));
+          const resolved = posix.join(posix.dirname(entry.out), local.path);
           return posix.isAbsolute(local.path) || !outs.has(resolved) ? [`${entry.out} links to ${target}, which is not in the runbook`] : [];
         }),
       );
