@@ -126,6 +126,7 @@ describe("helpers", () => {
   test("defaultSheet and defaultOut", () => {
     assert.equal(defaultSheet({ CLAUDE_CONFIG_DIR: dir }), join(dir, "pdstack-models.md"));
     assert.equal(defaultSheet({ CLAUDE_CONFIG_DIR: "claude", CODEX_THREAD_ID: "t", CODEX_HOME: dir }), join(dir, "pdstack-models.md"));
+    assert.equal(defaultSheet({ CLAUDE_CONFIG_DIR: dir, CLAUDECODE: "1", CODEX_THREAD_ID: "t", CODEX_HOME: "codex" }), join(dir, "pdstack-models.md"));
     assert.equal(defaultOut(join(dir, "p.txt"), "codex", "gpt-6-sol"), join(dir, "p.codex.gpt-6-sol.out.md"));
   });
 });

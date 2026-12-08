@@ -8,8 +8,8 @@
 //          [--out <file>] [--sheet <path>]
 // The default sheet is <config>/pdstack-models.md, where <config> is
 // $CLAUDE_CONFIG_DIR or ~/.claude, or $CODEX_HOME or ~/.codex when
-// CODEX_THREAD_ID is set. The default out file is next to the prompt
-// file: <prompt name>.<family>.<model>.out.md.
+// CODEX_THREAD_ID is set and CLAUDECODE is not. The default out file is next
+// to the prompt file: <prompt name>.<family>.<model>.out.md.
 import { spawn } from "node:child_process";
 import { accessSync, closeSync, constants, openSync, statSync } from "node:fs";
 import { homedir } from "node:os";
@@ -95,7 +95,7 @@ function spawnArgs(file, args) {
 }
 
 export function defaultSheet(env = process.env) {
-  if (env.CODEX_THREAD_ID) return join(env.CODEX_HOME || join(homedir(), ".codex"), "pdstack-models.md");
+  if (env.CODEX_THREAD_ID && !env.CLAUDECODE) return join(env.CODEX_HOME || join(homedir(), ".codex"), "pdstack-models.md");
   return join(env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"), "pdstack-models.md");
 }
 
