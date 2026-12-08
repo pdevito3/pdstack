@@ -6,6 +6,8 @@ user-invocable: false
 
 # Show me your work
 
+On Codex, read the [platform mapping](../pdstack/references/codex-tools.md), including its per-skill notes, before following this skill.
+
 Keep one canonical log.
 
 ## The format

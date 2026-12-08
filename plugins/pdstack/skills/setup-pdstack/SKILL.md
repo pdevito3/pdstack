@@ -5,6 +5,8 @@ description: Configure which models pstack uses per role, the model families it 
 
 # Setup pstack
 
+On Codex, read the [platform mapping](../pdstack/references/codex-tools.md), including its per-skill notes, before following this skill.
+
 Write the current runtime's per-role model override sheet. Each pstack skill names a default model inline; the override sheet adapts those defaults to the models you actually have access to.
 
 On any runtime other than Claude Code, read [Other runtimes](#other-runtimes) first. Its table gives the sheet path, how the sheet loads, and how to list models. The rest of this file describes Claude Code.

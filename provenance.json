@@ -32,7 +32,6 @@
     ]
   ],
   "drops": [
-    "On Codex, read the [platform mapping](../pdstack/references/codex-tools.md), including its per-skill notes, before following this skill.\n\n",
     "On GitHub Copilot, read the [platform mapping](../pdstack/references/copilot-tools.md), including its per-skill notes, before following this skill.\n\n",
     "On Muse, read the [platform mapping](../pdstack/references/muse-tools.md), including its per-skill notes, before following this skill.\n\n",
     "On Antigravity, read the [platform mapping](../pdstack/references/agy-tools.md), including its per-skill notes, before following this skill.\n\n"
@@ -167,7 +166,7 @@
       "path": "plugins/pstack/skills/automate-me/SKILL.md",
       "sha": "e66f85fa5df4d2b3348f15956e2140cf9db06f4d",
       "status": "modified",
-      "why": "Reads writing-for-agents in place of plugin-dev:skill-development. Drops the Codex, Pi, Copilot, and Muse mapping text, because pdstack v1 supports Claude Code only."
+      "why": "Reads writing-for-agents in place of plugin-dev:skill-development. Drops the Pi, Copilot, and Muse mapping text, because pdstack ships only the Claude Code and Codex adapters."
     },
     "plugins/pdstack/skills/babysit/SKILL.md": {
       "source": "michael-denyer/pstack-claude",
@@ -518,6 +517,13 @@
       "sha": "88f6d39f228c4f9210d93bbf7e5e40a5c671fd5e",
       "status": "verbatim"
     },
+    "plugins/pdstack/skills/pdstack/references/codex-tools.md": {
+      "source": "michael-denyer/pstack-claude",
+      "path": "plugins/pstack/skills/poteto-mode/references/codex-tools.md",
+      "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
+      "status": "modified",
+      "why": "Replaces the Session routing hook section with Plugin hooks, because pdstack ships the after-merge and route-follow-up hooks and no SessionStart hook. Links the setup-pdstack row to its Codex section in place of `references/runtimes.md`, which pdstack does not copy. Names the `$pdstack:<name>` skill mentions, the `update_plan` config line that Codex 0.174 needs and the `todo.md` fallback without it, and that Codex 0.174 turns subagent dispatch on by default in place of the `multi_agent` feature flag. Vendored scripts runs pdstack's Node-only scripts with `node <path>`, with no bun."
+    },
     "plugins/pdstack/skills/pdstack/references/licenses/LICENSE": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/references/licenses/LICENSE",
@@ -578,6 +584,19 @@
       "path": "plugins/pstack/skills/poteto-mode/scripts/check-playbooks.mjs",
       "sha": "dbc378f2f8c6b1c2a487c497c18ac0b4ec897bd3",
       "status": "verbatim"
+    },
+    "plugins/pdstack/skills/pdstack/scripts/codex-session-effort.mjs": {
+      "source": "michael-denyer/pstack-claude",
+      "path": "plugins/pstack/skills/poteto-mode/scripts/codex-session-effort.mjs",
+      "sha": "ba3337357cc0f4200e60c8ea95ce85a4d30637d0",
+      "status": "verbatim"
+    },
+    "plugins/pdstack/skills/pdstack/scripts/codex-session-effort.test.mjs": {
+      "source": "michael-denyer/pstack-claude",
+      "path": "tests/codex-session-effort.test.mjs",
+      "sha": "ba3337357cc0f4200e60c8ea95ce85a4d30637d0",
+      "status": "modified",
+      "why": "Node port of the Bun test, on node:test and node:sqlite with no dependencies, next to the script it tests. Skips the two symlink tests on Windows, where pdstack CI runs every test and upstream runs this one only on Linux."
     },
     "plugins/pdstack/skills/pdstack/scripts/resume.mjs": {
       "source": "michael-denyer/pstack-claude",
@@ -957,7 +976,7 @@
       "path": "plugins/pstack/skills/setup-pstack/SKILL.md",
       "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
       "status": "modified",
-      "why": "Spec sections 9 and 10. Removes step 4 (the session hook) and the `session hook` line and its mentions in the sheet header, step 7, step 8, and Other runtimes. Step 4 now adds model families: CLI detection on PATH, `family <name>: <command>` lines, `<family>:<model>` role values, one test call for each model through `scripts/run-external.mjs`, the offer to put a new family in the cross-family roles, and the Claude-only gap statement in step 8. Step 6 runs the Node `check-sheet.mjs` after the write. New step 11 detects stack packs, asks for the worktree home, writes `.agents/pdstack.json` with only the keys that differ from the defaults, and validates it with `check-config.mjs`. New step 12 makes `docs/agents/issue-tracker.md` and `docs/agents/domain.md` when absent, which replaces setup-matt-pocock-skills. The description names the new jobs. Keeps one user sheet with the project `CLAUDE.md` include as the project-scope option, with no project sheet, no sheet-scope question, and no replace line. Keeps a short inline Other runtimes table in place of `references/runtimes.md`, which pdstack does not copy. The different-family roles list has no orchestrate verifier, because pdstack has no Orchestrate playbook. Drops the Codex, Pi, Copilot, Muse, and Antigravity mapping text, because pdstack v1 supports Claude Code only, and the sheet header keeps `session` as the parent session's effort. The sheet and the default panel have no `fable`."
+      "why": "Spec sections 9 and 10. Removes step 4 (the session hook) and the `session hook` line and its mentions in the sheet header, step 7, step 8, and Other runtimes. Step 4 now adds model families: CLI detection on PATH, `family <name>: <command>` lines, `<family>:<model>` role values, one test call for each model through `scripts/run-external.mjs`, the offer to put a new family in the cross-family roles, and the Claude-only gap statement in step 8. Step 6 runs the Node `check-sheet.mjs` after the write. New step 11 detects stack packs, asks for the worktree home, writes `.agents/pdstack.json` with only the keys that differ from the defaults, and validates it with `check-config.mjs`. New step 12 makes `docs/agents/issue-tracker.md` and `docs/agents/domain.md` when absent, which replaces setup-matt-pocock-skills. The description names the new jobs. Keeps one user sheet with the project `CLAUDE.md` include as the project-scope option, with no project sheet, no sheet-scope question, and no replace line. Keeps a short inline Other runtimes table in place of `references/runtimes.md`, which pdstack does not copy. The different-family roles list has no orchestrate verifier, because pdstack has no Orchestrate playbook. Keeps the Codex pointer paragraph and drops the rest of the Codex, Pi, Copilot, Muse, and Antigravity mapping text, because pdstack v1 supports Claude Code only, and the sheet header keeps `session` as the parent session's effort. The sheet and the default panel have no `fable`."
     },
     "plugins/pdstack/skills/setup-pdstack/templates/domain.md": {
       "source": "mattpocock/skills",
