@@ -26,7 +26,7 @@ Codex uses the same clone, skills, and hooks. Below, `<codex-home>` is `$CODEX_H
 2. Run `codex plugin marketplace add ~/repos/pdstack`.
 3. Run `codex plugin add pdstack@pdstack`.
 4. In the Codex TUI, run `/hooks` and trust the two pdstack hooks. Codex does not run plugin hooks until you trust them.
-5. Add these lines to `<codex-home>/config.toml` to turn on the `update_plan` tool, which pdstack uses for its task list. Without it, pdstack keeps the task list in a `todo.md` file.
+5. In `<codex-home>/config.toml`, add this line under the `[tools]` table to turn on the `update_plan` tool, which pdstack uses for its task list. Add the `[tools]` header only if the file does not have one yet, because Codex does not start with two. Without `update_plan`, pdstack keeps the task list in a `todo.md` file.
 
    ```toml
    [tools]

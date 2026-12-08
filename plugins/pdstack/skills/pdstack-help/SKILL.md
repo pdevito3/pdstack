@@ -45,9 +45,9 @@ If cost is the worry, say where the tokens go and how to spend fewer. pstack spe
 
 ## Keep pdstack current
 
-1. Find the copy that this session loaded. A loaded skill prints its `Base directory for this skill:` line.
-2. If that path is outside `plugins/cache`, run `git -C <that directory> rev-parse --show-toplevel` to get the clone, then give `git -C <clone> pull --ff-only`. If it is under `plugins/cache`, give `claude plugin update pdstack@<marketplace>`, with the marketplace from `claude plugin list`, then a restart of Claude Code. On Codex, the loaded copy is under `<codex-home>/plugins/cache`, where `<codex-home>` is `$CODEX_HOME` or `~/.codex`. Give `git -C <clone> pull --ff-only` for the clone the user added with `codex plugin marketplace add`, then `codex plugin add pdstack@pdstack`, which refreshes Codex's copy.
-3. Say what reloads when. A file that a skill reads by path, such as a playbook or a script, is live after the pull. Skill descriptions, hooks, and agents reload at session start or after `/reload-plugins`.
+1. Find the copy that this session loaded. On Claude Code, a loaded skill prints its `Base directory for this skill:` line. On Codex, the skill's `<path>` or the skill roots table gives it.
+2. On Claude Code, if that path is outside `plugins/cache`, run `git -C <that directory> rev-parse --show-toplevel` to get the clone, then give `git -C <clone> pull --ff-only`. If it is under `plugins/cache`, give `claude plugin update pdstack@<marketplace>`, with the marketplace from `claude plugin list`, then a restart of Claude Code. On Codex, the loaded copy is under `<codex-home>/plugins/cache`, where `<codex-home>` is `$CODEX_HOME` or `~/.codex`. Give `git -C <clone> pull --ff-only` for the clone the user added with `codex plugin marketplace add`, then `codex plugin add pdstack@pdstack`, which refreshes Codex's copy.
+3. Say what reloads when. A file that a skill reads by path, such as a playbook or a script, is live after the pull on Claude Code, and after `codex plugin add` on Codex. Skill descriptions, hooks, and agents reload at session start or after `/reload-plugins`.
 
 ## Start a task with `/pdstack`
 

@@ -94,6 +94,7 @@ function spawnArgs(file, args) {
 }
 
 export function defaultSheet(env = process.env) {
+  if (env.CODEX_THREAD_ID) return join(env.CODEX_HOME || join(homedir(), ".codex"), "pdstack-models.md");
   return join(env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"), "pdstack-models.md");
 }
 

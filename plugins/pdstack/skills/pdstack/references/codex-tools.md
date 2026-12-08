@@ -17,7 +17,7 @@ pstack skills are written in Claude Code tool language (the `Skill` tool, the `A
 | Dispatch N parallel subagents in one turn | N `spawn_agent` calls in one response |
 | Wait for a subagent result | `wait_agent` |
 | Free a finished subagent slot | `close_agent`, when the session exposes it. Some Codex hosts don't. |
-| Track tasks (the todolist; `TaskCreate` / `TaskUpdate`, or `TodoWrite` on Claude Code) | `update_plan`. Codex 0.174 offers it only when `~/.codex/config.toml` sets `update_plan = { enabled = true }` under `[tools]`. Without it, keep the `todo.md` checklist from pdstack's [Platform Adaptation](../SKILL.md#platform-adaptation). |
+| Track tasks (the todolist; `TaskCreate` / `TaskUpdate`, or `TodoWrite` on Claude Code) | `update_plan`. Codex 0.174 offers it only when `${CODEX_HOME:-~/.codex}/config.toml` sets `update_plan = { enabled = true }` under `[tools]`. Without it, keep the `todo.md` checklist from pdstack's [Platform Adaptation](../SKILL.md#platform-adaptation). |
 | Ask the human a fixed-choice question (`AskUserQuestion`) | Ask in plain text and let the user answer. Codex has no structured-choice tool. |
 | Read this workspace's session transcripts (Claude Code's `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/<encoded-cwd>/`) | Codex sessions live in `${CODEX_HOME:-~/.codex}/sessions/YYYY/MM/DD/`. Ordinary names end in `-<thread-id>.jsonl`; replacements after `thread/revert` end in `-<thread-id>_<rollout-id>.jsonl`. Revert keeps the old files. Resolve the current path from the state database's `threads.rollout_path`, matched by thread ID, rather than filename order or modification time. Archived sessions are in `${CODEX_HOME:-~/.codex}/archived_sessions/`. Older rollouts in both directories can end in `.jsonl.zst`; read those with `zstd -dc`. The first line of each rollout is a `session_meta` record. Keep only rollouts whose `payload.cwd` is the workspace or one of its worktrees. Never read other projects' sessions. |
 
@@ -51,6 +51,8 @@ Skills name Claude defaults (a single-role default for code/prose/judgment, a wo
 
 `/setup-pdstack` writes the configured model list. On Codex, set it to your Codex model slugs.
 
+A role that asks for a different model family reaches Claude through the `claude` family line that `/setup-pdstack` offers. With no other family in the sheet, use a different Codex model from the one that did the work, where pdstack's Subagents section says a different Claude model, and state the gap the same way. `run-external.mjs` reads the sheet at `${CODEX_HOME:-~/.codex}/pdstack-models.md` when `CODEX_THREAD_ID` is set, as it is in each Codex shell command.
+
 ## Plugin hooks
 
 The pdstack plugin ships two hooks in `hooks/hooks.json`, and Codex runs that file unchanged. `after-merge.mjs` runs on `PostToolUse` after each shell command and, after a `gh pr merge`, reminds you to run `post-merge-cleanup.mjs`. `route-follow-up.mjs` runs on `UserPromptSubmit` and, in a session that loaded the `pdstack` skill, reminds you to match each new request to a playbook. Codex runs plugin hooks only after the user trusts them through `/hooks`. No hook routes a session at start, so start one with `$pdstack:pdstack <request>`.
@@ -65,7 +67,6 @@ The [driver policy](../SKILL.md#non-negotiables) selects the app driver. For ski
 |---------------------------------|----------|
 | `run` (drive a CLI/TUI to see a change work) | Run the app yourself via `shell` and observe the real output. |
 | Project UI driver | Drive the UI with whatever automation you have, or hand the user a concrete manual check. Do not claim done without observing the artifact. |
-| `plugin-dev:skill-development` (Claude's SKILL.md authoring guidance) | Follow your platform's skill-authoring guidance; the `writing-skills` skill if present. Keep `name` + `description` frontmatter and progressive disclosure. |
 | `loop` (recurring/self-paced re-invocation, used by `babysit`) | Codex has no `loop` skill. Re-run the step yourself on a cadence, or use a Codex scheduled task if available. |
 
 ## Per-skill notes
@@ -84,7 +85,6 @@ Affected skill entry points point here. Most skills need only the tables above. 
 | `create-formal-verification-skill` | Write the generated skill to Codex's project-skill location, named for the area it verifies. The verifier and its run command are platform-neutral. |
 | `maintain-formal-verification-skill` | Project skills, the formal verification skill among them, live under Codex's project-skill location. |
 | `babysit` | `loop` and `AskUserQuestion` resolve through the tables above. |
-| `automate-me` | `plugin-dev:skill-development` resolves through the skills table above. |
 | `architect` | A large or contested design goes through the **arena** skill, so its `spawn_agent` fan-out and model substitution apply here too. |
 | `arena` | The parallel candidates and the cross-judge map to `spawn_agent`; substitute your configured Codex models for the runners and the cross-judge pool (see Model names above). |
 | `how` | The one read-only subagent maps to `spawn_agent`. |
@@ -100,4 +100,4 @@ Affected skill entry points point here. Most skills need only the tables above. 
 
 ## Instructions file
 
-Where a pstack skill says "your instructions file", on Codex that is `AGENTS.md` (project root, plus `~/.codex/AGENTS.md` global). On Claude Code it is `CLAUDE.md`.
+Where a pstack skill says "your instructions file", on Codex that is `AGENTS.md` (project root, plus `${CODEX_HOME:-~/.codex}/AGENTS.md` global). On Claude Code it is `CLAUDE.md`.

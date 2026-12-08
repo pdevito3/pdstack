@@ -13,7 +13,7 @@ const LOADED_MARKERS = [
 ];
 
 // A slash command on Claude Code or a `$skill` mention on Codex calls its own skill.
-const SKILL_INVOCATION = /^(?:\/|\$[a-z])/i;
+const SKILL_INVOCATION = /^(?:\/|\$[a-z][\w:-]*(?:\s|$))/;
 
 export const REMINDER = [
   "pdstack is active in this session.",

@@ -64,6 +64,7 @@ describe("route-follow-up", () => {
     assert.equal(shouldRemind("/ketchup", loaded), false);
     assert.equal(shouldRemind("$pdstack:ketchup", loaded), false);
     assert.equal(shouldRemind("$5 is too much, cut it", loaded), true);
+    assert.equal(shouldRemind("$HOME is wrong in the script", loaded), true);
   });
 
   test("prints the reminder as plain context from the transcript on disk", () => {

@@ -43,10 +43,11 @@ Then ask for the default reasoning effort, the `default effort` line. It is `ses
 
 A model family is the models of one provider that pdstack runs through the provider's CLI, for example Codex. Claude needs no family. A family line in the sheet holds the command template: `family <name>: <command>`. The command has `{model}` where the model goes, and it reads the prompt on stdin. A role value `<family>:<model>`, for example `codex:gpt-6-sol`, runs that role through the template.
 
-1. Look on `PATH` for the known CLIs: `codex`, `gemini`, `opencode`, `pi`, and `copilot`. Use `command -v <cli>` on macOS and Linux, and `where <cli>` on Windows. A CLI that already has a family line keeps it, unless the user asks to change it.
+1. Look on `PATH` for the known CLIs: `codex`, `gemini`, `opencode`, `pi`, and `copilot`. On Codex, also look for `claude`. Use `command -v <cli>` on macOS and Linux, and `where <cli>` on Windows. A CLI that already has a family line keeps it, unless the user asks to change it.
 2. Offer each new CLI as a family, one question for each. Use the CLI name as the family name. Offer a default template where one is known, and ask for the template otherwise:
    - `codex`: `codex exec --model {model}`
    - `gemini`: `gemini --model {model}`
+   - `claude`: `claude -p --model {model}`
 3. Get the model list from the CLI when it has a list command, for example `pi --list-models`. Otherwise ask the user for the model names. Never write a model that the user did not choose.
 4. Make one short test call for each new model before you write it. Write the new family lines to a draft sheet in a temp folder, and write a prompt file there that asks for the word `ok`. Run `node <plugin root>/scripts/run-external.mjs --family <family> --model <model> --prompt-file <prompt> --sheet <draft sheet>`, where `<plugin root>` is two folders above this skill's directory. A model passes when the call exits 0 and its out file is not empty. For a model that fails, show the error and ask whether to fix the template or drop the model. Keep only the models that pass.
 5. Offer to put each new family in the roles that ask for a different family: `arena cross-judge pool`, and the panels `arena runners` and `interrogate reviewers`. Add the family's model as one more entry. Change no role without a yes.
@@ -162,7 +163,8 @@ The role lines are the same everywhere. What differs is the sheet path, how the 
 `<codex-home>` is `$CODEX_HOME` when that variable is set and `~/.codex` otherwise. The steps above change as follows:
 
 - **Step 3 (map and confirm).** `session` effort requires the current thread's active-turn metadata, which some hosts do not expose. The platform mapping's helper reads it; when it is unavailable, an explicit effort choice is required before dispatching. Offer a fixed default level for those hosts instead of promising automatic inheritance.
-- **Step 5 (validate).** The effort levels are the `reasoning_effort` values your Codex models accept.
+- **Step 4 (model families).** Claude is a family here, so offer `claude` where Claude Code offers `codex`. The roles that ask for a different family need one.
+- **Step 5 (validate).** Use only effort levels that your Codex models accept as `reasoning_effort` and that `check-sheet.mjs` accepts: `low`, `medium`, `high`, `xhigh`, `max`.
 - **Step 7 (wire it in).** Paste the `default effort` line into `<codex-home>/AGENTS.md` with the model rows.
 
 ## Models
