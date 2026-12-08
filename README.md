@@ -40,7 +40,7 @@ The provenance check clones the upstream repos into `.upstreams/` of the main ch
 
 ## Infinitary runbook
 
-pdstack also builds a runbook for [Infinitary](https://github.com/infinitary-labs/infinitary-apps). It gives Infinitary's crewmates pdstack's principles, review rubrics, writing standards, and stack packs, and leaves dispatch, delivery, rigor, and pull requests to Infinitary.
+pdstack also builds a runbook for [Infinitary](https://github.com/infinitary-labs/infinitary-apps). It gives Infinitary's crewmates pdstack's principles, review rubrics, writing standards, and stack packs, and leaves dispatch, delivery, rigor, testing, evidence, and pull requests to Infinitary.
 
 1. Run `node tools/infinitary/build-runbook.mjs`. It writes the runbook to `dist/infinitary/pdstack/`.
 2. In Infinitary, ask the first mate to add the runbook at the full path of that folder, for example `~/repos/pdstack/dist/infinitary/pdstack`.
