@@ -33,14 +33,26 @@ node --test '**/*.test.mjs'
 (cd plugins/pdstack/skills/statechart/scripts && node --test 'test/*.test.ts')
 node tools/lint-skills.mjs
 node tools/check-provenance.mjs
+node tools/infinitary/build-runbook.mjs
 ```
 
 The provenance check clones the upstream repos into `.upstreams/` of the main checkout on its first run, and each worktree of a normal clone shares these clones. The checks need Node 24 and Git, and no packages.
 
+## Infinitary runbook
+
+pdstack also builds a runbook for [Infinitary](https://github.com/infinitary-labs/infinitary-apps). It gives Infinitary's crewmates pdstack's principles, review rubrics, writing standards, and stack packs, and leaves dispatch, delivery, rigor, and pull requests to Infinitary.
+
+1. Run `node tools/infinitary/build-runbook.mjs`. It writes the runbook to `dist/infinitary/pdstack/`.
+2. In Infinitary, ask the first mate to add the runbook at the full path of that folder, for example `~/repos/pdstack/dist/infinitary/pdstack`.
+3. Choose **Add it** on the "Add pdstack?" card.
+
+After a change to pdstack, build again and ask the first mate to update the runbook.
+
 ## Layout
 
 - `plugins/pdstack/` is the plugin: the `pdstack` router skill and its playbooks, the leaf skills, the principles, the agents, the stack packs, and the scripts.
-- `tools/` holds the repo checks. They do not ship in the plugin.
+- `tools/` holds the repo checks and the Infinitary runbook build. They do not ship in the plugin.
+- `adapters/infinitary/` holds the runbook's config, its first-mate guide, and its crew sections.
 - `provenance.json` pins each copied file to its upstream commit.
 - `docs/spec/v1.md` is the v1 spec. `CONTEXT.md` defines the vocabulary.
 
