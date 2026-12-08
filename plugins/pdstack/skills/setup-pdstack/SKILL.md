@@ -163,7 +163,8 @@ The role lines are the same everywhere. What differs is the sheet path, how the 
 `<codex-home>` is `$CODEX_HOME` when that variable is set and `~/.codex` otherwise. The steps above change as follows:
 
 - **Step 3 (map and confirm).** `session` effort requires the current thread's active-turn metadata, which some hosts do not expose. The platform mapping's helper reads it; when it is unavailable, an explicit effort choice is required before dispatching. Offer a fixed default level for those hosts instead of promising automatic inheritance.
-- **Step 4 (model families).** Claude is a family here, so offer `claude` where Claude Code offers `codex`. The roles that ask for a different family need one.
+- **Step 4 (model families).** Claude is a family here, so offer `claude` where Claude Code offers `codex`, and do not offer `codex`, the host's own family. The roles that ask for a different family need one. Run the test call for `claude` with escalated sandbox permissions (`sandbox_permissions: "require_escalated"` on `exec_command`), because the workspace sandbox blocks the network and hides Claude's login. A `Not logged in` result from a sandboxed call means the call was sandboxed, not that the user is logged out.
+- **Step 8 (confirm).** With no family besides Codex, the gap sentence names a different Codex model in place of a different Claude model.
 - **Step 5 (validate).** Use only effort levels that your Codex models accept as `reasoning_effort` and that `check-sheet.mjs` accepts: `low`, `medium`, `high`, `xhigh`, `max`.
 - **Step 7 (wire it in).** Paste the `default effort` line into `<codex-home>/AGENTS.md` with the model rows.
 

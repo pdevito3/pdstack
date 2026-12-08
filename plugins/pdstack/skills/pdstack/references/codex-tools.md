@@ -51,7 +51,7 @@ Skills name Claude defaults (a single-role default for code/prose/judgment, a wo
 
 `/setup-pdstack` writes the configured model list. On Codex, set it to your Codex model slugs.
 
-A role that asks for a different model family reaches Claude through the `claude` family line that `/setup-pdstack` offers. With no other family in the sheet, use a different Codex model from the one that did the work, where pdstack's Subagents section says a different Claude model, and state the gap the same way. `run-external.mjs` reads the sheet at `${CODEX_HOME:-~/.codex}/pdstack-models.md` when `CODEX_THREAD_ID` is set, as it is in each Codex shell command.
+A role that asks for a different model family reaches Claude through the `claude` family line that `/setup-pdstack` offers. With no other family in the sheet, use a different Codex model from the one that did the work, where pdstack's Subagents section says a different Claude model, and state the gap the same way. `run-external.mjs` reads the sheet at `${CODEX_HOME:-~/.codex}/pdstack-models.md` when `CODEX_THREAD_ID` is set, as it is in each Codex shell command. Run a `run-external.mjs` call for the `claude` family with escalated sandbox permissions (`sandbox_permissions: "require_escalated"` on `exec_command`), because the workspace sandbox blocks the network and hides Claude's login. A `Not logged in` result from a sandboxed call means the call was sandboxed. With `approval_policy = "never"` the call cannot escalate, so the role falls back to a different Codex model and states the gap.
 
 ## Plugin hooks
 
