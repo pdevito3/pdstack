@@ -1,0 +1,30 @@
+{
+  "name": "pdstack",
+  "version": "0.11.1",
+  "description": "Sends each request to a playbook that plans, builds, verifies, and opens a PR. Derived from pstack by Lauren Tan (poteto) and pstack-claude by Michael Denyer.",
+  "author": {
+    "name": "Paul DeVito",
+    "url": "https://github.com/pdevito3"
+  },
+  "homepage": "https://github.com/pdevito3/pdstack",
+  "repository": "https://github.com/pdevito3/pdstack",
+  "license": "MIT",
+  "skills": "./skills/",
+  "hooks": "./hooks/hooks.json",
+  "interface": {
+    "displayName": "pdstack",
+    "shortDescription": "Sends each request to a playbook that plans, builds, verifies, and opens a PR",
+    "longDescription": "pdstack matches each request to a playbook and works through its steps: design first, parallel subagents, adversarial review, root-cause debugging, unslopped prose, and verified delivery. Skills are shared with the Claude Code build. On Codex, tool names resolve through the codex-tools mapping in the pdstack skill.",
+    "developerName": "Paul DeVito (derived from pstack by Lauren Tan and pstack-claude by Michael Denyer)",
+    "category": "Developer Tools",
+    "capabilities": [
+      "Interactive",
+      "Read",
+      "Write"
+    ],
+    "defaultPrompt": [
+      "Work on this with pdstack.",
+      "Interrogate this diff with multiple models."
+    ]
+  }
+}

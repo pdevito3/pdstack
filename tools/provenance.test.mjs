@@ -109,6 +109,14 @@ test("checkProvenance flags an unpinned copy", () => {
   ]);
 });
 
+test("checkProvenance lets the adapter manifests stand without a pin", () => {
+  const src = "michael-denyer/pstack-claude";
+  const manifests = [".claude-plugin/plugin.json", ".codex-plugin/plugin.json"];
+  const upstreams = new FakeUpstreams(Object.fromEntries(manifests.map((m) => [`${src}@${SHA}:plugins/pstack/${m}`, "{}"])));
+  const root = repo(Object.fromEntries(manifests.map((m) => [`plugins/pdstack/${m}`, "{}"])), { feeds: { [src]: SHA }, renames: RENAMES, pins: {} });
+  assert.deepEqual(checkProvenance(root, upstreams), []);
+});
+
 test("sharedUpstreamsDir puts every worktree's clones in the primary checkout", (t) => {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), "pdstack-upstreams-")));
   t.after(() => rmSync(root, { recursive: true, force: true }));

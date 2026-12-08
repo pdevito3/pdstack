@@ -74,10 +74,13 @@ export function lintSkills(repoRoot) {
 }
 
 export function checkVersions(repoRoot) {
-  const plugin = JSON.parse(readFileSync(join(repoRoot, "plugins/pdstack/.claude-plugin/plugin.json"), "utf8"));
-  const marketplace = JSON.parse(readFileSync(join(repoRoot, ".claude-plugin/marketplace.json"), "utf8"));
-  const entry = marketplace.plugins.find((p) => p.name === "pdstack");
+  const read = (path) => JSON.parse(readFileSync(join(repoRoot, path), "utf8"));
+  const plugin = read("plugins/pdstack/.claude-plugin/plugin.json");
+  const codex = read("plugins/pdstack/.codex-plugin/plugin.json");
+  const entry = read(".claude-plugin/marketplace.json").plugins.find((p) => p.name === "pdstack");
   if (!entry) return ["marketplace.json: no pdstack plugin entry"];
-  if (entry.version !== plugin.version) return [`version mismatch: plugin.json ${plugin.version}, marketplace.json ${entry.version}`];
-  return [];
+  const errors = [];
+  if (entry.version !== plugin.version) errors.push(`version mismatch: plugin.json ${plugin.version}, marketplace.json ${entry.version}`);
+  if (codex.version !== plugin.version) errors.push(`version mismatch: plugin.json ${plugin.version}, .codex-plugin/plugin.json ${codex.version}`);
+  return errors;
 }
