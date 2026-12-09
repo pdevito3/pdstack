@@ -43,6 +43,10 @@ describe("after-merge", () => {
     ["if gh pr merge 58; then echo ok; fi", "58"],
     ["(cd x && gh pr merge 58)", "58"],
     ['gh pr merge 58 --body "squash it"', "58"],
+    ["env GH_REPO=o/r gh pr merge 58", "58"],
+    ["nohup gh pr merge 58 &", "58"],
+    ["command gh pr merge 58", "58"],
+    ["x=$(gh pr merge 58)", "58"],
   ];
 
   const onlyMentionsMerge = [
