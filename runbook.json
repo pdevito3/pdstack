@@ -1,0 +1,77 @@
+{
+  "id": "pdstack",
+  "name": "pdstack",
+  "description": "Engineering judgment from pdstack: principles, review rubrics, writing standards, stack packs, and crew guidance for planning, reproducing, fixing, building, refactoring, and reviewing.",
+  "author": "Paul DeVito",
+  "firstmate": "guide.md",
+  "crew": [
+    {
+      "file": "crew/plan.md",
+      "when": {
+        "kind": [
+          "plan"
+        ],
+        "place": [
+          "project"
+        ]
+      }
+    },
+    {
+      "file": "crew/reproduce.md",
+      "when": {
+        "kind": [
+          "reproduce"
+        ],
+        "place": [
+          "project"
+        ]
+      }
+    },
+    {
+      "file": "crew/fix.md",
+      "when": {
+        "kind": [
+          "fix"
+        ],
+        "place": [
+          "project"
+        ]
+      }
+    },
+    {
+      "file": "crew/implement.md",
+      "when": {
+        "kind": [
+          "implement"
+        ],
+        "place": [
+          "project"
+        ]
+      }
+    },
+    {
+      "file": "crew/chore.md",
+      "when": {
+        "kind": [
+          "chore"
+        ],
+        "place": [
+          "project"
+        ]
+      }
+    },
+    {
+      "file": "crew/review.md",
+      "when": {
+        "kind": [
+          "review"
+        ],
+        "place": [
+          "project"
+        ]
+      }
+    }
+  ],
+  "version": "0.12.0",
+  "skills": "skills"
+}
