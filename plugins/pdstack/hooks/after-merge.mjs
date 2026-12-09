@@ -10,9 +10,19 @@ const CLEANUP = join(resolve(import.meta.dirname, ".."), "skills", "pdstack", "s
 const PREFIXES = new Set(["!", "{", "if", "then", "elif", "else", "while", "until", "do", "time", "command", "env", "exec", "nohup"]);
 const ASSIGNMENT = /^[A-Za-z_]\w*=/;
 
+function closingParen(command, from) {
+  let depth = 1;
+  for (let i = from; i < command.length; i++) {
+    if (command[i] === "(") depth++;
+    else if (command[i] === ")" && --depth === 0) return i;
+  }
+  return command.length;
+}
+
 function simpleCommands(command) {
   const commands = [[]];
   const heredocs = [];
+  const substitutions = [];
   let word = null;
   let target = null;
   const endWord = () => {
@@ -58,6 +68,13 @@ function simpleCommands(command) {
     } else if (c === '"') {
       word ??= "";
       for (i++; i < command.length && command[i] !== '"'; i++) {
+        if (command.startsWith("$(", i)) {
+          const end = closingParen(command, i + 2);
+          substitutions.push(command.slice(i + 2, end));
+          word += command.slice(i, end + 1);
+          i = end;
+          continue;
+        }
         if (command[i] === "\\" && '"\\$`'.includes(command[i + 1] ?? " ")) i++;
         word += command[i];
       }
@@ -67,7 +84,7 @@ function simpleCommands(command) {
     } else word = (word ?? "") + c;
   }
   endWord();
-  return commands;
+  return [...commands, ...substitutions.flatMap(simpleCommands)];
 }
 
 function findMerge(command) {
