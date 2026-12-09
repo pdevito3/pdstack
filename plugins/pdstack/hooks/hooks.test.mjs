@@ -189,6 +189,12 @@ describe("stdin", () => {
     assert.match(JSON.parse(result.stdout).hookSpecificOutput.additionalContext, /post-merge-cleanup\.mjs" 58`/);
   });
 
+  test("codex-mapping reads a payload that arrives in two writes", { timeout: 5000 }, async () => {
+    const result = await slowHook("codex-mapping.mjs", codex.sessionStart);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /codex-tools\.md/);
+  });
+
   test("route-follow-up reads a payload that arrives in two writes", { timeout: 5000 }, async () => {
     const dir = mkdtempSync(join(tmpdir(), "route-follow-up-"));
     try {
