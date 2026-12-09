@@ -42,14 +42,16 @@ test("lintSkills reports bad names, unknown references, and the old namespace", 
   ]);
 });
 
-test("checkVersions compares the two manifests", () => {
-  const manifests = (a, b) =>
+test("checkVersions compares the three manifests", () => {
+  const manifests = (a, b, c = a) =>
     repo({
       "plugins/pdstack/.claude-plugin/plugin.json": JSON.stringify({ version: a }),
       ".claude-plugin/marketplace.json": JSON.stringify({ plugins: [{ name: "pdstack", version: b }] }),
+      "plugins/pdstack/.codex-plugin/plugin.json": JSON.stringify({ version: c }),
     });
   assert.deepEqual(checkVersions(manifests("0.1.0", "0.1.0")), []);
   assert.equal(checkVersions(manifests("0.1.0", "0.2.0")).length, 1);
+  assert.deepEqual(checkVersions(manifests("0.1.0", "0.1.0", "0.2.0")), ["version mismatch: plugin.json 0.1.0, .codex-plugin/plugin.json 0.2.0"]);
 });
 
 test("lintSkills reports a user-only skill that is hidden", () => {

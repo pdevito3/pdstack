@@ -53,7 +53,7 @@ The models of one provider that pdstack can run, for example Claude, or Codex th
 _Avoid_: Provider, vendor, model type
 
 **Harness**:
-The agent host that runs pdstack, for example Claude Code. Claude Code is the primary harness.
+The agent host that runs pdstack: Claude Code or Codex. Both load the same skills and hooks. Claude Code is the primary harness.
 _Avoid_: Platform, client, IDE
 
 **Adapter**:

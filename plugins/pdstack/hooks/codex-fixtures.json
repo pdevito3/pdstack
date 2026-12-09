@@ -1,0 +1,204 @@
+{
+  "userPromptSubmit": {
+    "session_id": "01a253c2-c096-7bb3-a2f7-3e5685e6a08f",
+    "turn_id": "01a253c3-3665-7080-9d13-40d3a666e52c",
+    "transcript_path": "/home/u/.codex/sessions/2026/12/07/rollout-2026-12-07T22-46-41-01a253c2-c096-7bb3-a2f7-3e5685e6a08f.jsonl",
+    "cwd": "/home/u/repo",
+    "hook_event_name": "UserPromptSubmit",
+    "model": "gpt-6.1-sol",
+    "permission_mode": "bypassPermissions",
+    "prompt": "clean up the old worktrees"
+  },
+  "postToolUse": {
+    "session_id": "01a253c1-287b-7db2-9306-5f5d1ec784d7",
+    "turn_id": "01a253c1-28b7-75a3-9bb2-daab9c487c22",
+    "transcript_path": "/home/u/.codex/sessions/2026/12/07/rollout-2026-12-07T22-44-57-01a253c1-287b-7db2-9306-5f5d1ec784d7.jsonl",
+    "cwd": "/home/u/repo",
+    "hook_event_name": "PostToolUse",
+    "model": "gpt-6.1-sol",
+    "permission_mode": "bypassPermissions",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "echo gh pr merge 58 --squash"
+    },
+    "tool_response": "gh pr merge 58 --squash\n",
+    "tool_use_id": "exec-b1f1b606-fb3c-4f5c-b474-f5078693dc7c"
+  },
+  "sessionStart": {
+    "session_id": "01a25854-6ae7-7d30-90e0-f9d066c84373",
+    "transcript_path": "/home/u/.codex/sessions/2026/12/08/rollout-2026-12-08T20-04-17-01a25854-6ae7-7d30-90e0-f9d066c84373.jsonl",
+    "cwd": "/home/u/repo",
+    "hook_event_name": "SessionStart",
+    "model": "gpt-6.2-sol",
+    "permission_mode": "default",
+    "source": "startup"
+  },
+  "subagentStart": {
+    "session_id": "01a2585c-6790-7033-97c8-cb3c00ddc576",
+    "turn_id": "01a2585c-7ad9-7543-ba58-942be486bad7",
+    "transcript_path": "/home/u/.codex/sessions/2026/12/08/rollout-2026-12-08T20-13-05-01a2585c-7ab1-7be2-a6b5-7098835482c0.jsonl",
+    "cwd": "/home/u/repo",
+    "hook_event_name": "SubagentStart",
+    "model": "gpt-6.2-sol",
+    "permission_mode": "default",
+    "agent_id": "01a2585c-7ab1-7be2-a6b5-7098835482c0",
+    "agent_type": "default"
+  },
+  "rollout": {
+    "sessionMeta": {
+      "timestamp": "2026-12-08T03:46:42.099Z",
+      "ordinal": 0,
+      "type": "session_meta",
+      "payload": {
+        "account_scoped": true,
+        "session_id": "01a253c2-c096-7bb3-a2f7-3e5685e6a08f",
+        "id": "01a253c2-c096-7bb3-a2f7-3e5685e6a08f",
+        "timestamp": "2026-12-08T03:46:41.979Z",
+        "cwd": "/home/u/repo",
+        "runtime_workspace_roots": [
+          "/home/u/repo"
+        ],
+        "originator": "codex_exec",
+        "cli_version": "0.174.0",
+        "source": "exec",
+        "thread_source": "user",
+        "model_provider": "fake",
+        "base_instructions": {
+          "text": "You are Codex, an agent based on GPT-6.",
+          "provenance": {
+            "type": "model",
+            "model": "gpt-6.1-sol"
+          }
+        },
+        "history_mode": "paginated",
+        "context_window": {
+          "window_id": "01a253c2-c0a0-7600-b483-16933fab1fcd"
+        },
+        "git": {
+          "commit_hash": "538baf6259f57a56c06c27e35f007ae455bd7a6a",
+          "branch": "main"
+        }
+      }
+    },
+    "skillList": {
+      "timestamp": "2026-12-08T03:46:42.134Z",
+      "ordinal": 4,
+      "type": "response_item",
+      "payload": {
+        "type": "message",
+        "id": "msg_01a253c2-c155-7d40-afdb-12eba010e0b7",
+        "role": "developer",
+        "content": [
+          {
+            "type": "input_text",
+            "text": "<skills_instructions>\n## Skills\nA skill is a set of local instructions to follow that is stored in a `SKILL.md` file. Below is the list of skills that can be used. Each entry includes a name, description, and a short path that can be expanded into an absolute path using the skill roots table.\n### Skill roots\n- `r0` = `/home/u/.agents/skills`\n- `r1` = `/home/u/.codex/skills/.system`\n- `r2` = `/home/u/.codex/plugins/cache/pdstack/pdstack/0.11.1/skills`\n### Available skills\n- pdstack:ketchup: Catch the user up on what changed in this chat since their last message, in plain words and small visuals. List every item waiting on them with what they need to decide it from the reply alone. Use for /ketchup. (file: r2/ketchup/SKILL.md)\n- pdstack:pdstack: poteto's agent style for concise, detailed responses, deliberate subagents, unslopped prose, simple code, and verified work. Use for poteto, /pdstack, or requests to work in this style. (file: r2/pdstack/SKILL.md)\n- pdstack:pdstack-help: Guides users through pstack setup, updating and reloading pdstack, /pdstack, running a named skill, and picking the skill, playbook, or principle for a task. Type /pdstack-help with a question. (file: r2/pdstack-help/SKILL.md)\n</skills_instructions>"
+          },
+          {
+            "type": "input_text",
+            "text": "<permissions instructions>\nFilesystem sandboxing defines which files can be read or written. `sandbox_mode` is `workspace-write`: The sandbox permits reading files, and editing files in `cwd` and `writable_roots`. Editing files in other directories requires approval. Network access is restricted.\nApproval policy is currently never. Do not provide the `sandbox_permissions` for any reason, commands will be rejected.\n The writable roots are `/tmp`, `/home/u/repo`, `/home/u/tmp`.\n</permissions instructions>"
+          }
+        ],
+        "internal_chat_message_metadata_passthrough": {
+          "turn_id": "01a253c2-c116-7b02-bfc9-3339e0665910",
+          "create_time": 1796701602.133706,
+          "content_item_kinds": [
+            "host_skills.instructions",
+            "permissions.instructions"
+          ],
+          "content_item_metadata": [
+            {
+              "provenance": {
+                "type": "skills"
+              }
+            },
+            {
+              "provenance": {
+                "type": "harness",
+                "hook": false
+              }
+            }
+          ]
+        }
+      },
+      "metadata": {
+        "history_sequence": 3,
+        "sampled_through_sequence": 0,
+        "client_authored": false
+      }
+    },
+    "mention": {
+      "timestamp": "2026-12-08T03:46:42.184Z",
+      "ordinal": 13,
+      "type": "response_item",
+      "payload": {
+        "type": "message",
+        "id": "msg_01a253c2-c188-7fe2-8dea-3c0619e02929",
+        "role": "user",
+        "content": [
+          {
+            "type": "input_text",
+            "text": "<skill>\n<name>pdstack:pdstack</name>\n<path>/home/u/.codex/plugins/cache/pdstack/pdstack/0.11.1/skills/pdstack/SKILL.md</path>\n---\nname: pdstack\ndescription: poteto's agent style for concise, detailed responses, deliberate subagents, unslopped prose, simple code, and verified work. Use for poteto, /pdstack, or requests to work in this style.\n---\n\n# Poteto mode\n\n</skill>"
+          }
+        ],
+        "internal_chat_message_metadata_passthrough": {
+          "turn_id": "01a253c2-c116-7b02-bfc9-3339e0665910",
+          "create_time": 1796701602.184687,
+          "content_item_kinds": [
+            "skills.selected_skill_instructions"
+          ],
+          "content_item_metadata": [
+            {
+              "provenance": {
+                "type": "skills"
+              }
+            }
+          ]
+        }
+      },
+      "metadata": {
+        "history_sequence": 8,
+        "sampled_through_sequence": 0,
+        "client_authored": false
+      }
+    },
+    "read": {
+      "timestamp": "2026-12-08T03:46:42.371Z",
+      "ordinal": 16,
+      "type": "event_msg",
+      "payload": {
+        "type": "item_completed",
+        "thread_id": "01a253c2-c096-7bb3-a2f7-3e5685e6a08f",
+        "turn_id": "01a253c2-c116-7b02-bfc9-3339e0665910",
+        "item": {
+          "type": "CommandExecution",
+          "id": "exec-37cc1c8b-430f-41ed-8eaa-3be6d5141452",
+          "process_id": "33869",
+          "command": [
+            "/bin/zsh",
+            "-lc",
+            "sed -n 1,5p /home/u/.codex/plugins/cache/pdstack/pdstack/0.11.1/skills/pdstack/SKILL.md"
+          ],
+          "cwd": "file:///home/u/repo",
+          "parsed_cmd": [
+            {
+              "type": "read",
+              "cmd": "sed -n '1,5p' /home/u/.codex/plugins/cache/pdstack/pdstack/0.11.1/skills/pdstack/SKILL.md",
+              "name": "SKILL.md",
+              "path": "/home/u/.codex/plugins/cache/pdstack/pdstack/0.11.1/skills/pdstack/SKILL.md"
+            }
+          ],
+          "source": "unified_exec_startup",
+          "status": "completed",
+          "aggregated_output": "---\nname: pdstack\ndescription: poteto's agent style for concise, detailed responses, deliberate subagents, unslopped prose, simple code, and verified work. Use for poteto, /pdstack, or requests to work in this style.\n---\n\n",
+          "exit_code": 0,
+          "duration": {
+            "secs": 0,
+            "nanos": 31084
+          }
+        },
+        "started_at_ms": 1796701602370,
+        "completed_at_ms": 1796701602371
+      }
+    }
+  }
+}

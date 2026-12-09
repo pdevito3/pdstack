@@ -2,9 +2,18 @@
 import { readFileSync, realpathSync } from "node:fs";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { isCodex } from "./codex.mjs";
 
-// The skill's load record, JSON-escaped in the transcript: "...skills/pdstack\n".
-const PDSTACK_LOADED = /Base directory for this skill: [^"]*?skills(?:\/|\\\\)pdstack\\n/;
+const LOADED_MARKERS = [
+  // Claude Code skill load: "Base directory for this skill: .../skills/pdstack\n".
+  /Base directory for this skill: [^"]*?skills(?:\/|\\\\)pdstack\\n/,
+  // Codex `$pdstack` mention: a user message that opens "<skill>\n<name>...</name>\n<path>.../skills/pdstack/SKILL.md</path>".
+  /<skill>\\n<name>[^<"]*<\/name>\\n<path>[^<"]*?skills(?:\/|\\\\)pdstack(?:\/|\\\\)SKILL\.md<\/path>/,
+  // Codex model read: a parsed_cmd entry {"type":"read",...,"path":".../skills/pdstack/SKILL.md"}.
+  /"type":"read",(?:"\w+":"(?:[^"\\]|\\.)*",)*"path":"(?:[^"\\]|\\.)*?skills(?:\/|\\\\)pdstack(?:\/|\\\\)SKILL\.md"/,
+];
+
+const CODEX_SKILL_MENTION = /^\$[a-z][\w:-]*(?:\s|$)/;
 
 export const REMINDER = [
   "pdstack is active in this session.",
@@ -13,9 +22,13 @@ export const REMINDER = [
   "A merge, a cleanup, or a fix to an open PR is a request too.",
 ].join(" ");
 
-export function shouldRemind(prompt, transcript) {
-  if (typeof prompt !== "string" || prompt.trimStart().startsWith("/")) return false;
-  return PDSTACK_LOADED.test(transcript);
+export function shouldRemind(event, transcriptJsonl) {
+  const { prompt } = event;
+  if (typeof prompt !== "string") return false;
+  const request = prompt.trimStart();
+  if (request.startsWith("/")) return false;
+  if (isCodex(event) && CODEX_SKILL_MENTION.test(request)) return false;
+  return LOADED_MARKERS.some((marker) => marker.test(transcriptJsonl));
 }
 
 // node leaves argv[1] unresolved and may set it to a non-file (`node -e ... arg`).
@@ -34,5 +47,5 @@ if (invokedDirectly()) {
   try {
     transcript = readFileSync(event.transcript_path, "utf8");
   } catch {}
-  if (shouldRemind(event.prompt, transcript)) console.log(REMINDER);
+  if (shouldRemind(event, transcript)) console.log(REMINDER);
 }

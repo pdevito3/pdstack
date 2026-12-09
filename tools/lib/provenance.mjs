@@ -180,11 +180,12 @@ export function checkProvenance(repoRoot, upstreams) {
 
   // A file in the plugin with no pin must not be a copy of a pstack-claude file.
   // The adapter manifests are pdstack's own.
+  const ADAPTER_MANIFESTS = [".claude-plugin/", ".codex-plugin/"];
   const pstackClaude = feeds["michael-denyer/pstack-claude"];
   if (pstackClaude) {
     for (const rel of listFiles(join(repoRoot, PLUGIN_ROOT))) {
       const local = `${PLUGIN_ROOT}/${rel}`;
-      if (pins[local] || rel.startsWith(".claude-plugin/")) continue;
+      if (pins[local] || ADAPTER_MANIFESTS.some((dir) => rel.startsWith(dir))) continue;
       const path = upstreamPathFor(local, renames);
       if (upstreams.show("michael-denyer/pstack-claude", pstackClaude, path) !== null) {
         errors.push(`${local}: copied from michael-denyer/pstack-claude:${path} but has no pin`);

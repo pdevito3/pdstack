@@ -7,7 +7,7 @@ description: Configure which models pstack uses per role, the model families it 
 
 Write the current runtime's per-role model override sheet. Each pstack skill names a default model inline; the override sheet adapts those defaults to the models you actually have access to.
 
-On any runtime other than Claude Code, read [Other runtimes](#other-runtimes) first. Its table gives the sheet path, how the sheet loads, and how to list models. The rest of this file describes Claude Code.
+On any runtime other than Claude Code, read [Other runtimes](#other-runtimes) first. Its table gives the sheet path, how the sheet loads, and how to list models. On Codex, also read [Codex](#codex). The rest of this file describes Claude Code.
 
 In a git repo, this skill also writes the project config and the agent docs (steps 11 and 12). Outside a git repo, skip steps 11 and 12.
 
@@ -41,10 +41,11 @@ Then ask for the default reasoning effort, the `default effort` line. It is `ses
 
 A model family is the models of one provider that pdstack runs through the provider's CLI, for example Codex. Claude needs no family. A family line in the sheet holds the command template: `family <name>: <command>`. The command has `{model}` where the model goes, and it reads the prompt on stdin. A role value `<family>:<model>`, for example `codex:gpt-6-sol`, runs that role through the template.
 
-1. Look on `PATH` for the known CLIs: `codex`, `gemini`, `opencode`, `pi`, and `copilot`. Use `command -v <cli>` on macOS and Linux, and `where <cli>` on Windows. A CLI that already has a family line keeps it, unless the user asks to change it.
+1. Look on `PATH` for the known CLIs: `codex`, `gemini`, `opencode`, `pi`, and `copilot`. On Codex, also look for `claude`. Use `command -v <cli>` on macOS and Linux, and `where <cli>` on Windows. A CLI that already has a family line keeps it, unless the user asks to change it.
 2. Offer each new CLI as a family, one question for each. Use the CLI name as the family name. Offer a default template where one is known, and ask for the template otherwise:
    - `codex`: `codex exec --model {model}`
    - `gemini`: `gemini --model {model}`
+   - `claude`: `claude -p --model {model}`
 3. Get the model list from the CLI when it has a list command, for example `pi --list-models`. Otherwise ask the user for the model names. Never write a model that the user did not choose.
 4. Make one short test call for each new model before you write it. Write the new family lines to a draft sheet in a temp folder, and write a prompt file there that asks for the word `ok`. Run `node <plugin root>/scripts/run-external.mjs --family <family> --model <model> --prompt-file <prompt> --sheet <draft sheet>`, where `<plugin root>` is two folders above this skill's directory. A model passes when the call exits 0 and its out file is not empty. For a model that fails, show the error and ask whether to fix the template or drop the model. Keep only the models that pass.
 5. Offer to put each new family in the roles that ask for a different family: `arena cross-judge pool`, and the panels `arena runners` and `interrogate reviewers`. Add the family's model as one more entry. Change no role without a yes.
@@ -150,9 +151,20 @@ The role lines are the same everywhere. What differs is the sheet path, how the 
 | Runtime | Sheet | Load | List models | Status |
 | --- | --- | --- | --- | --- |
 | Claude Code | `<config>/pdstack-models.md` | `@<config>/pdstack-models.md` in `<config>/CLAUDE.md` | the `Agent` tool's model parameter | verified live |
+| Codex | `<codex-home>/pdstack-models.md` | paste the model rows into `<codex-home>/AGENTS.md` | the configured Codex models; see [Model names](../pdstack/references/codex-tools.md#model-names) | plugin, skills, hook trust through `/hooks`, and sheet loading verified live on Codex 0.174 |
 | opencode | `~/.config/opencode/pdstack-models.md` | add the path to the `instructions` array in `opencode.json` | the `models` slash command in the session | from published docs, no live session |
 | Gemini CLI | `~/.gemini/pdstack-models.md` | `@~/.gemini/pdstack-models.md` in `~/.gemini/GEMINI.md` | the `model` slash command in the session | from published docs, no live session |
 | Prime Agent | no documented sheet path; Prime's configuration chooses models | | | no live session |
+
+## Codex
+
+`<codex-home>` is `$CODEX_HOME` when that variable is set and `~/.codex` otherwise. The steps above change as follows:
+
+- **Step 3 (map and confirm).** `session` effort requires the current thread's active-turn metadata, which some hosts do not expose. The platform mapping's helper reads it; when it is unavailable, an explicit effort choice is required before dispatching. Offer a fixed default level for those hosts instead of promising automatic inheritance.
+- **Step 4 (model families).** Claude is a family here, so offer `claude` where Claude Code offers `codex`, and do not offer `codex`, the host's own family. The roles that ask for a different family need one. Run the test call for `claude` with escalated sandbox permissions (`sandbox_permissions: "require_escalated"` on `exec_command`), because the workspace sandbox blocks the network and hides Claude's login. A `Not logged in` result from a sandboxed call means the call was sandboxed, not that the user is logged out.
+- **Step 5 (validate).** Use only effort levels that your Codex models accept as `reasoning_effort` and that `check-sheet.mjs` accepts: `low`, `medium`, `high`, `xhigh`, `max`.
+- **Step 7 (wire it in).** Paste the `default effort` line into `<codex-home>/AGENTS.md` with the model rows.
+- **Step 8 (confirm).** With no family besides Codex, the gap sentence names a different Codex model in place of a different Claude model.
 
 ## Models
 
