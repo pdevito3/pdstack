@@ -149,7 +149,7 @@ describe("codex-mapping", () => {
     assert.equal(result.status, 0, result.stderr);
     return result.stdout;
   };
-  const mappingIn = (stdout) => readFileSync(/mapping at (\S+codex-tools\.md),/.exec(stdout)[1], "utf8");
+  const mappingIn = (stdout) => readFileSync(/mapping at (.+codex-tools\.md), including/.exec(stdout)[1], "utf8");
 
   test("points a Codex session at the Codex mapping by absolute path", () => {
     for (const source of ["startup", "resume", "clear", "compact", "fork"]) {
