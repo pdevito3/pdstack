@@ -64,7 +64,7 @@ The provenance check clones the upstream repos into `.upstreams/` of the main ch
 
 pdstack also builds a runbook for [Infinitary](https://github.com/infinitary-labs/infinitary-apps). It gives Infinitary's crewmates pdstack's principles, review rubrics, writing standards, and stack packs, and leaves dispatch, delivery, rigor, testing, evidence, and pull requests to Infinitary.
 
-Each pdstack release publishes the runbook to the `infinitary-runbook` branch, with the release version as the runbook version. To add it:
+Each pdstack release publishes the runbook to the `infinitary-runbook` branch, with the release version as the runbook version. The first release after 0.11.1 makes the branch. Until that release, add the runbook from a local build folder, as described after these steps. To add it from the branch:
 
 1. In Infinitary, ask the first mate to add the runbook at `https://github.com/pdevito3/pdstack.git#origin/infinitary-runbook`.
 2. Choose **Add it** on the "Add pdstack?" card.
@@ -78,6 +78,12 @@ To try unreleased changes, build the runbook from your clone:
 3. Choose **Add it** on the "Add pdstack?" card.
 
 After a change to pdstack, build again and ask the first mate to update the runbook. Infinitary refuses an add under an id that a different source already uses. Remove the runbook from one source before you add it from the other.
+
+### When a release does not publish the runbook
+
+The `release-please` workflow runs the publish job only when its `release-please` job reports `release_created`. If the publish job fails, open the failed run and choose **Re-run failed jobs**. That rerun reuses the outputs of the first `release-please` job. Do not choose **Re-run all jobs**. After release-please creates a release, it labels the release PR `autorelease: tagged`, so a second `release-please` job creates no release. The publish job then skips, and the run shows green with nothing published. You can also run the `infinitary-runbook` workflow by hand with the release tag, for example `v0.12.0`.
+
+The publish job runs in the `infinitary-runbook` concurrency group. GitHub keeps one running and one pending run in a group. If a third run starts while one runs and one waits, GitHub cancels the waiting run, and that release gets no commit. The branch still ends on the newest release. A manual run for the skipped tag fails, because `publish-runbook.mjs` refuses a release that is not newer than the branch. The same refusal applies to a failed release when a newer release has already published. In both cases the branch keeps the newer runbook, and that is the intended end state.
 
 ## Layout
 

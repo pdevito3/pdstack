@@ -152,9 +152,6 @@ The role lines are the same everywhere. What differs is the sheet path, how the 
 | --- | --- | --- | --- | --- |
 | Claude Code | `<config>/pdstack-models.md` | `@<config>/pdstack-models.md` in `<config>/CLAUDE.md` | the `Agent` tool's model parameter | verified live |
 | Codex | `<codex-home>/pdstack-models.md` | paste the model rows into `<codex-home>/AGENTS.md` | the configured Codex models; see [Model names](../pdstack/references/codex-tools.md#model-names) | plugin, skills, hook trust through `/hooks`, and sheet loading verified live on Codex 0.174 |
-| opencode | `~/.config/opencode/pdstack-models.md` | add the path to the `instructions` array in `opencode.json` | the `models` slash command in the session | from published docs, no live session |
-| Gemini CLI | `~/.gemini/pdstack-models.md` | `@~/.gemini/pdstack-models.md` in `~/.gemini/GEMINI.md` | the `model` slash command in the session | from published docs, no live session |
-| Prime Agent | no documented sheet path; Prime's configuration chooses models | | | no live session |
 
 ## Codex
 
