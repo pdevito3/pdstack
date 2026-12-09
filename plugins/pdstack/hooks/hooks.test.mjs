@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
@@ -166,5 +166,45 @@ describe("codex-mapping", () => {
   test("stays quiet on Claude Code", () => {
     assert.equal(run("SessionStart", claudeCode.sessionStart), "");
     assert.equal(run("SubagentStart", claudeCode.subagentStart), "");
+  });
+});
+
+describe("stdin", () => {
+  const slowHook = (file, event) =>
+    new Promise((resolve) => {
+      const child = spawn(process.execPath, [join(import.meta.dirname, file)]);
+      let stdout = "";
+      let stderr = "";
+      child.stdout.on("data", (chunk) => (stdout += chunk));
+      child.stderr.on("data", (chunk) => (stderr += chunk));
+      child.on("close", (status) => resolve({ status, stdout, stderr }));
+      const payload = JSON.stringify(event);
+      child.stdin.write(payload.slice(0, 10));
+      setTimeout(() => child.stdin.end(payload.slice(10)), 300);
+    });
+
+  test("after-merge reads a payload that arrives in two writes", { timeout: 5000 }, async () => {
+    const result = await slowHook("after-merge.mjs", bash("gh pr merge 58"));
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(JSON.parse(result.stdout).hookSpecificOutput.additionalContext, /post-merge-cleanup\.mjs" 58`/);
+  });
+
+  test("codex-mapping reads a payload that arrives in two writes", { timeout: 5000 }, async () => {
+    const result = await slowHook("codex-mapping.mjs", codex.sessionStart);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /codex-tools\.md/);
+  });
+
+  test("route-follow-up reads a payload that arrives in two writes", { timeout: 5000 }, async () => {
+    const dir = mkdtempSync(join(tmpdir(), "route-follow-up-"));
+    try {
+      const transcript = join(dir, "s.jsonl");
+      writeFileSync(transcript, `${JSON.stringify({ message: { content: [{ type: "text", text: "Base directory for this skill: /u/skills/pdstack\n" }] } })}\n`);
+      const result = await slowHook("route-follow-up.mjs", { prompt: "merge it", transcript_path: transcript });
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(result.stdout.trim(), REMINDER);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

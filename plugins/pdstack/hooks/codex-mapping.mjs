@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { readFileSync } from "node:fs";
 import { mappingPointer } from "./codex.mjs";
+import { readHookEvent } from "./read-event.mjs";
 
-const text = mappingPointer(JSON.parse(readFileSync(0, "utf8") || "{}"));
+const text = mappingPointer(await readHookEvent());
 if (text) console.log(text);
