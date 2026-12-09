@@ -47,6 +47,8 @@ describe("after-merge", () => {
     ["nohup gh pr merge 58 &", "58"],
     ["command gh pr merge 58", "58"],
     ["x=$(gh pr merge 58)", "58"],
+    ['out="$(gh pr merge 58 --squash 2>&1)"; echo "$out"', "58"],
+    ['echo "merged: $(gh pr merge 58 --body "ok")"', "58"],
   ];
 
   const onlyMentionsMerge = [
@@ -64,6 +66,8 @@ describe("after-merge", () => {
     "gh pr merged 58",
     'printf "%s\\n" "x; gh pr merge 58"',
     "echo x\\; gh pr merge 58",
+    'echo "$(echo gh pr merge 58)"',
+    'echo "on $(date) run gh pr merge 58"',
   ];
 
   test("names the PR when the command runs gh pr merge", () => {
