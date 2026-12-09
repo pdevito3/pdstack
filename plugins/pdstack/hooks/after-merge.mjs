@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { realpathSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -93,6 +93,23 @@ export function reminder(event) {
   ].join(" ");
 }
 
+// Codex sends PostToolUse for failed calls too, and only its rollout records the exit code.
+export function toolCallFailed(event, transcriptJsonl) {
+  const id = event?.tool_use_id;
+  if (typeof id !== "string") return false;
+  for (const line of transcriptJsonl.split("\n")) {
+    if (!line.includes(id)) continue;
+    let item;
+    try {
+      item = JSON.parse(line).payload?.item;
+    } catch {
+      continue;
+    }
+    if (item?.id === id && typeof item.exit_code === "number") return item.exit_code !== 0;
+  }
+  return false;
+}
+
 // node leaves argv[1] unresolved and may set it to a non-file (`node -e ... arg`).
 function invokedDirectly() {
   if (!process.argv[1]) return false;
@@ -104,6 +121,13 @@ function invokedDirectly() {
 }
 
 if (invokedDirectly()) {
-  const text = reminder(await readHookEvent());
-  if (text) console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: text } }));
+  const event = await readHookEvent();
+  const text = reminder(event);
+  let transcript = "";
+  if (text) {
+    try {
+      transcript = readFileSync(event.transcript_path, "utf8");
+    } catch {}
+  }
+  if (text && !toolCallFailed(event, transcript)) console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: text } }));
 }
