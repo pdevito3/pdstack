@@ -590,14 +590,15 @@
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/codex-session-effort.mjs",
       "sha": "ba3337357cc0f4200e60c8ea95ce85a4d30637d0",
-      "status": "verbatim"
+      "status": "modified",
+      "why": "When the active turn records no effort, which Codex 0.174 does when `config.toml` sets no `model_reasoning_effort`, prints the model's `default_reasoning_level` from `$CODEX_HOME/models_cache.json` with `\"source\":\"model default\"`, because Codex runs that level. Upstream prints `null` and exits 1 on every default install."
     },
     "plugins/pdstack/skills/pdstack/scripts/codex-session-effort.test.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "tests/codex-session-effort.test.mjs",
       "sha": "ba3337357cc0f4200e60c8ea95ce85a4d30637d0",
       "status": "modified",
-      "why": "Node port of the Bun test, on node:test and node:sqlite with no dependencies, next to the script it tests. Skips the two symlink tests on Windows, where pdstack CI runs every test and upstream runs this one only on Linux."
+      "why": "Node port of the Bun test, on node:test and node:sqlite with no dependencies, next to the script it tests. Skips the two symlink tests on Windows, where pdstack CI runs every test and upstream runs this one only on Linux. Tests the model-default fallback in place of the upstream case that a turn with no effort is unavailable."
     },
     "plugins/pdstack/skills/pdstack/scripts/resume.mjs": {
       "source": "michael-denyer/pstack-claude",
