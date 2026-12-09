@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { describe, test } from "node:test";
 
-import { reminder } from "./after-merge.mjs";
+import { reminder, toolCallFailed } from "./after-merge.mjs";
 import { REMINDER, shouldRemind } from "./route-follow-up.mjs";
 
 const fixtures = (name) => JSON.parse(readFileSync(join(import.meta.dirname, name), "utf8"));
@@ -23,6 +23,59 @@ describe("after-merge", () => {
     assert.match(reminder(bash("cd x && gh pr merge 3")), /post-merge-cleanup\.mjs" 3`/);
     assert.match(reminder(bash("gh pr merge --squash")), /post-merge-cleanup\.mjs" <pr>`/);
     assert.match(reminder(bash("gh pr merge --squash 123 && git pull")), /post-merge-cleanup\.mjs" 123`/);
+  });
+
+  const prNamed = (command) => {
+    const text = reminder(bash(command));
+    return text && /post-merge-cleanup\.mjs" (\S+)`/.exec(text)[1];
+  };
+
+  const runsMerge = [
+    ["gh pr merge 58 --squash", "58"],
+    ["gh pr merge --repo o/r 58 --squash", "58"],
+    ["cd x && gh pr merge 58", "58"],
+    ["git fetch; gh pr merge 58 && git pull", "58"],
+    ["false || gh pr merge 58", "58"],
+    ["GH_TOKEN=t GH_REPO=o/r gh pr merge 58", "58"],
+    ["gh pr merge 58 2>&1 | tail -1", "58"],
+    ["gh pr merge --squash 2>/dev/null", "<pr>"],
+    ["gh pr merge --auto --squash\ngh pr view 58", "<pr>"],
+    ["if gh pr merge 58; then echo ok; fi", "58"],
+    ["(cd x && gh pr merge 58)", "58"],
+    ['gh pr merge 58 --body "squash it"', "58"],
+    ["env GH_REPO=o/r gh pr merge 58", "58"],
+    ["nohup gh pr merge 58 &", "58"],
+    ["command gh pr merge 58", "58"],
+    ["x=$(gh pr merge 58)", "58"],
+    ['out="$(gh pr merge 58 --squash 2>&1)"; echo "$out"', "58"],
+    ['echo "merged: $(gh pr merge 58 --body "ok")"', "58"],
+  ];
+
+  const onlyMentionsMerge = [
+    "echo gh pr merge 58",
+    'echo "gh pr merge 58"',
+    "echo 'run gh pr merge 58 next'",
+    'gh pr comment 58 --body "after review, gh pr merge 58 --squash"',
+    "grep -rn 'gh pr merge' plugins",
+    "grep -rn gh pr merge plugins",
+    "# gh pr merge 58\nls",
+    "ls # then gh pr merge 58",
+    "cat > notes.md <<'EOF'\ngh pr merge 58\nEOF",
+    "cat <<EOF > notes.md\n  gh pr merge 58\nEOF\necho done",
+    "gh pr view 58",
+    "gh pr merged 58",
+    'printf "%s\\n" "x; gh pr merge 58"',
+    "echo x\\; gh pr merge 58",
+    'echo "$(echo gh pr merge 58)"',
+    'echo "on $(date) run gh pr merge 58"',
+  ];
+
+  test("names the PR when the command runs gh pr merge", () => {
+    for (const [command, pr] of runsMerge) assert.equal(prNamed(command), pr, command);
+  });
+
+  test("stays quiet when gh pr merge is only text inside another command", () => {
+    for (const command of onlyMentionsMerge) assert.equal(prNamed(command), null, command);
   });
 
   test("stays quiet for other commands", () => {
@@ -47,6 +100,41 @@ describe("after-merge", () => {
     const result = hook("after-merge.mjs", codex.postToolUse);
     assert.equal(result.status, 0, result.stderr);
     assert.match(JSON.parse(result.stdout).hookSpecificOutput.additionalContext, /post-merge-cleanup\.mjs" 58`/);
+  });
+
+  describe("on a Codex rollout", () => {
+    const { mergeCompleted, mergeFailed } = codex.rollout;
+    const jsonl = (...records) => records.map((record) => `${JSON.stringify(record)}\n`).join("");
+
+    test("finds the tool call's exit code in the rollout", () => {
+      const both = jsonl(mergeCompleted, mergeFailed);
+      assert.equal(toolCallFailed(codex.postToolUse, both), false);
+      assert.equal(toolCallFailed(codex.postToolUseFailed, both), true);
+      assert.equal(toolCallFailed(codex.postToolUseFailed, jsonl(mergeCompleted)), false);
+      assert.equal(toolCallFailed(codex.postToolUseFailed, `${jsonl(mergeCompleted)}{"truncated`), false);
+      assert.equal(toolCallFailed(bash("gh pr merge 59"), jsonl(mergeFailed)), false);
+    });
+
+    const runHook = (event, ...records) => {
+      const dir = mkdtempSync(join(tmpdir(), "after-merge-codex-"));
+      try {
+        const transcript = join(dir, basename(event.transcript_path));
+        writeFileSync(transcript, jsonl(...records));
+        const result = hook("after-merge.mjs", { ...event, transcript_path: transcript });
+        assert.equal(result.status, 0, result.stderr);
+        return result.stdout;
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    };
+
+    test("reminds after a merge that exited 0", () => {
+      assert.match(runHook(codex.postToolUse, mergeCompleted), /post-merge-cleanup\.mjs\\" 58`/);
+    });
+
+    test("stays quiet after a merge that failed", () => {
+      assert.equal(runHook(codex.postToolUseFailed, mergeCompleted, mergeFailed), "");
+    });
   });
 });
 
