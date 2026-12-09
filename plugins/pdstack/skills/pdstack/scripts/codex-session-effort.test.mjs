@@ -13,7 +13,7 @@ afterEach(() => { for (const dir of made.splice(0)) rmSync(dir, { recursive: tru
 const row = (type, payload) => JSON.stringify({ type, payload }) + "\n";
 const meta = (id = "current") => row("session_meta", { id });
 const start = (turn_id) => row("event_msg", { type: "task_started", turn_id });
-const context = (turn_id, effort) => row("turn_context", { turn_id, effort, model: "model-name-is-not-an-effort" });
+const context = (turn_id, effort, model = "model-name-is-not-an-effort") => row("turn_context", { turn_id, effort, model });
 const complete = (turn_id) => row("event_msg", { type: "task_complete", turn_id });
 
 function fixture() {
@@ -28,7 +28,8 @@ function fixture() {
     assert.equal(result.stderr, "");
     return { status: result.status, value: JSON.parse(result.stdout) };
   };
-  return { home, sessions, file, write, run };
+  const cache = (models) => writeFileSync(join(home, "models_cache.json"), typeof models === "string" ? models : JSON.stringify({ fetched_at: "2026-12-01T00:00:00Z", models }));
+  return { home, sessions, file, write, run, cache };
 }
 
 function unavailable(result) {
@@ -174,7 +175,6 @@ for (const [name, text] of [
   ["context from another turn", meta() + start("new") + context("old", "max")],
   ["a different thread", meta("other") + start("new") + context("new", "max")],
   ["no start event", meta() + context("new", "max")],
-  ["a model default", meta() + start("new") + context("new", null)],
   ["an unknown effort", meta() + start("new") + context("new", "guess")],
   ["a partial trailing record", meta() + start("new") + context("new", "max") + '{"type":"event_msg"'],
 ]) test(`does not infer effort from ${name}`, () => {
@@ -183,6 +183,42 @@ for (const [name, text] of [
   const result = run();
   unavailable(result);
   assert.ok(!JSON.stringify(result.value).includes("secret"));
+});
+
+const listed = [{ slug: "gpt-6.2-sol", default_reasoning_level: "low" }, { slug: "gpt-6-sol", default_reasoning_level: "medium" }];
+
+for (const [name, effort] of [["has no effort key", undefined], ["has a null effort", null]]) {
+  test(`uses the model's default level when the active turn context ${name}`, () => {
+    const { write, run, cache } = fixture();
+    write(meta() + start("new") + context("new", effort, "gpt-6.2-sol"));
+    cache(listed);
+    assert.deepEqual(run(), { status: 0, value: { effort: "low", source: "model default" } });
+  });
+}
+
+test("prefers the turn's explicit effort over the model's default level", () => {
+  const { write, run, cache } = fixture();
+  write(meta() + start("new") + context("new", "max", "gpt-6.2-sol"));
+  cache(listed);
+  assert.deepEqual(run(), { status: 0, value: { effort: "max" } });
+});
+
+const noEffort = meta() + start("new") + context("new", undefined, "gpt-6.2-sol");
+for (const [name, text, models] of [
+  ["no model cache", noEffort, undefined],
+  ["a model the cache does not list", meta() + start("new") + context("new", null, "gpt-unlisted"), listed],
+  ["an invalid model cache", noEffort, "{not json"],
+  ["a model cache with no model list", noEffort, "{}"],
+  ["a default that is not a known level", noEffort, [{ slug: "gpt-6.2-sol", default_reasoning_level: "guess" }]],
+  ["a turn context with no model", meta() + start("new") + context("new", null, undefined), listed],
+  ["a turn without context", meta() + start("new"), listed],
+  ["a completed turn", noEffort + complete("new"), listed],
+  ["context from another turn", meta() + start("new") + context("old", null, "gpt-6.2-sol"), listed],
+]) test(`does not use a model default with ${name}`, () => {
+  const { write, run, cache } = fixture();
+  write(text);
+  if (models !== undefined) cache(models);
+  unavailable(run());
 });
 
 test("requires the current thread identity and a unique runtime log", () => {

@@ -151,16 +151,16 @@ The role lines are the same everywhere. What differs is the sheet path, how the 
 | Runtime | Sheet | Load | List models | Status |
 | --- | --- | --- | --- | --- |
 | Claude Code | `<config>/pdstack-models.md` | `@<config>/pdstack-models.md` in `<config>/CLAUDE.md` | the `Agent` tool's model parameter | verified live |
-| Codex | `<codex-home>/pdstack-models.md` | paste the model rows into `<codex-home>/AGENTS.md` | the configured Codex models; see [Model names](../pdstack/references/codex-tools.md#model-names) | plugin, skills, hook trust through `/hooks`, and sheet loading verified live on Codex 0.174 |
+| Codex | `<codex-home>/pdstack-models.md` | `developer_instructions` in `<codex-home>/config.toml` names the sheet | the configured Codex models; see [Model names](../pdstack/references/codex-tools.md#model-names) | plugin, skills, hook trust through `/hooks`, and sheet loading through `developer_instructions` verified live on Codex 0.174 |
 
 ## Codex
 
 `<codex-home>` is `$CODEX_HOME` when that variable is set and `~/.codex` otherwise. The steps above change as follows:
 
-- **Step 3 (map and confirm).** `session` effort requires the current thread's active-turn metadata, which some hosts do not expose. The platform mapping's helper reads it; when it is unavailable, an explicit effort choice is required before dispatching. Offer a fixed default level for those hosts instead of promising automatic inheritance.
+- **Step 3 (map and confirm).** For `session` effort, the platform mapping's helper reads the current turn's effort. When `config.toml` sets no `model_reasoning_effort`, the turn records none and Codex runs the model's default level, so the helper gives that default. Some hosts do not expose the current thread's runtime log, and then the helper gives no level. An explicit effort is then required before dispatching, so offer a fixed default level for those hosts.
 - **Step 4 (model families).** Claude is a family here, so offer `claude` where Claude Code offers `codex`, and do not offer `codex`, the host's own family. The roles that ask for a different family need one. Run the test call for `claude` with escalated sandbox permissions (`sandbox_permissions: "require_escalated"` on `exec_command`), because the workspace sandbox blocks the network and hides Claude's login. A `Not logged in` result from a sandboxed call means the call was sandboxed, not that the user is logged out.
 - **Step 5 (validate).** Use only effort levels that your Codex models accept as `reasoning_effort` and that `check-sheet.mjs` accepts: `low`, `medium`, `high`, `xhigh`, `max`.
-- **Step 7 (wire it in).** Paste the `default effort` line into `<codex-home>/AGENTS.md` with the model rows.
+- **Step 7 (wire it in).** Run `node <this skill's directory>/scripts/codex-sheet-pointer.mjs`, with an absolute path. It sets the top-level `developer_instructions` in `<codex-home>/config.toml` to a line that names the sheet, or updates the line that an earlier run set. It keeps every other key, table, and instruction. Do not copy the model rows into `<codex-home>/AGENTS.md`. On many machines that file is also the instructions file of Claude Code or another harness, so rows there load in that harness too. The sheet is the only copy of the rows. If `<codex-home>/AGENTS.md` holds pdstack model rows from an earlier run, tell the user that they can disagree with the sheet, and remove them only when the user says yes.
 - **Step 8 (confirm).** With no family besides Codex, the gap sentence names a different Codex model in place of a different Claude model.
 
 ## Models

@@ -1,7 +1,6 @@
 #!/usr/bin/env node
-// Read only the current thread's active-turn metadata; never infer from config
-// defaults, another thread, or a completed turn. Output contains no transcript.
-import { createReadStream, existsSync, readdirSync, realpathSync } from "node:fs";
+// A turn that records no effort runs its model's default level.
+import { createReadStream, existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,7 +11,7 @@ export async function activeEffort(stream, threadId) {
   let rest = "";
   let sessionId;
   let turnId;
-  let effort;
+  let turn;
   const record = (line) => {
     if (!line) return;
     const row = JSON.parse(line);
@@ -20,12 +19,12 @@ export async function activeEffort(stream, threadId) {
     if (row?.type === "session_meta") sessionId = data?.id;
     if (row?.type === "event_msg" && data?.type === "task_started") {
       turnId = data.turn_id;
-      effort = undefined;
+      turn = undefined;
     }
-    if (row?.type === "turn_context" && turnId && data?.turn_id === turnId) effort = data.effort;
+    if (row?.type === "turn_context" && turnId && data?.turn_id === turnId) turn = { effort: data.effort, model: data.model };
     if (row?.type === "event_msg" && data?.type === "task_complete" && data.turn_id === turnId) {
       turnId = undefined;
-      effort = undefined;
+      turn = undefined;
     }
   };
   // Split only on LF: JSON strings can contain literal U+2028 and U+2029.
@@ -36,8 +35,26 @@ export async function activeEffort(stream, threadId) {
   }
   if (rest) record(rest);
   if (sessionId !== threadId) throw new Error("runtime log does not identify the current thread");
-  if (!turnId || !levels.has(effort)) throw new Error("current turn has no explicit effort metadata");
-  return effort;
+  if (!turnId || !turn) throw new Error("current turn has no effort metadata");
+  return turn;
+}
+
+export function resolveEffort({ effort, model }, cache) {
+  if (effort != null) {
+    if (!levels.has(effort)) throw new Error("current turn has an unknown effort");
+    return { effort };
+  }
+  const listed = Array.isArray(cache?.models) && typeof model === "string" ? cache.models.find((entry) => entry?.slug === model) : undefined;
+  if (!levels.has(listed?.default_reasoning_level)) throw new Error("current turn's model has no known default effort");
+  return { effort: listed.default_reasoning_level, source: "model default" };
+}
+
+function readModelCache(home) {
+  try {
+    return JSON.parse(readFileSync(join(home, "models_cache.json"), "utf8"));
+  } catch {
+    return null;
+  }
 }
 
 async function currentRollout(threadId, home) {
@@ -81,12 +98,13 @@ export async function sessionEffort(threadId = process.env.CODEX_THREAD_ID, code
   if (!threadId || !/^[a-zA-Z0-9_-]+$/.test(threadId)) throw new Error("CODEX_THREAD_ID is unavailable or invalid");
   const home = codexHome || join(homedir(), ".codex");
   const path = await currentRollout(threadId, home);
-  return activeEffort(createReadStream(path, { encoding: "utf8" }), threadId);
+  const turn = await activeEffort(createReadStream(path, { encoding: "utf8" }), threadId);
+  return resolveEffort(turn, readModelCache(home));
 }
 
 if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    console.log(JSON.stringify({ effort: await sessionEffort() }));
+    console.log(JSON.stringify(await sessionEffort()));
   } catch {
     console.log(JSON.stringify({ effort: null, reason: "Current Codex turn effort is unavailable; choose an explicit effort before dispatching." }));
     process.exitCode = 1;
