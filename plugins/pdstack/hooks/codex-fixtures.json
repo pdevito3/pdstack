@@ -24,6 +24,15 @@
     "tool_response": "gh pr merge 58 --squash\n",
     "tool_use_id": "exec-b1f1b606-fb3c-4f5c-b474-f5078693dc7c"
   },
+  "sessionStart": {
+    "session_id": "01a25854-6ae7-7d30-90e0-f9d066c84373",
+    "transcript_path": "/home/u/.codex/sessions/2026/12/08/rollout-2026-12-08T20-04-17-01a25854-6ae7-7d30-90e0-f9d066c84373.jsonl",
+    "cwd": "/home/u/repo",
+    "hook_event_name": "SessionStart",
+    "model": "gpt-6.2-sol",
+    "permission_mode": "default",
+    "source": "startup"
+  },
   "rollout": {
     "sessionMeta": {
       "timestamp": "2026-12-08T03:46:42.099Z",

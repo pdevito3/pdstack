@@ -1,0 +1,9 @@
+{
+  "sessionStart": {
+    "session_id": "45a1be02-7398-4f5f-aac5-2ed26cefac65",
+    "transcript_path": "/home/u/.claude/projects/-home-u-repo/45a1be02-7398-4f5f-aac5-2ed26cefac65.jsonl",
+    "cwd": "/home/u/repo",
+    "hook_event_name": "SessionStart",
+    "source": "startup"
+  }
+}

@@ -55,9 +55,9 @@ A role that asks for a different model family reaches Claude through the `claude
 
 ## Plugin hooks
 
-The pdstack plugin ships two hooks in `hooks/hooks.json`, and Codex runs that file unchanged. `after-merge.mjs` runs on `PostToolUse` after each shell command and, after a `gh pr merge`, reminds you to run `post-merge-cleanup.mjs`. `route-follow-up.mjs` runs on `UserPromptSubmit` and, in a session that loaded the `pdstack` skill, reminds you to match each new request to a playbook. Codex runs plugin hooks only after the user trusts them through `/hooks`. No hook routes a session at start, so start one with `$pdstack:pdstack <request>`.
+The pdstack plugin ships three hooks in `hooks/hooks.json`, and Codex runs that file unchanged. `codex-mapping.mjs` runs on `SessionStart` and, in a Codex session, gives you the absolute path of this file, so each pdstack skill reaches this mapping with no Codex line in its body. It prints nothing on Claude Code. `after-merge.mjs` runs on `PostToolUse` after each shell command and, after a `gh pr merge`, reminds you to run `post-merge-cleanup.mjs`. `route-follow-up.mjs` runs on `UserPromptSubmit` and, in a session that loaded the `pdstack` skill, reminds you to match each new request to a playbook. Codex runs plugin hooks only after the user trusts them through `/hooks`. No hook routes a session at start, so start one with `$pdstack:pdstack <request>`.
 
-A skills-only installation does not include plugin hooks. Request `pdstack` explicitly or add a standing instruction to `AGENTS.md` in that case.
+A skills-only installation does not include plugin hooks, so no hook gives you this file. In that case, request `pdstack` explicitly, because its Platform Adaptation section links this file, or add a standing instruction to `AGENTS.md`.
 
 ## Driver and bundled skills pstack references
 

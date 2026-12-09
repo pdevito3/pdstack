@@ -2,13 +2,15 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { describe, test } from "node:test";
 
 import { reminder } from "./after-merge.mjs";
 import { REMINDER, shouldRemind } from "./route-follow-up.mjs";
 
-const codex = JSON.parse(readFileSync(join(import.meta.dirname, "codex-fixtures.json"), "utf8"));
+const fixtures = (name) => JSON.parse(readFileSync(join(import.meta.dirname, name), "utf8"));
+const codex = fixtures("codex-fixtures.json");
+const claudeCode = fixtures("claude-fixtures.json");
 
 const hook = (file, event) =>
   spawnSync(process.execPath, [join(import.meta.dirname, file)], { input: JSON.stringify(event), encoding: "utf8" });
@@ -136,5 +138,28 @@ describe("route-follow-up", () => {
       windows.payload.item.parsed_cmd[0].path = "C:\\u\\.codex\\skills\\pdstack\\SKILL.md";
       assert.equal(run(sessionMeta, skillList, windows), REMINDER);
     });
+  });
+});
+
+describe("codex-mapping", () => {
+  const sessionStart = (event) => {
+    const { command } = fixtures("hooks.json").hooks.SessionStart[0].hooks[0];
+    const pluginRoot = resolve(import.meta.dirname, "..");
+    return spawnSync(command.replaceAll("${CLAUDE_PLUGIN_ROOT}", pluginRoot), { shell: true, input: JSON.stringify(event), encoding: "utf8" });
+  };
+
+  test("points a Codex session at the Codex mapping by absolute path", () => {
+    for (const source of ["startup", "resume", "clear", "compact"]) {
+      const result = sessionStart({ ...codex.sessionStart, source });
+      assert.equal(result.status, 0, result.stderr);
+      const mapping = /mapping at (\S+codex-tools\.md),/.exec(result.stdout)[1];
+      assert.match(readFileSync(mapping, "utf8"), /^# Codex/m);
+    }
+  });
+
+  test("stays quiet on Claude Code", () => {
+    const result = sessionStart(claudeCode.sessionStart);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, "");
   });
 });

@@ -522,7 +522,7 @@
       "path": "plugins/pstack/skills/poteto-mode/references/codex-tools.md",
       "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
       "status": "modified",
-      "why": "Replaces the Session routing hook section with Plugin hooks, because pdstack ships the after-merge and route-follow-up hooks and no SessionStart hook. Links the setup-pdstack row to its Codex section in place of `references/runtimes.md`, which pdstack does not copy. Names the `$pdstack:<name>` skill mentions, the `update_plan` config line that Codex 0.174 needs and the `todo.md` fallback without it, and that Codex 0.174 turns subagent dispatch on by default in place of the `multi_agent` feature flag. Vendored scripts runs pdstack's Node-only scripts with `node <path>`, with no bun. Drops the `plugin-dev:skill-development` driver row and the `automate-me` row, because pdstack's automate-me reads writing-for-agents. Adds to Model names how a different-family role reaches Claude through the `claude` family where `run-external.mjs` reads the Codex sheet, and that a `claude` family call needs escalated sandbox permissions. Writes Codex paths as `${CODEX_HOME:-~/.codex}`. Maps `AskUserQuestion` to `request_user_input_async`, which Codex 0.174 offers, with plain text as the fallback, in place of the claim that Codex has no structured-choice tool."
+      "why": "Replaces the Session routing hook section with Plugin hooks, because pdstack ships the after-merge, route-follow-up, and codex-mapping hooks and no session routing hook. Plugin hooks says the codex-mapping hook gives the path of this file. Links the setup-pdstack row to its Codex section in place of `references/runtimes.md`, which pdstack does not copy. Names the `$pdstack:<name>` skill mentions, the `update_plan` config line that Codex 0.174 needs and the `todo.md` fallback without it, and that Codex 0.174 turns subagent dispatch on by default in place of the `multi_agent` feature flag. Vendored scripts runs pdstack's Node-only scripts with `node <path>`, with no bun. Drops the `plugin-dev:skill-development` driver row and the `automate-me` row, because pdstack's automate-me reads writing-for-agents. Adds to Model names how a different-family role reaches Claude through the `claude` family where `run-external.mjs` reads the Codex sheet, and that a `claude` family call needs escalated sandbox permissions. Writes Codex paths as `${CODEX_HOME:-~/.codex}`. Maps `AskUserQuestion` to `request_user_input_async`, which Codex 0.174 offers, with plain text as the fallback, in place of the claim that Codex has no structured-choice tool."
     },
     "plugins/pdstack/skills/pdstack/references/licenses/LICENSE": {
       "source": "michael-denyer/pstack-claude",
@@ -3625,7 +3625,7 @@
       "path": "plugins/pstack/hooks/hooks.json",
       "sha": "412990b837ddb5e41ee589d770ba1bff24144654",
       "status": "modified",
-      "why": "pdstack's own hook manifest at the upstream path. It registers the after-merge PostToolUse hook and the route-follow-up UserPromptSubmit hook in place of the upstream SessionStart hook, which pdstack does not ship."
+      "why": "pdstack's own hook manifest at the upstream path. It registers the after-merge PostToolUse hook, the route-follow-up UserPromptSubmit hook, and the codex-mapping SessionStart hook in place of the upstream SessionStart hook, which pdstack does not ship. The codex-mapping hook gives a Codex session the path of the Codex mapping and prints nothing on Claude Code."
     }
   }
 }
