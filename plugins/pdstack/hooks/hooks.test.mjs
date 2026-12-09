@@ -25,6 +25,51 @@ describe("after-merge", () => {
     assert.match(reminder(bash("gh pr merge --squash 123 && git pull")), /post-merge-cleanup\.mjs" 123`/);
   });
 
+  const prNamed = (command) => {
+    const text = reminder(bash(command));
+    return text && /post-merge-cleanup\.mjs" (\S+)`/.exec(text)[1];
+  };
+
+  const runsMerge = [
+    ["gh pr merge 58 --squash", "58"],
+    ["gh pr merge --repo o/r 58 --squash", "58"],
+    ["cd x && gh pr merge 58", "58"],
+    ["git fetch; gh pr merge 58 && git pull", "58"],
+    ["false || gh pr merge 58", "58"],
+    ["GH_TOKEN=t GH_REPO=o/r gh pr merge 58", "58"],
+    ["gh pr merge 58 2>&1 | tail -1", "58"],
+    ["gh pr merge --squash 2>/dev/null", "<pr>"],
+    ["gh pr merge --auto --squash\ngh pr view 58", "<pr>"],
+    ["if gh pr merge 58; then echo ok; fi", "58"],
+    ["(cd x && gh pr merge 58)", "58"],
+    ['gh pr merge 58 --body "squash it"', "58"],
+  ];
+
+  const onlyMentionsMerge = [
+    "echo gh pr merge 58",
+    'echo "gh pr merge 58"',
+    "echo 'run gh pr merge 58 next'",
+    'gh pr comment 58 --body "after review, gh pr merge 58 --squash"',
+    "grep -rn 'gh pr merge' plugins",
+    "grep -rn gh pr merge plugins",
+    "# gh pr merge 58\nls",
+    "ls # then gh pr merge 58",
+    "cat > notes.md <<'EOF'\ngh pr merge 58\nEOF",
+    "cat <<EOF > notes.md\n  gh pr merge 58\nEOF\necho done",
+    "gh pr view 58",
+    "gh pr merged 58",
+    'printf "%s\\n" "x; gh pr merge 58"',
+    "echo x\\; gh pr merge 58",
+  ];
+
+  test("names the PR when the command runs gh pr merge", () => {
+    for (const [command, pr] of runsMerge) assert.equal(prNamed(command), pr, command);
+  });
+
+  test("stays quiet when gh pr merge is only text inside another command", () => {
+    for (const command of onlyMentionsMerge) assert.equal(prNamed(command), null, command);
+  });
+
   test("stays quiet for other commands", () => {
     assert.equal(reminder(bash("gh pr view 58")), null);
     assert.equal(reminder(bash("git merge --ff-only origin/main")), null);
