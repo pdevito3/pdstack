@@ -33,7 +33,7 @@ Codex uses the same clone, skills, and hooks. Below, `<codex-home>` is `$CODEX_H
    update_plan = { enabled = true }
    ```
 
-6. Run `$pdstack:setup-pdstack` once. It writes the model sheet at `<codex-home>/pdstack-models.md` and adds the model rows to `<codex-home>/AGENTS.md`.
+6. Run `$pdstack:setup-pdstack` once. It writes the model sheet at `<codex-home>/pdstack-models.md` and sets `developer_instructions` in `<codex-home>/config.toml` to name the sheet. It does not change `AGENTS.md`, which other harnesses can share.
 7. Run `$pdstack:setup-pdstack` in each project repo. It writes `.agents/pdstack.json` and the `docs/agents/` docs.
 
 Start a task with `$pdstack:pdstack <request>`. Other skills are `$pdstack:<name>`.
