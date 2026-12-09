@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.12.1](https://github.com/pdevito3/pdstack/compare/v0.12.0...v0.12.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **codex:** load the model sheet through developer_instructions and resolve the default effort ([#84](https://github.com/pdevito3/pdstack/issues/84)) ([dc7ccaf](https://github.com/pdevito3/pdstack/commit/dc7ccaf83cd89129c87bf4ecef869f24c54042f2))
+* **hooks:** fire after-merge only when gh pr merge runs and succeeds ([#83](https://github.com/pdevito3/pdstack/issues/83)) ([366ea43](https://github.com/pdevito3/pdstack/commit/366ea430b07ce8c2ad8f000b0dd1ca53f7737a82))
+
 ## [0.12.0](https://github.com/pdevito3/pdstack/compare/v0.11.1...v0.12.0) (2026-12-09)
 
 
