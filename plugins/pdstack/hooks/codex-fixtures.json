@@ -10,19 +10,19 @@
     "prompt": "clean up the old worktrees"
   },
   "postToolUse": {
-    "session_id": "01a253c1-287b-7db2-9306-5f5d1ec784d7",
-    "turn_id": "01a253c1-28b7-75a3-9bb2-daab9c487c22",
-    "transcript_path": "/home/u/.codex/sessions/2026/12/07/rollout-2026-12-07T22-44-57-01a253c1-287b-7db2-9306-5f5d1ec784d7.jsonl",
+    "session_id": "01a258c1-8652-7bf1-8d13-3e786041d17d",
+    "turn_id": "01a258c1-8c70-7192-a297-bc96f26d928b",
+    "transcript_path": "/home/u/.codex/sessions/2026/12/08/rollout-2026-12-08T22-03-28-01a258c1-8652-7bf1-8d13-3e786041d17d.jsonl",
     "cwd": "/home/u/repo",
     "hook_event_name": "PostToolUse",
-    "model": "gpt-6.1-sol",
+    "model": "gpt-6.2-sol",
     "permission_mode": "bypassPermissions",
     "tool_name": "Bash",
     "tool_input": {
-      "command": "echo gh pr merge 58 --squash"
+      "command": "gh pr merge 58 --squash"
     },
-    "tool_response": "gh pr merge 58 --squash\n",
-    "tool_use_id": "exec-b1f1b606-fb3c-4f5c-b474-f5078693dc7c"
+    "tool_response": "stub: merged 58\n",
+    "tool_use_id": "exec-c73079f9-be9b-4953-a21b-ec869c20d0f9"
   },
   "sessionStart": {
     "session_id": "01a25854-6ae7-7d30-90e0-f9d066c84373",

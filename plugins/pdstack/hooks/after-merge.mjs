@@ -6,17 +6,88 @@ import { fileURLToPath } from "node:url";
 
 import { readHookEvent } from "./read-event.mjs";
 
-const MERGE = /(?:^|[\s;&|(])gh\s+pr\s+merge\b([^;&|]*)/;
 const CLEANUP = join(resolve(import.meta.dirname, ".."), "skills", "pdstack", "scripts", "post-merge-cleanup.mjs");
+const PREFIXES = new Set(["!", "{", "if", "then", "elif", "else", "while", "until", "do", "time"]);
+const ASSIGNMENT = /^[A-Za-z_]\w*=/;
+
+function simpleCommands(command) {
+  const commands = [[]];
+  const heredocs = [];
+  let word = null;
+  let target = null;
+  const endWord = () => {
+    if (word === null) return;
+    if (target === "<<" || target === "<<-") heredocs.push({ delimiter: word, tabs: target === "<<-" });
+    else if (target === null) commands.at(-1).push(word);
+    target = null;
+    word = null;
+  };
+  const endCommand = () => {
+    endWord();
+    if (commands.at(-1).length) commands.push([]);
+  };
+  for (let i = 0; i < command.length; i++) {
+    const c = command[i];
+    if (c === "\n") {
+      endCommand();
+      for (const { delimiter, tabs } of heredocs.splice(0)) {
+        while (i < command.length) {
+          const end = command.indexOf("\n", i + 1);
+          const line = command.slice(i + 1, end === -1 ? command.length : end);
+          i = end === -1 ? command.length : end;
+          if ((tabs ? line.replace(/^\t+/, "") : line) === delimiter) break;
+        }
+      }
+    } else if (c === " " || c === "\t") endWord();
+    else if (c === "#" && word === null) while (i + 1 < command.length && command[i + 1] !== "\n") i++;
+    else if (";&|()".includes(c)) endCommand();
+    else if (c === "<" || c === ">") {
+      if (word !== null && /^\d+$/.test(word)) word = null;
+      else endWord();
+      if (command.startsWith("<<", i) && command[i + 2] !== "<") {
+        target = command[i + 2] === "-" ? "<<-" : "<<";
+        i += target.length - 1;
+      } else {
+        while ("<>&|".includes(command[i + 1] ?? " ")) i++;
+        target = "file";
+      }
+    } else if (c === "'") {
+      const end = command.indexOf("'", i + 1);
+      word = (word ?? "") + command.slice(i + 1, end === -1 ? command.length : end);
+      i = end === -1 ? command.length : end;
+    } else if (c === '"') {
+      word ??= "";
+      for (i++; i < command.length && command[i] !== '"'; i++) {
+        if (command[i] === "\\" && '"\\$`'.includes(command[i + 1] ?? " ")) i++;
+        word += command[i];
+      }
+    } else if (c === "\\") {
+      if (command[i + 1] !== "\n") word = (word ?? "") + (command[i + 1] ?? "");
+      i++;
+    } else word = (word ?? "") + c;
+  }
+  endWord();
+  return commands;
+}
+
+function findMerge(command) {
+  for (const words of simpleCommands(command)) {
+    const start = words.findIndex((word) => !PREFIXES.has(word) && !ASSIGNMENT.test(word));
+    if (words[start] === "gh" && words[start + 1] === "pr" && words[start + 2] === "merge") {
+      return { pr: words.slice(start + 3).find((word) => /^\d+$/.test(word)) };
+    }
+  }
+  return null;
+}
 
 export function reminder(event) {
   const command = event?.tool_input?.command;
   if (event?.tool_name !== "Bash" || typeof command !== "string") return null;
-  const match = MERGE.exec(command);
-  if (!match) return null;
+  const merge = findMerge(command);
+  if (!merge) return null;
   return [
     "pdstack plugin hook (PostToolUse): a PR merge command ran.",
-    `pdstack's post-merge rule: once the PR reads merged, the agent that merged it runs \`node "${CLEANUP}" ${match[1].split(/\s+/).find((word) => /^\d+$/.test(word)) ?? "<pr>"}\` in the repository itself.`,
+    `pdstack's post-merge rule: once the PR reads merged, the agent that merged it runs \`node "${CLEANUP}" ${merge.pr ?? "<pr>"}\` in the repository itself.`,
     "It clears a held item only when no work is lost, such as switching a clean primary checkout to trunk, and reruns the script.",
     "It reports each other held item to the user with its reason, and never deletes or discards work to clear one.",
   ].join(" ");
