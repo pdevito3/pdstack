@@ -7,7 +7,7 @@ description: Configure which models pstack uses per role, the model families it 
 
 Write the current runtime's per-role model override sheet. Each pstack skill names a default model inline; the override sheet adapts those defaults to the models you actually have access to.
 
-On any runtime other than Claude Code, read [Other runtimes](#other-runtimes) first. Its table gives the sheet path, how the sheet loads, and how to list models. On Codex, also read [Codex](#codex). The rest of this file describes Claude Code.
+pdstack supports only the runtimes in the [Other runtimes](#other-runtimes) table. On any runtime other than Claude Code, read that section first. Its table gives the sheet path, how the sheet loads, and how to list models. On Codex, also read [Codex](#codex). The rest of this file describes Claude Code.
 
 In a git repo, this skill also writes the project config and the agent docs (steps 11 and 12). Outside a git repo, skip steps 11 and 12.
 
@@ -152,9 +152,6 @@ The role lines are the same everywhere. What differs is the sheet path, how the 
 | --- | --- | --- | --- | --- |
 | Claude Code | `<config>/pdstack-models.md` | `@<config>/pdstack-models.md` in `<config>/CLAUDE.md` | the `Agent` tool's model parameter | verified live |
 | Codex | `<codex-home>/pdstack-models.md` | paste the model rows into `<codex-home>/AGENTS.md` | the configured Codex models; see [Model names](../pdstack/references/codex-tools.md#model-names) | plugin, skills, hook trust through `/hooks`, and sheet loading verified live on Codex 0.174 |
-| opencode | `~/.config/opencode/pdstack-models.md` | add the path to the `instructions` array in `opencode.json` | the `models` slash command in the session | from published docs, no live session |
-| Gemini CLI | `~/.gemini/pdstack-models.md` | `@~/.gemini/pdstack-models.md` in `~/.gemini/GEMINI.md` | the `model` slash command in the session | from published docs, no live session |
-| Prime Agent | no documented sheet path; Prime's configuration chooses models | | | no live session |
 
 ## Codex
 
