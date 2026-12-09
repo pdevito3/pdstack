@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { describe, test } from "node:test";
 
-import { reminder } from "./after-merge.mjs";
+import { reminder, toolCallFailed } from "./after-merge.mjs";
 import { REMINDER, shouldRemind } from "./route-follow-up.mjs";
 
 const fixtures = (name) => JSON.parse(readFileSync(join(import.meta.dirname, name), "utf8"));
@@ -92,6 +92,41 @@ describe("after-merge", () => {
     const result = hook("after-merge.mjs", codex.postToolUse);
     assert.equal(result.status, 0, result.stderr);
     assert.match(JSON.parse(result.stdout).hookSpecificOutput.additionalContext, /post-merge-cleanup\.mjs" 58`/);
+  });
+
+  describe("on a Codex rollout", () => {
+    const { mergeCompleted, mergeFailed } = codex.rollout;
+    const jsonl = (...records) => records.map((record) => `${JSON.stringify(record)}\n`).join("");
+
+    test("finds the tool call's exit code in the rollout", () => {
+      const both = jsonl(mergeCompleted, mergeFailed);
+      assert.equal(toolCallFailed(codex.postToolUse, both), false);
+      assert.equal(toolCallFailed(codex.postToolUseFailed, both), true);
+      assert.equal(toolCallFailed(codex.postToolUseFailed, jsonl(mergeCompleted)), false);
+      assert.equal(toolCallFailed(codex.postToolUseFailed, `${jsonl(mergeCompleted)}{"truncated`), false);
+      assert.equal(toolCallFailed(bash("gh pr merge 59"), jsonl(mergeFailed)), false);
+    });
+
+    const runHook = (event, ...records) => {
+      const dir = mkdtempSync(join(tmpdir(), "after-merge-codex-"));
+      try {
+        const transcript = join(dir, basename(event.transcript_path));
+        writeFileSync(transcript, jsonl(...records));
+        const result = hook("after-merge.mjs", { ...event, transcript_path: transcript });
+        assert.equal(result.status, 0, result.stderr);
+        return result.stdout;
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    };
+
+    test("reminds after a merge that exited 0", () => {
+      assert.match(runHook(codex.postToolUse, mergeCompleted), /post-merge-cleanup\.mjs\\" 58`/);
+    });
+
+    test("stays quiet after a merge that failed", () => {
+      assert.equal(runHook(codex.postToolUseFailed, mergeCompleted, mergeFailed), "");
+    });
   });
 });
 

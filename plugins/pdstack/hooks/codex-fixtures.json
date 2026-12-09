@@ -10,9 +10,9 @@
     "prompt": "clean up the old worktrees"
   },
   "postToolUse": {
-    "session_id": "01a258c1-8652-7bf1-8d13-3e786041d17d",
-    "turn_id": "01a258c1-8c70-7192-a297-bc96f26d928b",
-    "transcript_path": "/home/u/.codex/sessions/2026/12/08/rollout-2026-12-08T22-03-28-01a258c1-8652-7bf1-8d13-3e786041d17d.jsonl",
+    "session_id": "01a258c9-98af-7f73-b0af-fb758ec04369",
+    "turn_id": "01a258c9-9d08-7803-b1ae-e9c53e6f05a3",
+    "transcript_path": "/home/u/.codex/sessions/2026/12/08/rollout-2026-12-08T22-12-17-01a258c9-98af-7f73-b0af-fb758ec04369.jsonl",
     "cwd": "/home/u/repo",
     "hook_event_name": "PostToolUse",
     "model": "gpt-6.2-sol",
@@ -22,7 +22,22 @@
       "command": "gh pr merge 58 --squash"
     },
     "tool_response": "stub: merged 58\n",
-    "tool_use_id": "exec-c73079f9-be9b-4953-a21b-ec869c20d0f9"
+    "tool_use_id": "exec-9451d777-ce44-458a-86af-40a698c10db6"
+  },
+  "postToolUseFailed": {
+    "session_id": "01a258c9-98af-7f73-b0af-fb758ec04369",
+    "turn_id": "01a258c9-9d08-7803-b1ae-e9c53e6f05a3",
+    "transcript_path": "/home/u/.codex/sessions/2026/12/08/rollout-2026-12-08T22-12-17-01a258c9-98af-7f73-b0af-fb758ec04369.jsonl",
+    "cwd": "/home/u/repo",
+    "hook_event_name": "PostToolUse",
+    "model": "gpt-6.2-sol",
+    "permission_mode": "bypassPermissions",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "gh pr merge 59 --squash; exit 3"
+    },
+    "tool_response": "stub: merged 59\n",
+    "tool_use_id": "exec-48bfb7e7-ba90-49ea-b432-ab3d862258c8"
   },
   "sessionStart": {
     "session_id": "01a25854-6ae7-7d30-90e0-f9d066c84373",
@@ -198,6 +213,80 @@
         },
         "started_at_ms": 1796701602370,
         "completed_at_ms": 1796701602371
+      }
+    },
+    "mergeCompleted": {
+      "timestamp": "2026-12-09T03:12:22.998Z",
+      "ordinal": 17,
+      "type": "event_msg",
+      "payload": {
+        "type": "item_completed",
+        "thread_id": "01a258c9-98af-7f73-b0af-fb758ec04369",
+        "turn_id": "01a258c9-9d08-7803-b1ae-e9c53e6f05a3",
+        "item": {
+          "type": "CommandExecution",
+          "id": "exec-9451d777-ce44-458a-86af-40a698c10db6",
+          "process_id": "77938",
+          "command": [
+            "/bin/zsh",
+            "-lc",
+            "gh pr merge 58 --squash"
+          ],
+          "cwd": "file:///home/u/repo",
+          "parsed_cmd": [
+            {
+              "type": "unknown",
+              "cmd": "gh pr merge 58 --squash"
+            }
+          ],
+          "source": "unified_exec_startup",
+          "status": "completed",
+          "aggregated_output": "stub: merged 58\n",
+          "exit_code": 0,
+          "duration": {
+            "secs": 0,
+            "nanos": 83821375
+          }
+        },
+        "started_at_ms": 1796785942910,
+        "completed_at_ms": 1796785942994
+      }
+    },
+    "mergeFailed": {
+      "timestamp": "2026-12-09T03:12:25.284Z",
+      "ordinal": 22,
+      "type": "event_msg",
+      "payload": {
+        "type": "item_completed",
+        "thread_id": "01a258c9-98af-7f73-b0af-fb758ec04369",
+        "turn_id": "01a258c9-9d08-7803-b1ae-e9c53e6f05a3",
+        "item": {
+          "type": "CommandExecution",
+          "id": "exec-48bfb7e7-ba90-49ea-b432-ab3d862258c8",
+          "process_id": "20411",
+          "command": [
+            "/bin/zsh",
+            "-lc",
+            "gh pr merge 59 --squash; exit 3"
+          ],
+          "cwd": "file:///home/u/repo",
+          "parsed_cmd": [
+            {
+              "type": "unknown",
+              "cmd": "gh pr merge 59 --squash; exit 3"
+            }
+          ],
+          "source": "unified_exec_startup",
+          "status": "failed",
+          "aggregated_output": "stub: merged 59\n",
+          "exit_code": 3,
+          "duration": {
+            "secs": 0,
+            "nanos": 5459
+          }
+        },
+        "started_at_ms": 1796785945283,
+        "completed_at_ms": 1796785945284
       }
     }
   }
