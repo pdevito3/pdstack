@@ -3,6 +3,7 @@ import { readFileSync, realpathSync } from "node:fs";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { isCodex } from "./codex.mjs";
+import { readHookEvent } from "./read-event.mjs";
 
 const LOADED_MARKERS = [
   // Claude Code skill load: "Base directory for this skill: .../skills/pdstack\n".
@@ -42,7 +43,7 @@ function invokedDirectly() {
 }
 
 if (invokedDirectly()) {
-  const event = JSON.parse(readFileSync(0, "utf8") || "{}");
+  const event = await readHookEvent();
   let transcript = "";
   try {
     transcript = readFileSync(event.transcript_path, "utf8");

@@ -1,8 +1,10 @@
 #!/usr/bin/env node
-import { readFileSync, realpathSync } from "node:fs";
+import { realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+
+import { readHookEvent } from "./read-event.mjs";
 
 const MERGE = /(?:^|[\s;&|(])gh\s+pr\s+merge\b([^;&|]*)/;
 const CLEANUP = join(resolve(import.meta.dirname, ".."), "skills", "pdstack", "scripts", "post-merge-cleanup.mjs");
@@ -31,6 +33,6 @@ function invokedDirectly() {
 }
 
 if (invokedDirectly()) {
-  const text = reminder(JSON.parse(readFileSync(0, "utf8") || "{}"));
+  const text = reminder(await readHookEvent());
   if (text) console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: text } }));
 }
