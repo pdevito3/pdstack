@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.12.0](https://github.com/pdevito3/pdstack/compare/v0.11.1...v0.12.0) (2026-12-09)
+
+
+### Features
+
+* **codex:** load pdstack in Codex through a plugin manifest, marketplace, and codex-mapping hook ([#79](https://github.com/pdevito3/pdstack/issues/79)) ([d34a3a1](https://github.com/pdevito3/pdstack/commit/d34a3a1f7c29b5c5930e5d62454a5412f29e19e0))
+* **infinitary:** build a pdstack runbook for Infinitary from the repo ([#77](https://github.com/pdevito3/pdstack/issues/77)) ([3d597a8](https://github.com/pdevito3/pdstack/commit/3d597a8d4286480f8b0d2d94d672f00e92decd1c))
+* **infinitary:** publish the runbook to the infinitary-runbook branch on each release ([#78](https://github.com/pdevito3/pdstack/issues/78)) ([585668a](https://github.com/pdevito3/pdstack/commit/585668a2a567efd17b2adbbcb1a14df4275f8c26))
+
+
+### Bug Fixes
+
+* **hooks:** read the hook payload through readHookEvent ([#82](https://github.com/pdevito3/pdstack/issues/82)) ([f61cb59](https://github.com/pdevito3/pdstack/commit/f61cb59c3ccdf417eff1c2a6485636f6e90c03ca))
+
 ## [0.11.1](https://github.com/pdevito3/pdstack/compare/v0.11.0...v0.11.1) (2026-12-06)
 
 
