@@ -1,10 +1,4 @@
 #!/usr/bin/env node
-// Points Codex at the pdstack model sheet. Sets the top-level
-// developer_instructions string in <codex-home>/config.toml to name
-// <codex-home>/pdstack-models.md, and keeps every other key, table, and line.
-// Prints `config.toml updated: <path>` or `config.toml unchanged: <path>`, or
-// `config.toml not changed: <reason>` and exits 1.
-// Usage: node codex-sheet-pointer.mjs [codex-home]   (default: $CODEX_HOME or ~/.codex)
 import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -36,7 +30,6 @@ const match = (pattern, text, i) => {
   return pattern.exec(text)?.[0];
 };
 
-// Reads the TOML string at text[i] and returns its decoded value and end.
 function readString(text, i) {
   const quote = text[i];
   const multi = text.startsWith(quote.repeat(3), i);
@@ -82,7 +75,6 @@ function readString(text, i) {
   throw new Error("config.toml has an unterminated string");
 }
 
-// Returns the end of the value at text[i], and its decoded value when it is a string.
 function readValue(text, i) {
   if (text[i] === '"' || text[i] === "'") return readString(text, i);
   if (text[i] !== "[" && text[i] !== "{") {
@@ -107,9 +99,7 @@ function readValue(text, i) {
   throw new Error("config.toml has an unterminated array or inline table");
 }
 
-// The statements before the first table header: each with its key segments,
-// its span from key start to value end, its value, and the start of the next line.
-function topLevel(text) {
+function topLevelStatements(text) {
   const start = text.startsWith("﻿") ? 1 : 0;
   const statements = [];
   let i = start;
@@ -120,7 +110,7 @@ function topLevel(text) {
       continue;
     }
     if (i >= text.length || text[i] === "[") break;
-    const from = i;
+    const keyStart = i;
     const keys = [];
     for (;;) {
       if (text[i] === '"' || text[i] === "'") {
@@ -141,7 +131,7 @@ function topLevel(text) {
     const value = readValue(text, skipBlanks(text, i + 1));
     i = skipComment(text, skipBlanks(text, value.end));
     if (i < text.length && !newline(text, i)) throw new Error("config.toml has text after a value");
-    statements.push({ keys, from, to: value.end, value: value.value, next: i + newline(text, i) });
+    statements.push({ keys, keyStart, valueEnd: value.end, value: value.value, lineEnd: i + newline(text, i) });
     i += newline(text, i);
   }
   return { start, statements };
@@ -150,23 +140,22 @@ function topLevel(text) {
 const quoteBasic = (value) =>
   `"${value.replace(/[\\"\u0000-\u001f\u007f]/g, (c) => ({ "\\": "\\\\", '"': '\\"', "\n": "\\n", "\t": "\\t", "\r": "\\r" })[c] ?? `\\u${c.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")}`)}"`;
 
-// Returns config.toml text whose top-level developer_instructions names the sheet.
 export function setPointer(text, sheet) {
   const pointer = pointerText(sheet);
-  const { start, statements } = topLevel(text);
+  const { start, statements } = topLevelStatements(text);
   const own = statements.filter((statement) => statement.keys[0] === KEY);
   if (own.some((statement) => statement.keys.length > 1)) throw new Error(`top-level ${KEY} is a table, not a string`);
   if (own.length > 1) throw new Error(`top-level ${KEY} is set more than once`);
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
   const line = `${KEY} = ${quoteBasic(pointer)}`;
   if (!own.length) {
-    const at = statements.length ? statements.at(-1).next : start;
+    const at = statements.length ? statements.at(-1).lineEnd : start;
     const before = text.slice(0, at);
     const gap = statements.length && !before.endsWith("\n") ? eol : "";
     return before + gap + line + eol + text.slice(at);
   }
   const [found] = own;
-  if (found.value === undefined) throw new Error(`top-level ${KEY} is not a string`);
+  if (typeof found.value !== "string") throw new Error(`top-level ${KEY} is not a string`);
   let placed = false;
   const lines = [];
   for (const existing of found.value.split("\n")) {
@@ -178,7 +167,7 @@ export function setPointer(text, sheet) {
   }
   const value = placed ? lines.join("\n") : found.value ? `${found.value}\n\n${pointer}` : pointer;
   if (value === found.value) return text;
-  return text.slice(0, found.from) + `${KEY} = ${quoteBasic(value)}` + text.slice(found.to);
+  return text.slice(0, found.keyStart) + `${KEY} = ${quoteBasic(value)}` + text.slice(found.valueEnd);
 }
 
 if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {

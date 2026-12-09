@@ -1,7 +1,5 @@
 #!/usr/bin/env node
-// Read only the current thread's active-turn metadata, never another thread or a
-// completed turn. A turn that records no effort runs its model's default level,
-// read from models_cache.json. Output contains no transcript.
+// A turn that records no effort runs its model's default level.
 import { createReadStream, existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
