@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { readHookEvent } from "./read-event.mjs";
 
 const CLEANUP = join(resolve(import.meta.dirname, ".."), "skills", "pdstack", "scripts", "post-merge-cleanup.mjs");
-const PREFIXES = new Set(["!", "{", "if", "then", "elif", "else", "while", "until", "do", "time"]);
+const PREFIXES = new Set(["!", "{", "if", "then", "elif", "else", "while", "until", "do", "time", "command", "env", "exec", "nohup"]);
 const ASSIGNMENT = /^[A-Za-z_]\w*=/;
 
 function simpleCommands(command) {
