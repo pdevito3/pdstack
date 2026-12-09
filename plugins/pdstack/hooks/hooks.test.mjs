@@ -142,24 +142,29 @@ describe("route-follow-up", () => {
 });
 
 describe("codex-mapping", () => {
-  const sessionStart = (event) => {
-    const { command } = fixtures("hooks.json").hooks.SessionStart[0].hooks[0];
+  const run = (hookEvent, event) => {
+    const { command } = fixtures("hooks.json").hooks[hookEvent][0].hooks[0];
     const pluginRoot = resolve(import.meta.dirname, "..");
-    return spawnSync(command.replaceAll("${CLAUDE_PLUGIN_ROOT}", pluginRoot), { shell: true, input: JSON.stringify(event), encoding: "utf8" });
+    const result = spawnSync(command.replaceAll("${CLAUDE_PLUGIN_ROOT}", pluginRoot), { shell: true, input: JSON.stringify(event), encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout;
   };
+  const mappingIn = (stdout) => readFileSync(/mapping at (\S+codex-tools\.md),/.exec(stdout)[1], "utf8");
 
   test("points a Codex session at the Codex mapping by absolute path", () => {
-    for (const source of ["startup", "resume", "clear", "compact"]) {
-      const result = sessionStart({ ...codex.sessionStart, source });
-      assert.equal(result.status, 0, result.stderr);
-      const mapping = /mapping at (\S+codex-tools\.md),/.exec(result.stdout)[1];
-      assert.match(readFileSync(mapping, "utf8"), /^# Codex/m);
+    for (const source of ["startup", "resume", "clear", "compact", "fork"]) {
+      assert.match(mappingIn(run("SessionStart", { ...codex.sessionStart, source })), /^# Codex/m);
     }
   });
 
+  test("points a Codex subagent at the Codex mapping", () => {
+    const stdout = run("SubagentStart", codex.subagentStart);
+    assert.match(stdout, /\(SubagentStart\)/);
+    assert.match(mappingIn(stdout), /^# Codex/m);
+  });
+
   test("stays quiet on Claude Code", () => {
-    const result = sessionStart(claudeCode.sessionStart);
-    assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.stdout, "");
+    assert.equal(run("SessionStart", claudeCode.sessionStart), "");
+    assert.equal(run("SubagentStart", claudeCode.subagentStart), "");
   });
 });

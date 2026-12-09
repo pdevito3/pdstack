@@ -33,6 +33,17 @@
     "permission_mode": "default",
     "source": "startup"
   },
+  "subagentStart": {
+    "session_id": "01a2585c-6790-7033-97c8-cb3c00ddc576",
+    "turn_id": "01a2585c-7ad9-7543-ba58-942be486bad7",
+    "transcript_path": "/home/u/.codex/sessions/2026/12/08/rollout-2026-12-08T20-13-05-01a2585c-7ab1-7be2-a6b5-7098835482c0.jsonl",
+    "cwd": "/home/u/repo",
+    "hook_event_name": "SubagentStart",
+    "model": "gpt-6.2-sol",
+    "permission_mode": "default",
+    "agent_id": "01a2585c-7ab1-7be2-a6b5-7098835482c0",
+    "agent_type": "default"
+  },
   "rollout": {
     "sessionMeta": {
       "timestamp": "2026-12-08T03:46:42.099Z",

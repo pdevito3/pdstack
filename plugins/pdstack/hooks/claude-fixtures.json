@@ -5,5 +5,14 @@
     "cwd": "/home/u/repo",
     "hook_event_name": "SessionStart",
     "source": "startup"
+  },
+  "subagentStart": {
+    "session_id": "74782455-0a6b-42c0-9b52-954309b291a8",
+    "transcript_path": "/home/u/.claude/projects/-home-u-repo/74782455-0a6b-42c0-9b52-954309b291a8.jsonl",
+    "cwd": "/home/u/repo",
+    "prompt_id": "f0d809ef-7cff-40ed-831b-5002ef16f39b",
+    "agent_id": "a0c98e03f398681f3",
+    "agent_type": "general-purpose",
+    "hook_event_name": "SubagentStart"
   }
 }

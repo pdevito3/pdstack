@@ -11,6 +11,11 @@
         "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/codex-mapping.mjs\"", "timeout": 10 }]
       }
     ],
+    "SubagentStart": [
+      {
+        "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/codex-mapping.mjs\"", "timeout": 10 }]
+      }
+    ],
     "UserPromptSubmit": [
       {
         "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/route-follow-up.mjs\"", "timeout": 10 }]
