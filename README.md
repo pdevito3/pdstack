@@ -40,6 +40,8 @@ Start a task with `$pdstack:pdstack <request>`. Other skills are `$pdstack:<name
 
 After you pull new commits into the clone, run `codex plugin add pdstack@pdstack` again. Codex runs a cached copy of the plugin, and this command refreshes it.
 
+After an update, Codex can show "Hooks need review" when the TUI starts. Until you trust the hooks again, Codex runs no pdstack hook, and `codex exec` sessions get no pdstack hook output. Select "Review hooks", make sure that the list holds only pdstack hooks, and trust them.
+
 ## Development
 
 To load the working tree directly, start Claude Code with the plugin folder:
