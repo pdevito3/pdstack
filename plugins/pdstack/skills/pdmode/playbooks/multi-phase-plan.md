@@ -1,6 +1,6 @@
 ### Multi-phase or multi-PR plan
 
-Resolve the driver skill through [pdstack's Non-negotiables](../SKILL.md#non-negotiables).
+Resolve the driver skill through [pdmode's Non-negotiables](../SKILL.md#non-negotiables).
 
 **You own the plan, not the code. The plan is a checklist an owner runs box by box and the operator audits from the evidence.** The plan is the deliverable. Do not implement.
 

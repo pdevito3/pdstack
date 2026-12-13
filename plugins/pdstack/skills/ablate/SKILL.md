@@ -32,7 +32,7 @@ Done when no remaining agent prose duplicates a check or the code.
 
 ## 3. Blinded ablation eval
 
-The blinding rules of the [Eval playbook](../pdstack/playbooks/eval.md) apply to every prompt, path, and name that a replicate sees.
+The blinding rules of the [Eval playbook](../pdmode/playbooks/eval.md) apply to every prompt, path, and name that a replicate sees.
 
 1. **Tasks.** Pick 1 or 2 tasks of a kind this repo gets often, posed against the head after step 2: an open issue, or a new change shaped like recent merged ones. The text under test cannot describe a change that does not exist yet, so it cannot leak the answer. Fix the interface in the prompt (a signature, a CLI flag, or an endpoint), so the probe tests can call it. Write the rubric on a 10-point scale: build, lint, and probe tests that you write, including stress tests. The probe tests stay outside every clone.
 2. **Pre-register.** Before any run, write `.audit/ablate/prereg.md`: the tasks, the organic prompt, the rubric, the file list of each condition, the model and effort, the replicate count, and the prune rule. Record its `shasum -a 256` in the report. An edit after the first run voids the eval. The default prune rule: keep the smallest condition whose median score across all its replicates is within 2 points of the best median.

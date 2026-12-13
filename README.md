@@ -2,7 +2,7 @@
 
 A personal, harness-agnostic agent workflow derived from [pstack](https://github.com/cursor/plugins/tree/main/pstack) and [pstack-claude](https://github.com/michael-denyer/pstack-claude). It sends each request to a playbook that plans, builds, verifies, and opens a PR.
 
-Start it with `/pdstack <request>` in Claude Code, or with `$pdstack:pdstack <request>` in Codex.
+Start it with `/pdmode <request>` in Claude Code, or with `$pdstack:pdmode <request>` in Codex.
 
 ## Install
 
@@ -36,7 +36,7 @@ Codex uses the same clone, skills, and hooks. Below, `<codex-home>` is `$CODEX_H
 6. Run `$pdstack:setup-pdstack` once. It writes the model sheet at `<codex-home>/pdstack-models.md` and sets `developer_instructions` in `<codex-home>/config.toml` to name the sheet. It does not change `AGENTS.md`, which other harnesses can share.
 7. Run `$pdstack:setup-pdstack` in each project repo. It writes `.agents/pdstack.json` and the `docs/agents/` docs.
 
-Start a task with `$pdstack:pdstack <request>`. Other skills are `$pdstack:<name>`.
+Start a task with `$pdstack:pdmode <request>`. Other skills are `$pdstack:<name>`.
 
 After you pull new commits into the clone, run `codex plugin add pdstack@pdstack` again. Codex runs a cached copy of the plugin, and this command refreshes it.
 
@@ -89,7 +89,7 @@ The publish job runs in the `infinitary-runbook` concurrency group. GitHub keeps
 
 ## Layout
 
-- `plugins/pdstack/` is the plugin: the `pdstack` router skill and its playbooks, the leaf skills, the principles, the agents, the stack packs, and the scripts.
+- `plugins/pdstack/` is the plugin: the `pdmode` router skill and its playbooks, the leaf skills, the principles, the agents, the stack packs, and the scripts.
 - `tools/` holds the repo checks and the Infinitary runbook build. They do not ship in the plugin.
 - `adapters/infinitary/` holds the runbook's config, its first-mate guide, and its crew sections.
 - `provenance.json` pins each copied file to its upstream commit.

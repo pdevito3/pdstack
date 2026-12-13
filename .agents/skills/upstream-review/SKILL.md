@@ -80,7 +80,7 @@ node tools/lint-skills.mjs
 node tools/check-provenance.mjs
 ```
 
-Open one PR with the `opening-a-pr` playbook in `plugins/pdstack/skills/pdstack/playbooks/opening-a-pr.md`. The PR body holds the table of decisions:
+Open one PR with the `opening-a-pr` playbook in `plugins/pdstack/skills/pdmode/playbooks/opening-a-pr.md`. The PR body holds the table of decisions:
 
 | Feed | Change | Summary | Verdict | Reason |
 | --- | --- | --- | --- | --- |

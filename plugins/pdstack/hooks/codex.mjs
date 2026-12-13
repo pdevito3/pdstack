@@ -1,7 +1,7 @@
 import { join, resolve } from "node:path";
 
 const CODEX_ROLLOUT = /(?:^|[\\/])rollout-[^\\/]*\.jsonl$/;
-const MAPPING = join(resolve(import.meta.dirname, ".."), "skills", "pdstack", "references", "codex-tools.md");
+const MAPPING = join(resolve(import.meta.dirname, ".."), "skills", "pdmode", "references", "codex-tools.md");
 
 export const isCodex = ({ transcript_path }) => CODEX_ROLLOUT.test(transcript_path);
 

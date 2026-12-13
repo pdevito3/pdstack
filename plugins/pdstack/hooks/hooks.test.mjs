@@ -139,14 +139,14 @@ describe("after-merge", () => {
 });
 
 describe("route-follow-up", () => {
-  const loaded = JSON.stringify({ type: "user", isMeta: true, message: { content: [{ type: "text", text: "Base directory for this skill: /home/u/pdstack/plugins/pdstack/skills/pdstack\n\n# Poteto mode" }] } });
+  const loaded = JSON.stringify({ type: "user", isMeta: true, message: { content: [{ type: "text", text: "Base directory for this skill: /home/u/pdstack/plugins/pdstack/skills/pdmode\n\n# Poteto mode" }] } });
   const otherSkill = JSON.stringify({ type: "user", isMeta: true, message: { content: [{ type: "text", text: "Base directory for this skill: /home/u/pdstack/plugins/pdstack/skills/pdstack-help\n\n# Help" }] } });
-  const windows = JSON.stringify({ type: "user", isMeta: true, message: { content: [{ type: "text", text: "Base directory for this skill: C:\\u\\pdstack\\plugins\\pdstack\\skills\\pdstack\n\n# Poteto mode" }] } });
+  const windows = JSON.stringify({ type: "user", isMeta: true, message: { content: [{ type: "text", text: "Base directory for this skill: C:\\u\\pdstack\\plugins\\pdstack\\skills\\pdmode\n\n# Poteto mode" }] } });
 
   const claude = (prompt) => ({ prompt, transcript_path: "/home/u/.claude/projects/-home-u-repo/5c1485cc-4b04-4647-b85c-db4767769f36.jsonl" });
   const onCodex = (prompt) => ({ ...codex.userPromptSubmit, prompt });
 
-  test("reminds only in a session that loaded the pdstack skill", () => {
+  test("reminds only in a session that loaded the pdmode skill", () => {
     assert.equal(shouldRemind(claude("now merge it"), loaded), true);
     assert.equal(shouldRemind(claude("now merge it"), windows), true);
     assert.equal(shouldRemind(claude("now merge it"), otherSkill), false);
@@ -200,15 +200,15 @@ describe("route-follow-up", () => {
     };
     const run = (...records) => runPrompt(codex.userPromptSubmit.prompt, ...records);
 
-    test("reminds after a $pdstack mention", () => {
+    test("reminds after a $pdstack:pdmode mention", () => {
       assert.equal(run(sessionMeta, skillList, mention), REMINDER);
     });
 
-    test("stays quiet for a $pdstack mention in the new prompt", () => {
-      assert.equal(runPrompt("$pdstack:pdstack fix the failing test", sessionMeta, skillList, mention), "");
+    test("stays quiet for a $pdstack:pdmode mention in the new prompt", () => {
+      assert.equal(runPrompt("$pdstack:pdmode fix the failing test", sessionMeta, skillList, mention), "");
     });
 
-    test("reminds after the model read pdstack's SKILL.md", () => {
+    test("reminds after the model read pdmode's SKILL.md", () => {
       assert.equal(run(sessionMeta, skillList, read), REMINDER);
     });
 
@@ -217,13 +217,13 @@ describe("route-follow-up", () => {
       const root = /`r2` = `([^`]+)`/.exec(skillList.payload.content[0].text)[1];
       const fullPaths = structuredClone(skillList);
       fullPaths.payload.content[0].text = fullPaths.payload.content[0].text.replaceAll("(file: r2/", `(file: ${root}/`);
-      assert.match(fullPaths.payload.content[0].text, /skills\/pdstack\/SKILL\.md/);
+      assert.match(fullPaths.payload.content[0].text, /skills\/pdmode\/SKILL\.md/);
       assert.equal(run(sessionMeta, fullPaths), "");
     });
 
     test("reminds for a Windows path", () => {
       const windows = structuredClone(read);
-      windows.payload.item.parsed_cmd[0].path = "C:\\u\\.codex\\skills\\pdstack\\SKILL.md";
+      windows.payload.item.parsed_cmd[0].path = "C:\\u\\.codex\\skills\\pdmode\\SKILL.md";
       assert.equal(run(sessionMeta, skillList, windows), REMINDER);
     });
   });
@@ -287,7 +287,7 @@ describe("stdin", () => {
     const dir = mkdtempSync(join(tmpdir(), "route-follow-up-"));
     try {
       const transcript = join(dir, "s.jsonl");
-      writeFileSync(transcript, `${JSON.stringify({ message: { content: [{ type: "text", text: "Base directory for this skill: /u/skills/pdstack\n" }] } })}\n`);
+      writeFileSync(transcript, `${JSON.stringify({ message: { content: [{ type: "text", text: "Base directory for this skill: /u/skills/pdmode\n" }] } })}\n`);
       const result = await slowHook("route-follow-up.mjs", { prompt: "merge it", transcript_path: transcript });
       assert.equal(result.status, 0, result.stderr);
       assert.equal(result.stdout.trim(), REMINDER);
