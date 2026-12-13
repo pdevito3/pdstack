@@ -24,7 +24,7 @@ test("parseFrontmatter reads keys and folded values", () => {
 test("lintSkills accepts valid skills and known references", () => {
   const root = repo({
     "plugins/pdstack/skills/deslop/SKILL.md": skill("deslop"),
-    "plugins/pdstack/skills/pdstack/SKILL.md": `${skill("pdstack")}Call pdstack:deslop and pdstack:comment-sicko.\n`,
+    "plugins/pdstack/skills/pdmode/SKILL.md": `${skill("pdmode")}Call pdstack:deslop and pdstack:comment-sicko.\n`,
     "plugins/pdstack/agents/comment-sicko.md": "---\nname: comment-sicko\ndescription: c\n---\n",
   });
   assert.deepEqual(lintSkills(root), []);
@@ -33,12 +33,12 @@ test("lintSkills accepts valid skills and known references", () => {
 test("lintSkills reports bad names, unknown references, and the old namespace", () => {
   const root = repo({
     "plugins/pdstack/skills/deslop/SKILL.md": skill("other"),
-    "plugins/pdstack/skills/pdstack/SKILL.md": `${skill("pdstack")}Call pdstack:missing and pstack:deslop.\n`,
+    "plugins/pdstack/skills/pdmode/SKILL.md": `${skill("pdmode")}Call pdstack:missing and pstack:deslop.\n`,
   });
   assert.deepEqual(lintSkills(root), [
     "plugins/pdstack/skills/deslop/SKILL.md: name other does not match folder deslop",
-    "plugins/pdstack/skills/pdstack/SKILL.md: pdstack:missing names no skill or agent",
-    "plugins/pdstack/skills/pdstack/SKILL.md: pstack:deslop uses the old namespace",
+    "plugins/pdstack/skills/pdmode/SKILL.md: pdstack:missing names no skill or agent",
+    "plugins/pdstack/skills/pdmode/SKILL.md: pstack:deslop uses the old namespace",
   ]);
 });
 

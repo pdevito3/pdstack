@@ -21,7 +21,7 @@ const jsonl = (records) => records.map((record) => JSON.stringify(record)).join(
 const withOrigins = jsonl([
   { type: "summary", sessionId: "s" },
   user("<command-name>/clear</command-name>"),
-  user("<command-message>pdstack:pdstack</command-message>\n<command-args>fix the flaky test</command-args>", human),
+  user("<command-message>pdstack:pdmode</command-message>\n<command-args>fix the flaky test</command-args>", human),
   user([say("Base directory for this skill: /x")], { isMeta: true }),
   agent(say("Your local clone is up to date."), skill("pdstack:deslop")),
   user([{ type: "tool_result", tool_use_id: "t", content: "ok" }]),
@@ -38,7 +38,7 @@ test("keeps only the prompts the user typed, each after the last agent text befo
   assert.deepEqual(
     readSession(withOrigins).turns.map(({ line, agent: before, user: typed }) => [line, before, typed]),
     [
-      [3, "", "<command-message>pdstack:pdstack</command-message>\n<command-args>fix the flaky test</command-args>"],
+      [3, "", "<command-message>pdstack:pdmode</command-message>\n<command-args>fix the flaky test</command-args>"],
       [8, "Your local clone is up to date.", "i meant our claude code plugin usage"],
       [10, "Your local clone is up to date.", "maybe make the report an html file"],
       [13, "Your local clone is up to date.", "see the screenshot here"],
@@ -47,7 +47,7 @@ test("keeps only the prompts the user typed, each after the last agent text befo
 });
 
 test("lists each skill the session loaded once, by slash command or by the Skill tool", () => {
-  assert.deepEqual(readSession(withOrigins).skills, ["pdstack:pdstack", "pdstack:deslop"]);
+  assert.deepEqual(readSession(withOrigins).skills, ["pdstack:pdmode", "pdstack:deslop"]);
 });
 
 test("leaves out a slash command that loaded no skill", () => {
@@ -90,7 +90,7 @@ function cli(contents) {
 test("prints the skills and then the turns from the command line", () => {
   const result = cli(`${withOrigins}\n{not json`);
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /^skills: pdstack:pdstack, pdstack:deslop\n/);
+  assert.match(result.stdout, /^skills: pdstack:pdmode, pdstack:deslop\n/);
   assert.match(result.stdout, /--- line 8\nagent: Your local clone is up to date\.\nuser: i meant our claude code plugin usage\n/);
 });
 

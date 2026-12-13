@@ -8,7 +8,7 @@
   "renames": [
     [
       "poteto-mode",
-      "pdstack"
+      "pdmode"
     ],
     [
       "poteto-help",
@@ -32,10 +32,10 @@
     ]
   ],
   "drops": [
-    "On Codex, read the [platform mapping](../pdstack/references/codex-tools.md), including its per-skill notes, before following this skill.\n\n",
-    "On GitHub Copilot, read the [platform mapping](../pdstack/references/copilot-tools.md), including its per-skill notes, before following this skill.\n\n",
-    "On Muse, read the [platform mapping](../pdstack/references/muse-tools.md), including its per-skill notes, before following this skill.\n\n",
-    "On Antigravity, read the [platform mapping](../pdstack/references/agy-tools.md), including its per-skill notes, before following this skill.\n\n"
+    "On Codex, read the [platform mapping](../pdmode/references/codex-tools.md), including its per-skill notes, before following this skill.\n\n",
+    "On GitHub Copilot, read the [platform mapping](../pdmode/references/copilot-tools.md), including its per-skill notes, before following this skill.\n\n",
+    "On Muse, read the [platform mapping](../pdmode/references/muse-tools.md), including its per-skill notes, before following this skill.\n\n",
+    "On Antigravity, read the [platform mapping](../pdmode/references/agy-tools.md), including its per-skill notes, before following this skill.\n\n"
   ],
   "pins": {
     "plugins/pdstack/agents/comment-sicko.md": {
@@ -366,408 +366,408 @@
       "status": "modified",
       "why": "Points /bro to wait-what, names writing-for-agents in place of plugin-dev:skill-development, and adds the merge-risk, show-me, and ablate rows to the skill table and its sentence to the review bullets. Links the model and routing questions to setup-pdstack's inline Other runtimes section in place of `references/runtimes.md`, which pdstack does not copy. Says that the router Playbooks section lists the playbooks by name, because the shorter router no longer says when each applies. Keeps the Codex mapping in the runtime paragraph, names its Plugin hooks section, and drops the Pi mapping and the `session hook: off` sentence, because pdstack ships only the Claude Code and Codex adapters and no session hook. Keep pdstack current gives the Codex update commands, because Codex runs a cached copy that `codex plugin add` refreshes. Names the Wayfinder playbook beside Multi-phase plan. Adds Keep pdstack current and how to run a named skill."
     },
-    "plugins/pdstack/skills/pdstack/playbooks/authoring-a-skill.md": {
+    "plugins/pdstack/skills/pdmode/playbooks/authoring-a-skill.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/playbooks/authoring-a-skill.md",
       "sha": "88f6d39f228c4f9210d93bbf7e5e40a5c671fd5e",
       "status": "modified",
       "why": "Reads writing-for-agents by path in place of plugin-dev:skill-development. Adds the step that attaches a new rule to the action it guards and lists every path to that action."
     },
-    "plugins/pdstack/skills/pdstack/playbooks/autonomous-run.md": {
+    "plugins/pdstack/skills/pdmode/playbooks/autonomous-run.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/playbooks/autonomous-run.md",
       "sha": "22b5e137e945cb65dd29dac5fc703c13d83a00aa",
       "status": "renamed"
     },
-    "plugins/pdstack/skills/pdstack/playbooks/autopilot-full.md": {
+    "plugins/pdstack/skills/pdmode/playbooks/autopilot-full.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/playbooks/autopilot-full.md",
       "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
       "status": "renamed"
     },
-    "plugins/pdstack/skills/pdstack/playbooks/autopilot-stack.md": {
+    "plugins/pdstack/skills/pdmode/playbooks/autopilot-stack.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/playbooks/autopilot-stack.md",
       "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
       "status": "verbatim"
     },
-    "plugins/pdstack/skills/pdstack/playbooks/babysit.md": {
+    "plugins/pdstack/skills/pdmode/playbooks/babysit.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/playbooks/babysit.md",
       "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
       "status": "modified",
       "why": "Sorts each review comment by size, sends new behavior through Feature or Bug fix as new commits with no rebase and no new PR, and runs the Open PRs rules of opening-a-pr before each push wave, so fixes get the same bar as feature work (issue #52)."
     },
-    "plugins/pdstack/skills/pdstack/playbooks/bug-fix.md": {
+    "plugins/pdstack/skills/pdmode/playbooks/bug-fix.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/playbooks/bug-fix.md",
       "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
       "status": "renamed"
     },
-    "plugins/pdstack/skills/pdstack/playbooks/eval.md": {
+    "plugins/pdstack/skills/pdmode/playbooks/eval.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/playbooks/eval.md",
       "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
       "status": "verbatim"
     },
-    "plugins/pdstack/skills/pdstack/playbooks/feature.md": {
+    "plugins/pdstack/skills/pdmode/playbooks/feature.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/playbooks/feature.md",
       "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
       "status": "renamed"
     },
-    "plugins/pdstack/skills/pdstack/playbooks/hillclimb.md": {
+    "plugins/pdstack/skills/pdmode/playbooks/hillclimb.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/playbooks/hillclimb.md",
       "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
       "status": "renamed"
     },
-    "plugins/pdstack/skills/pdstack/playbooks/investigation.md": {
+    "plugins/pdstack/skills/pdmode/playbooks/investigation.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/playbooks/investigation.md",
       "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
       "status": "verbatim"
     },
-    "plugins/pdstack/skills/pdstack/playbooks/multi-phase-plan.md": {
+    "plugins/pdstack/skills/pdmode/playbooks/multi-phase-plan.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/playbooks/multi-phase-plan.md",
       "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
       "status": "modified",
       "why": "Writes the plan under `planPath` from `.agents/pdstack.json` unless the operator names a path. Names the execution playbook in the plan's opening, autopilot-stack when a PR builds on another and autopilot-full when each PR stands alone, because the shortened plan no longer names one. Step 2 sends a wayfinder map that is not yet clear back to the Wayfinder playbook, takes a cleared map as input, puts a new question that needs more than one session on that map, and without a map sends such questions to the Wayfinder playbook."
     },
-    "plugins/pdstack/skills/pdstack/playbooks/opening-a-pr.md": {
+    "plugins/pdstack/skills/pdmode/playbooks/opening-a-pr.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/playbooks/opening-a-pr.md",
       "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
       "status": "modified",
       "why": "Links the tracker ticket in ## Why with the closing syntax from docs/agents/issue-tracker.md. Adds the Review gate, an independent thermo-nuclear-review pass before the PR opens (issue #14), and a line that has a subagent that opens a PR run it. The gate covers drafts and script-opened PRs, reruns after feature work, splits a diff of more than 2,000 lines by component, and ends in a `review-gate:` PR comment. Opens a draft only when the user asks for one. Adds Open PRs, which gives each push to an open PR the same bar: a worktree from the PR's branch, the owning PR in a stack, the base read from the PR, `/deslop`, `/no-comments`, the standards review, verification, a gate decision from the last own review-gate comment and a range-diff of all work since it, a restack of child PRs, and a question to the user when the owning PR closed without a merge. Early-opened PRs and replay-only pushes keep their own rules (issue #52). The Open PRs items are bullets, so the playbook has no numbered steps and a project playbook can anchor a change on any paragraph. Runs /no-comments before the review gate on the main path, not only for a subagent opener."
     },
-    "plugins/pdstack/skills/pdstack/playbooks/pause-safely.md": {
+    "plugins/pdstack/skills/pdmode/playbooks/pause-safely.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/playbooks/pause-safely.md",
       "sha": "88f6d39f228c4f9210d93bbf7e5e40a5c671fd5e",
       "status": "verbatim"
     },
-    "plugins/pdstack/skills/pdstack/playbooks/perf-issue.md": {
+    "plugins/pdstack/skills/pdmode/playbooks/perf-issue.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/playbooks/perf-issue.md",
       "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
       "status": "renamed"
     },
-    "plugins/pdstack/skills/pdstack/playbooks/prototype.md": {
+    "plugins/pdstack/skills/pdmode/playbooks/prototype.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/playbooks/prototype.md",
       "sha": "88f6d39f228c4f9210d93bbf7e5e40a5c671fd5e",
       "status": "verbatim"
     },
-    "plugins/pdstack/skills/pdstack/playbooks/refactoring.md": {
+    "plugins/pdstack/skills/pdmode/playbooks/refactoring.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/playbooks/refactoring.md",
       "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
       "status": "renamed"
     },
-    "plugins/pdstack/skills/pdstack/playbooks/runtime-forensics.md": {
+    "plugins/pdstack/skills/pdmode/playbooks/runtime-forensics.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/playbooks/runtime-forensics.md",
       "sha": "88f6d39f228c4f9210d93bbf7e5e40a5c671fd5e",
       "status": "modified",
       "why": "Points the Chrome capture and CDP eval words to forensics.md of the matching stack pack, and writes captures to forensicsDir."
     },
-    "plugins/pdstack/skills/pdstack/playbooks/session-pickup.md": {
+    "plugins/pdstack/skills/pdmode/playbooks/session-pickup.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/playbooks/session-pickup.md",
       "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
       "status": "verbatim"
     },
-    "plugins/pdstack/skills/pdstack/playbooks/shipping.md": {
+    "plugins/pdstack/skills/pdmode/playbooks/shipping.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/playbooks/shipping.md",
       "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
       "status": "modified",
       "why": "Adds the cleanup step that runs post-merge-cleanup.mjs after each landed PR."
     },
-    "plugins/pdstack/skills/pdstack/playbooks/trace-forensics.md": {
+    "plugins/pdstack/skills/pdmode/playbooks/trace-forensics.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/playbooks/trace-forensics.md",
       "sha": "88f6d39f228c4f9210d93bbf7e5e40a5c671fd5e",
       "status": "modified",
       "why": "Points the browser trace tooling to forensics.md of the matching stack pack."
     },
-    "plugins/pdstack/skills/pdstack/playbooks/visual-parity.md": {
+    "plugins/pdstack/skills/pdmode/playbooks/visual-parity.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/playbooks/visual-parity.md",
       "sha": "88f6d39f228c4f9210d93bbf7e5e40a5c671fd5e",
       "status": "verbatim"
     },
-    "plugins/pdstack/skills/pdstack/playbooks/worktree-cleanup.md": {
+    "plugins/pdstack/skills/pdmode/playbooks/worktree-cleanup.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/playbooks/worktree-cleanup.md",
       "sha": "f1209c06a3fdebd7856dda467f8871dfb2ddc1ed",
       "status": "modified",
       "why": "Deletes each worktree's Xcode DerivedData before removal, and lists orphaned DerivedData, through xcode-derived-data.mjs."
     },
-    "plugins/pdstack/skills/pdstack/references/agents/comment-sicko.md": {
+    "plugins/pdstack/skills/pdmode/references/agents/comment-sicko.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/references/agents/comment-sicko.md",
       "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
       "status": "verbatim"
     },
-    "plugins/pdstack/skills/pdstack/references/bugbot-triage.md": {
+    "plugins/pdstack/skills/pdmode/references/bugbot-triage.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/references/bugbot-triage.md",
       "sha": "88f6d39f228c4f9210d93bbf7e5e40a5c671fd5e",
       "status": "verbatim"
     },
-    "plugins/pdstack/skills/pdstack/references/codex-tools.md": {
+    "plugins/pdstack/skills/pdmode/references/codex-tools.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/references/codex-tools.md",
       "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
       "status": "modified",
       "why": "Replaces the Session routing hook section with Plugin hooks, because pdstack ships the after-merge, route-follow-up, and codex-mapping hooks and no session routing hook. Plugin hooks says the codex-mapping hook gives the path of this file, in place of the Codex line that pdstack drops from each skill. Links the setup-pdstack row to its Codex section in place of `references/runtimes.md`, which pdstack does not copy. Names the `$pdstack:<name>` skill mentions, the `update_plan` config line that Codex 0.174 needs and the `todo.md` fallback without it, and that Codex 0.174 turns subagent dispatch on by default in place of the `multi_agent` feature flag. Vendored scripts runs pdstack's Node-only scripts with `node <path>`, with no bun. Drops the `plugin-dev:skill-development` driver row and the `automate-me` row, because pdstack's automate-me reads writing-for-agents. Adds to Model names how a different-family role reaches Claude through the `claude` family where `run-external.mjs` reads the Codex sheet, and that a `claude` family call needs escalated sandbox permissions. Writes Codex paths as `${CODEX_HOME:-~/.codex}`. Maps `AskUserQuestion` to `request_user_input_async`, which Codex 0.174 offers, with plain text as the fallback, in place of the claim that Codex has no structured-choice tool. Drops the sentence that names Gemini CLI, opencode, and Prime Agent, because pdstack supports only Claude Code and Codex. Says that the effort helper gives the model's default level when the turn records no effort, because Codex runs that level, and keeps `null` for an unknowable effort. Adds to Model names that each role reads the sheet at `${CODEX_HOME:-~/.codex}/pdstack-models.md`, which `developer_instructions` in `config.toml` names, and that an `@~/.claude/pdstack-models.md` line in `AGENTS.md` is the Claude Code sheet."
     },
-    "plugins/pdstack/skills/pdstack/references/licenses/LICENSE": {
+    "plugins/pdstack/skills/pdmode/references/licenses/LICENSE": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/references/licenses/LICENSE",
       "sha": "88f6d39f228c4f9210d93bbf7e5e40a5c671fd5e",
       "status": "verbatim"
     },
-    "plugins/pdstack/skills/pdstack/references/licenses/LICENSE-cursor-team-kit": {
+    "plugins/pdstack/skills/pdmode/references/licenses/LICENSE-cursor-team-kit": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/references/licenses/LICENSE-cursor-team-kit",
       "sha": "88f6d39f228c4f9210d93bbf7e5e40a5c671fd5e",
       "status": "verbatim"
     },
-    "plugins/pdstack/skills/pdstack/references/licenses/LICENSE-thermos": {
+    "plugins/pdstack/skills/pdmode/references/licenses/LICENSE-thermos": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/references/licenses/LICENSE-thermos",
       "sha": "88f6d39f228c4f9210d93bbf7e5e40a5c671fd5e",
       "status": "verbatim"
     },
-    "plugins/pdstack/skills/pdstack/references/licenses/NOTICE.md": {
+    "plugins/pdstack/skills/pdmode/references/licenses/NOTICE.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/references/licenses/NOTICE.md",
       "sha": "88f6d39f228c4f9210d93bbf7e5e40a5c671fd5e",
       "status": "verbatim"
     },
-    "plugins/pdstack/skills/pdstack/references/merge-safety.md": {
+    "plugins/pdstack/skills/pdmode/references/merge-safety.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/references/merge-safety.md",
       "sha": "22b5e137e945cb65dd29dac5fc703c13d83a00aa",
       "status": "renamed"
     },
-    "plugins/pdstack/skills/pdstack/references/pi-tools.md": {
+    "plugins/pdstack/skills/pdmode/references/pi-tools.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/references/pi-tools.md",
       "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
       "status": "renamed"
     },
-    "plugins/pdstack/skills/pdstack/references/resume-storage.md": {
+    "plugins/pdstack/skills/pdmode/references/resume-storage.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/references/resume-storage.md",
       "sha": "88f6d39f228c4f9210d93bbf7e5e40a5c671fd5e",
       "status": "modified",
       "why": "Stores checkpoints under <git-common-dir>/pdstack/resume/ in place of pstack/resume/."
     },
-    "plugins/pdstack/skills/pdstack/scripts/.prettierignore": {
+    "plugins/pdstack/skills/pdmode/scripts/.prettierignore": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/.prettierignore",
       "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
       "status": "verbatim"
     },
-    "plugins/pdstack/skills/pdstack/scripts/.prettierrc.json": {
+    "plugins/pdstack/skills/pdmode/scripts/.prettierrc.json": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/.prettierrc.json",
       "sha": "88f6d39f228c4f9210d93bbf7e5e40a5c671fd5e",
       "status": "verbatim"
     },
-    "plugins/pdstack/skills/pdstack/scripts/check-playbooks.mjs": {
+    "plugins/pdstack/skills/pdmode/scripts/check-playbooks.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/check-playbooks.mjs",
       "sha": "dbc378f2f8c6b1c2a487c497c18ac0b4ec897bd3",
       "status": "verbatim"
     },
-    "plugins/pdstack/skills/pdstack/scripts/codex-session-effort.mjs": {
+    "plugins/pdstack/skills/pdmode/scripts/codex-session-effort.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/codex-session-effort.mjs",
       "sha": "ba3337357cc0f4200e60c8ea95ce85a4d30637d0",
       "status": "modified",
       "why": "When the active turn records no effort, which Codex 0.174 does when `config.toml` sets no `model_reasoning_effort`, prints the model's `default_reasoning_level` from `$CODEX_HOME/models_cache.json` with `\"source\":\"model default\"`, because Codex runs that level. Upstream prints `null` and exits 1 on every default install."
     },
-    "plugins/pdstack/skills/pdstack/scripts/codex-session-effort.test.mjs": {
+    "plugins/pdstack/skills/pdmode/scripts/codex-session-effort.test.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "tests/codex-session-effort.test.mjs",
       "sha": "ba3337357cc0f4200e60c8ea95ce85a4d30637d0",
       "status": "modified",
       "why": "Node port of the Bun test, on node:test and node:sqlite with no dependencies, next to the script it tests. Skips the two symlink tests on Windows, where pdstack CI runs every test and upstream runs this one only on Linux. Tests the model-default fallback in place of the upstream case that a turn with no effort is unavailable."
     },
-    "plugins/pdstack/skills/pdstack/scripts/resume.mjs": {
+    "plugins/pdstack/skills/pdmode/scripts/resume.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/resume.mjs",
       "sha": "531b9fc987f6a2461f1509d4af02cbb41b042ae9",
       "status": "modified",
       "why": "Stores checkpoints under <git-common-dir>/pdstack/resume/ in place of pstack/resume/."
     },
-    "plugins/pdstack/skills/pdstack/scripts/watch-pr/cli.mjs": {
+    "plugins/pdstack/skills/pdmode/scripts/watch-pr/cli.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/cli.ts",
       "sha": "88f6d39f228c4f9210d93bbf7e5e40a5c671fd5e",
       "status": "modified",
       "why": "Node port of the Bun TypeScript original, with no dependencies. The commander options move to options.mjs, on node:util parseArgs."
     },
-    "plugins/pdstack/skills/pdstack/scripts/watch-pr/cli.test.mjs": {
+    "plugins/pdstack/skills/pdmode/scripts/watch-pr/cli.test.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/cli.test.ts",
       "sha": "88f6d39f228c4f9210d93bbf7e5e40a5c671fd5e",
       "status": "modified",
       "why": "Node port of the Bun TypeScript test, on node:test with no dependencies."
     },
-    "plugins/pdstack/skills/pdstack/scripts/watch-pr/deadline.mjs": {
+    "plugins/pdstack/skills/pdmode/scripts/watch-pr/deadline.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/deadline.ts",
       "sha": "88f6d39f228c4f9210d93bbf7e5e40a5c671fd5e",
       "status": "modified",
       "why": "Node port of the Bun TypeScript original, with no dependencies."
     },
-    "plugins/pdstack/skills/pdstack/scripts/watch-pr/fakes.test-helper.mjs": {
+    "plugins/pdstack/skills/pdmode/scripts/watch-pr/fakes.test-helper.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/fakes.test-helper.ts",
       "sha": "412990b837ddb5e41ee589d770ba1bff24144654",
       "status": "modified",
       "why": "Node port of the Bun TypeScript original, with no dependencies."
     },
-    "plugins/pdstack/skills/pdstack/scripts/watch-pr/github.mjs": {
+    "plugins/pdstack/skills/pdmode/scripts/watch-pr/github.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/github.ts",
       "sha": "412990b837ddb5e41ee589d770ba1bff24144654",
       "status": "modified",
       "why": "Node port of the Bun TypeScript original, with no dependencies."
     },
-    "plugins/pdstack/skills/pdstack/scripts/watch-pr/github.test.mjs": {
+    "plugins/pdstack/skills/pdmode/scripts/watch-pr/github.test.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/github.test.ts",
       "sha": "42fcb61ee10c92543d76f87fb29c3be09e6c63aa",
       "status": "modified",
       "why": "Node port of the Bun TypeScript test, on node:test with no dependencies. Runs the fake gh once before the bounded subprocess, because macOS checks a new executable on its first run and that took longer than the 2-second bound."
     },
-    "plugins/pdstack/skills/pdstack/scripts/watch-pr/integrity.test.mjs": {
+    "plugins/pdstack/skills/pdmode/scripts/watch-pr/integrity.test.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/integrity.test.ts",
       "sha": "aafd6543f4d660046d5beedbb381d34b8a24a0c4",
       "status": "modified",
       "why": "Node port of the Bun TypeScript test, on node:test with no dependencies."
     },
-    "plugins/pdstack/skills/pdstack/scripts/watch-pr/landing.mjs": {
+    "plugins/pdstack/skills/pdmode/scripts/watch-pr/landing.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/landing.ts",
       "sha": "aafd6543f4d660046d5beedbb381d34b8a24a0c4",
       "status": "modified",
       "why": "Node port of the Bun TypeScript original, with no dependencies."
     },
-    "plugins/pdstack/skills/pdstack/scripts/watch-pr/live-merge-safety.mjs": {
+    "plugins/pdstack/skills/pdmode/scripts/watch-pr/live-merge-safety.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/live-merge-safety.mjs",
       "sha": "88f6d39f228c4f9210d93bbf7e5e40a5c671fd5e",
       "status": "modified",
       "why": "Runs ship-pr with node instead of bun."
     },
-    "plugins/pdstack/skills/pdstack/scripts/watch-pr/policy.mjs": {
+    "plugins/pdstack/skills/pdmode/scripts/watch-pr/policy.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/policy.ts",
       "sha": "412990b837ddb5e41ee589d770ba1bff24144654",
       "status": "modified",
       "why": "Node port of the Bun TypeScript original, with no dependencies."
     },
-    "plugins/pdstack/skills/pdstack/scripts/watch-pr/policy.test.mjs": {
+    "plugins/pdstack/skills/pdmode/scripts/watch-pr/policy.test.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/policy.test.ts",
       "sha": "42fcb61ee10c92543d76f87fb29c3be09e6c63aa",
       "status": "modified",
       "why": "Node port of the Bun TypeScript test, on node:test with no dependencies."
     },
-    "plugins/pdstack/skills/pdstack/scripts/watch-pr/render.mjs": {
+    "plugins/pdstack/skills/pdmode/scripts/watch-pr/render.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/render.ts",
       "sha": "88f6d39f228c4f9210d93bbf7e5e40a5c671fd5e",
       "status": "modified",
       "why": "Node port of the Bun TypeScript original, with no dependencies."
     },
-    "plugins/pdstack/skills/pdstack/scripts/watch-pr/ship-pr": {
+    "plugins/pdstack/skills/pdmode/scripts/watch-pr/ship-pr": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/ship-pr",
       "sha": "88f6d39f228c4f9210d93bbf7e5e40a5c671fd5e",
       "status": "modified",
       "why": "Node entry point for the Node port, with no dependency bootstrap."
     },
-    "plugins/pdstack/skills/pdstack/scripts/watch-pr/shipping-cli.mjs": {
+    "plugins/pdstack/skills/pdmode/scripts/watch-pr/shipping-cli.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/shipping-cli.ts",
       "sha": "88f6d39f228c4f9210d93bbf7e5e40a5c671fd5e",
       "status": "modified",
       "why": "Node port of the Bun TypeScript original, with no dependencies. The commander subcommands move to options.mjs, on node:util parseArgs."
     },
-    "plugins/pdstack/skills/pdstack/scripts/watch-pr/shipping-cli.test.mjs": {
+    "plugins/pdstack/skills/pdmode/scripts/watch-pr/shipping-cli.test.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/shipping-cli.test.ts",
       "sha": "88f6d39f228c4f9210d93bbf7e5e40a5c671fd5e",
       "status": "modified",
       "why": "Node port of the Bun TypeScript test, on node:test with no dependencies. The fake gh test is skipped on Windows, which cannot spawn a shebang script, and is run once before the timed runs, since macOS checks a new executable on its first run."
     },
-    "plugins/pdstack/skills/pdstack/scripts/watch-pr/shipping.mjs": {
+    "plugins/pdstack/skills/pdmode/scripts/watch-pr/shipping.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/shipping.ts",
       "sha": "88f6d39f228c4f9210d93bbf7e5e40a5c671fd5e",
       "status": "modified",
       "why": "Node port of the Bun TypeScript original, with no dependencies."
     },
-    "plugins/pdstack/skills/pdstack/scripts/watch-pr/shipping.test-helper.mjs": {
+    "plugins/pdstack/skills/pdmode/scripts/watch-pr/shipping.test-helper.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/shipping.test-helper.ts",
       "sha": "88f6d39f228c4f9210d93bbf7e5e40a5c671fd5e",
       "status": "modified",
       "why": "Node port of the Bun TypeScript original, with no dependencies."
     },
-    "plugins/pdstack/skills/pdstack/scripts/watch-pr/shipping.test.mjs": {
+    "plugins/pdstack/skills/pdmode/scripts/watch-pr/shipping.test.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/shipping.test.ts",
       "sha": "aafd6543f4d660046d5beedbb381d34b8a24a0c4",
       "status": "modified",
       "why": "Node port of the Bun TypeScript test, on node:test with no dependencies."
     },
-    "plugins/pdstack/skills/pdstack/scripts/watch-pr/transport.test.mjs": {
+    "plugins/pdstack/skills/pdmode/scripts/watch-pr/transport.test.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/transport.test.ts",
       "sha": "412990b837ddb5e41ee589d770ba1bff24144654",
       "status": "modified",
       "why": "Node port of the Bun TypeScript test, on node:test with no dependencies. The fake gh test is skipped on Windows, which cannot spawn a shebang script, and is run once before the timed runs, since macOS checks a new executable on its first run. The slow fake gh sleeps 10 s and the deadline bound is 5 s, so a loaded machine still passes and a run that waits for gh still fails. The pid check waits up to 2 s for the pid file, because the CLI can kill gh before gh writes it."
     },
-    "plugins/pdstack/skills/pdstack/scripts/watch-pr/types.mjs": {
+    "plugins/pdstack/skills/pdmode/scripts/watch-pr/types.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/types.ts",
       "sha": "412990b837ddb5e41ee589d770ba1bff24144654",
       "status": "modified",
       "why": "Node port of the Bun TypeScript original, with no dependencies. The types become JSDoc typedefs, and types.compile.ts is dropped."
     },
-    "plugins/pdstack/skills/pdstack/scripts/watch-pr/watch-pr": {
+    "plugins/pdstack/skills/pdmode/scripts/watch-pr/watch-pr": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/watch-pr",
       "sha": "88f6d39f228c4f9210d93bbf7e5e40a5c671fd5e",
       "status": "modified",
       "why": "Node entry point for the Node port, with no dependency bootstrap."
     },
-    "plugins/pdstack/skills/pdstack/scripts/watch-pr/wrapper.test.mjs": {
+    "plugins/pdstack/skills/pdmode/scripts/watch-pr/wrapper.test.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/wrapper.test.ts",
       "sha": "88f6d39f228c4f9210d93bbf7e5e40a5c671fd5e",
       "status": "modified",
       "why": "Node port of the Bun TypeScript test, on node:test with no dependencies."
     },
-    "plugins/pdstack/skills/pdstack/scripts/worktree-audit.mjs": {
+    "plugins/pdstack/skills/pdmode/scripts/worktree-audit.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/worktree-audit.mjs",
       "sha": "f1209c06a3fdebd7856dda467f8871dfb2ddc1ed",
       "status": "verbatim"
     },
-    "plugins/pdstack/skills/pdstack/SKILL.md": {
+    "plugins/pdstack/skills/pdmode/SKILL.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/SKILL.md",
       "sha": "dbc378f2f8c6b1c2a487c497c18ac0b4ec897bd3",
@@ -3601,21 +3601,21 @@
       "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
       "status": "verbatim"
     },
-    "plugins/pdstack/skills/pdstack/scripts/watch-pr/github.port.test.mjs": {
+    "plugins/pdstack/skills/pdmode/scripts/watch-pr/github.port.test.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/github.port.test.ts",
       "sha": "412990b837ddb5e41ee589d770ba1bff24144654",
       "status": "modified",
       "why": "Node port of the Bun TypeScript test, on node:test with no dependencies."
     },
-    "plugins/pdstack/skills/pdstack/scripts/watch-pr/policy.port.test.mjs": {
+    "plugins/pdstack/skills/pdmode/scripts/watch-pr/policy.port.test.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/policy.port.test.ts",
       "sha": "412990b837ddb5e41ee589d770ba1bff24144654",
       "status": "modified",
       "why": "Node port of the Bun TypeScript test, on node:test with no dependencies."
     },
-    "plugins/pdstack/skills/pdstack/worker.md": {
+    "plugins/pdstack/skills/pdmode/worker.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/worker.md",
       "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",

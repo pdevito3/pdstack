@@ -106,7 +106,7 @@
         "content": [
           {
             "type": "input_text",
-            "text": "<skills_instructions>\n## Skills\nA skill is a set of local instructions to follow that is stored in a `SKILL.md` file. Below is the list of skills that can be used. Each entry includes a name, description, and a short path that can be expanded into an absolute path using the skill roots table.\n### Skill roots\n- `r0` = `/home/u/.agents/skills`\n- `r1` = `/home/u/.codex/skills/.system`\n- `r2` = `/home/u/.codex/plugins/cache/pdstack/pdstack/0.11.1/skills`\n### Available skills\n- pdstack:ketchup: Catch the user up on what changed in this chat since their last message, in plain words and small visuals. List every item waiting on them with what they need to decide it from the reply alone. Use for /ketchup. (file: r2/ketchup/SKILL.md)\n- pdstack:pdstack: poteto's agent style for concise, detailed responses, deliberate subagents, unslopped prose, simple code, and verified work. Use for poteto, /pdstack, or requests to work in this style. (file: r2/pdstack/SKILL.md)\n- pdstack:pdstack-help: Guides users through pstack setup, updating and reloading pdstack, /pdstack, running a named skill, and picking the skill, playbook, or principle for a task. Type /pdstack-help with a question. (file: r2/pdstack-help/SKILL.md)\n</skills_instructions>"
+            "text": "<skills_instructions>\n## Skills\nA skill is a set of local instructions to follow that is stored in a `SKILL.md` file. Below is the list of skills that can be used. Each entry includes a name, description, and a short path that can be expanded into an absolute path using the skill roots table.\n### Skill roots\n- `r0` = `/home/u/.agents/skills`\n- `r1` = `/home/u/.codex/skills/.system`\n- `r2` = `/home/u/.codex/plugins/cache/pdstack/pdstack/0.11.1/skills`\n### Available skills\n- pdstack:ketchup: Catch the user up on what changed in this chat since their last message, in plain words and small visuals. List every item waiting on them with what they need to decide it from the reply alone. Use for /ketchup. (file: r2/ketchup/SKILL.md)\n- pdstack:pdmode: poteto's agent style for concise, detailed responses, deliberate subagents, unslopped prose, simple code, and verified work. Use for poteto, /pdmode, or requests to work in this style. (file: r2/pdmode/SKILL.md)\n- pdstack:pdstack-help: Guides users through pstack setup, updating and reloading pdstack, /pdmode, running a named skill, and picking the skill, playbook, or principle for a task. Type /pdstack-help with a question. (file: r2/pdstack-help/SKILL.md)\n</skills_instructions>"
           },
           {
             "type": "input_text",
@@ -152,7 +152,7 @@
         "content": [
           {
             "type": "input_text",
-            "text": "<skill>\n<name>pdstack:pdstack</name>\n<path>/home/u/.codex/plugins/cache/pdstack/pdstack/0.11.1/skills/pdstack/SKILL.md</path>\n---\nname: pdstack\ndescription: poteto's agent style for concise, detailed responses, deliberate subagents, unslopped prose, simple code, and verified work. Use for poteto, /pdstack, or requests to work in this style.\n---\n\n# Poteto mode\n\n</skill>"
+            "text": "<skill>\n<name>pdstack:pdmode</name>\n<path>/home/u/.codex/plugins/cache/pdstack/pdstack/0.11.1/skills/pdmode/SKILL.md</path>\n---\nname: pdmode\ndescription: poteto's agent style for concise, detailed responses, deliberate subagents, unslopped prose, simple code, and verified work. Use for poteto, /pdmode, or requests to work in this style.\n---\n\n# Poteto mode\n\n</skill>"
           }
         ],
         "internal_chat_message_metadata_passthrough": {
@@ -191,20 +191,20 @@
           "command": [
             "/bin/zsh",
             "-lc",
-            "sed -n 1,5p /home/u/.codex/plugins/cache/pdstack/pdstack/0.11.1/skills/pdstack/SKILL.md"
+            "sed -n 1,5p /home/u/.codex/plugins/cache/pdstack/pdstack/0.11.1/skills/pdmode/SKILL.md"
           ],
           "cwd": "file:///home/u/repo",
           "parsed_cmd": [
             {
               "type": "read",
-              "cmd": "sed -n '1,5p' /home/u/.codex/plugins/cache/pdstack/pdstack/0.11.1/skills/pdstack/SKILL.md",
+              "cmd": "sed -n '1,5p' /home/u/.codex/plugins/cache/pdstack/pdstack/0.11.1/skills/pdmode/SKILL.md",
               "name": "SKILL.md",
-              "path": "/home/u/.codex/plugins/cache/pdstack/pdstack/0.11.1/skills/pdstack/SKILL.md"
+              "path": "/home/u/.codex/plugins/cache/pdstack/pdstack/0.11.1/skills/pdmode/SKILL.md"
             }
           ],
           "source": "unified_exec_startup",
           "status": "completed",
-          "aggregated_output": "---\nname: pdstack\ndescription: poteto's agent style for concise, detailed responses, deliberate subagents, unslopped prose, simple code, and verified work. Use for poteto, /pdstack, or requests to work in this style.\n---\n\n",
+          "aggregated_output": "---\nname: pdmode\ndescription: poteto's agent style for concise, detailed responses, deliberate subagents, unslopped prose, simple code, and verified work. Use for poteto, /pdmode, or requests to work in this style.\n---\n\n",
           "exit_code": 0,
           "duration": {
             "secs": 0,

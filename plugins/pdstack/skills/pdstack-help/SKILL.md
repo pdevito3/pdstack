@@ -1,13 +1,13 @@
 ---
 name: pdstack-help
-description: Guides users through pstack setup, updating and reloading pdstack, /pdstack, running a named skill, and picking the skill, playbook, or principle for a task. Type /pdstack-help with a question.
+description: Guides users through pstack setup, updating and reloading pdstack, /pdmode, running a named skill, and picking the skill, playbook, or principle for a task. Type /pdstack-help with a question.
 ---
 
 # Poteto help
 
 Answer the user's question about pstack, hand them a prompt they can send, and link the file the answer came from. For a help question, don't start the work. The user asked how, and a pstack run spends real tokens, so let them send the prompt.
 
-A message that asks for work, such as "use pstack to fix this bug", is not a help question. Read [`pdstack`](../pdstack/SKILL.md) and do the work under it.
+A message that asks for work, such as "use pstack to fix this bug", is not a help question. Read [`pdmode`](../pdmode/SKILL.md) and do the work under it.
 
 This file maps questions to the installed skills, playbooks, and platform mappings that own the answers. Read the matching source before answering. Its instructions take precedence over this map and any upstream guide, which describes Cursor and may differ from this port. The local links point into the installed plugin, so give the user the file's public copy: `https://github.com/michael-denyer/pstack-claude/blob/main/plugins/pstack/` followed by its path relative to the plugin root.
 
@@ -17,7 +17,7 @@ Infer the need from the message and the conversation. A named situation, such as
 
 - Get set up
 - Keep pdstack current
-- Start a task with `/pdstack`
+- Start a task with `/pdmode`
 - Pick a skill for a situation
 - Fix a run that went wrong
 - Make pstack my own
@@ -39,9 +39,9 @@ When the model sheet is missing and it matters, ask whether the user wants to pi
 2. Read [`/setup-pdstack`](../setup-pdstack/SKILL.md), including its [Other runtimes](../setup-pdstack/SKILL.md#other-runtimes) table, before explaining model choices, effort, sheet loading, or automatic routing. After the model sheet, it offers once each to generate a verification skill and a formal verification skill for the project, unless the project already has one.
 3. Offer a first task prompt with a goal and a check that can pass or fail, per [`references/prompting.md`](references/prompting.md). Use the current runtime's invocation syntax from the [slash-command reference](https://github.com/michael-denyer/pstack-claude/blob/main/docs/reference.md#slash-commands).
 
-Before giving runtime-specific instructions or adapting a recipe, read the [Codex mapping](../pdstack/references/codex-tools.md) when applicable. Its Plugin hooks section covers hook trust and skills-only installs. pdstack supports Claude Code and Codex, and no other runtime.
+Before giving runtime-specific instructions or adapting a recipe, read the [Codex mapping](../pdmode/references/codex-tools.md) when applicable. Its Plugin hooks section covers hook trust and skills-only installs. pdstack supports Claude Code and Codex, and no other runtime.
 
-If cost is the worry, say where the tokens go and how to spend fewer. pstack spends extra tokens on subagents and review panels. Rerun `/setup-pdstack` and pick a lower effort or cheaper models. A role set to `auto` or `inherit-parent` runs on the chat's model, which costs less when the chat runs on a cheaper model. A shorter panel list runs fewer subagents, one for each entry. Save `/pdstack` for work that needs rigor.
+If cost is the worry, say where the tokens go and how to spend fewer. pstack spends extra tokens on subagents and review panels. Rerun `/setup-pdstack` and pick a lower effort or cheaper models. A role set to `auto` or `inherit-parent` runs on the chat's model, which costs less when the chat runs on a cheaper model. A shorter panel list runs fewer subagents, one for each entry. Save `/pdmode` for work that needs rigor.
 
 ## Keep pdstack current
 
@@ -49,21 +49,21 @@ If cost is the worry, say where the tokens go and how to spend fewer. pstack spe
 2. On Claude Code, if that path is outside `plugins/cache`, run `git -C <that directory> rev-parse --show-toplevel` to get the clone, then give `git -C <clone> pull --ff-only`. If it is under `plugins/cache`, give `claude plugin update pdstack@<marketplace>`, with the marketplace from `claude plugin list`, then a restart of Claude Code. On Codex, the loaded copy is under `<codex-home>/plugins/cache`, where `<codex-home>` is `$CODEX_HOME` or `~/.codex`. Give `git -C <clone> pull --ff-only` for the clone the user added with `codex plugin marketplace add`, then `codex plugin add pdstack@pdstack`, which refreshes Codex's copy.
 3. Say what reloads when. A file that a skill reads by path, such as a playbook or a script, is live after the pull on Claude Code, and after `codex plugin add` on Codex. Skill descriptions, hooks, and agents reload at session start or after `/reload-plugins` on Claude Code. Skill descriptions and hooks reload in a new session on Codex. Codex loads no plugin agents, so subagents there follow the Codex mapping's Subagent policy.
 
-## Start a task with `/pdstack`
+## Start a task with `/pdmode`
 
-`/pdstack` matches the task to a playbook, copies the playbook's steps into the todo list, and runs the other skills as the steps need them. A good prompt states the goal and how to tell it's done. It doesn't list skills, because a hand-written sequence tends to drop or reorder steps the playbook would keep. Read [`references/prompting.md`](references/prompting.md) before you help word one.
+`/pdmode` matches the task to a playbook, copies the playbook's steps into the todo list, and runs the other skills as the steps need them. A good prompt states the goal and how to tell it's done. It doesn't list skills, because a hand-written sequence tends to drop or reorder steps the playbook would keep. Read [`references/prompting.md`](references/prompting.md) before you help word one.
 
-For whether later tasks route automatically, use the setup and runtime sources under [Get set up](#get-set-up). Check that routing is enabled for this installation before promising it. Without automatic routing, invoke `pdstack` for each new task. Mid-chat, "new task" makes the mode match a fresh playbook. For subagent defaults, read [pdstack's Subagents section](../pdstack/SKILL.md#subagents) and the current runtime's mapping.
+For whether later tasks route automatically, use the setup and runtime sources under [Get set up](#get-set-up). Check that routing is enabled for this installation before promising it. Without automatic routing, invoke `pdmode` for each new task. Mid-chat, "new task" makes the mode match a fresh playbook. For subagent defaults, read [pdmode's Subagents section](../pdmode/SKILL.md#subagents) and the current runtime's mapping.
 
 ## Pick a skill
 
-The default answer is `/pdstack`, which runs most of the others when its steps need them. Name a skill directly when the user wants more or less of something than the playbook gives. Read the skill before you recommend it, and give one example prompt.
+The default answer is `/pdmode`, which runs most of the others when its steps need them. Name a skill directly when the user wants more or less of something than the playbook gives. Read the skill before you recommend it, and give one example prompt.
 
 To run a named skill, check its frontmatter first. The user can type a skill without `user-invocable: false`, as in `/pdstack:merge-risk 123`. The bare `/<name>` works when no user or project skill has that name. Claude Code refuses a typed skill that has `user-invocable: false`, which covers most rows below. For one of those, give a prompt that names the skill, as in `use the pdstack:blast-radius skill: make parseConfig public`.
 
 | The user wants to | Skill |
 |---|---|
-| Do any non-trivial task with rigor | [`/pdstack`](../pdstack/SKILL.md) |
+| Do any non-trivial task with rigor | [`/pdmode`](../pdmode/SKILL.md) |
 | Check that the agent understood their goal and the problem before it starts | [`/in-your-own-words`](../in-your-own-words/SKILL.md) |
 | Get a prompt rewritten deeper, not bigger, before sending it: what a top professional would add, their raw material and methods, and an outside check. It returns the prompt and doesn't do the task | [`/sharpen`](../sharpen/SKILL.md) |
 | Know how code works now, or where new code should live | [`/how`](../how/SKILL.md) |
@@ -112,47 +112,47 @@ Close calls:
 
 Not in pdstack:
 
-- The Cursor driver skills have no port. The driver policy in pdstack's Non-negotiables names the Claude Code equivalents, the `run` skill and a project `verify` skill.
+- The Cursor driver skills have no port. The driver policy in pdmode's Non-negotiables names the Claude Code equivalents, the `run` skill and a project `verify` skill.
 - `/loop` is a Claude Code bundled skill, and the **writing-for-agents** skill is the skill-authoring guidance that pdstack bundles.
 - pstack has no orchestrate skill. If the slash menu shows an orchestrate command, another plugin provides it.
 
 ## Playbooks and principles
 
-Playbooks are step lists inside `/pdstack`, not skills, so they have no slash command. Inside `/pdstack`, describing the task picks one, and these phrases name one directly:
+Playbooks are step lists inside `/pdmode`, not skills, so they have no slash command. Inside `/pdmode`, describing the task picks one, and these phrases name one directly:
 
 - "babysit this pr" or "check on pr 123" runs Babysit. It drives the PR to merge-ready and stops there. It doesn't merge unless the user asks to merge, land, or ship.
 - "land the stack" runs Shipping.
 - "take over this branch" runs Session pickup.
 - "pause safely" runs Pause safely.
-- "full autopilot on this queue" runs [Autopilot-full](../pdstack/playbooks/autopilot-full.md). "stack them, don't ship" runs [Autopilot-stack](../pdstack/playbooks/autopilot-stack.md). Read the selected playbook's merge rules before explaining what runs unattended.
+- "full autopilot on this queue" runs [Autopilot-full](../pdmode/playbooks/autopilot-full.md). "stack them, don't ship" runs [Autopilot-stack](../pdmode/playbooks/autopilot-stack.md). Read the selected playbook's merge rules before explaining what runs unattended.
 - "run the eval playbook" runs Eval.
 
-Without `/pdstack`, a phrase such as "babysit this pr" can start pstack's standalone [`/babysit`](../babysit/SKILL.md) skill instead. The [Playbooks section](../pdstack/SKILL.md#playbooks) lists every playbook by name. Read [Babysit](../pdstack/playbooks/babysit.md) or [Shipping](../pdstack/playbooks/shipping.md) for the port's PR workflow.
+Without `/pdmode`, a phrase such as "babysit this pr" can start pstack's standalone [`/babysit`](../babysit/SKILL.md) skill instead. The [Playbooks section](../pdmode/SKILL.md#playbooks) lists every playbook by name. Read [Babysit](../pdmode/playbooks/babysit.md) or [Shipping](../pdmode/playbooks/shipping.md) for the port's PR workflow.
 
-pstack has no planning skill. Claude Code's plan mode works alongside it. For work that spans phases or stacked PRs, asking `/pdstack` for a plan runs the [Multi-phase plan playbook](../pdstack/playbooks/multi-phase-plan.md), which writes the plan and doesn't implement it. When the open questions need more than one session to settle, the [Wayfinder playbook](../pdstack/playbooks/wayfinder.md) charts them as a map of decision tickets first. For a design question, the Prototype playbook or `/architect` settles it in code first.
+pstack has no planning skill. Claude Code's plan mode works alongside it. For work that spans phases or stacked PRs, asking `/pdmode` for a plan runs the [Multi-phase plan playbook](../pdmode/playbooks/multi-phase-plan.md), which writes the plan and doesn't implement it. When the open questions need more than one session to settle, the [Wayfinder playbook](../pdmode/playbooks/wayfinder.md) charts them as a map of decision tickets first. For a design question, the Prototype playbook or `/architect` settles it in code first.
 
-Principles are one-rule skills that `/pdstack` reads and cites in its replies. The user rarely invokes one. They steer with the names instead, as in "apply prove it works. show me the real output." On Claude Code the `principle-*` leaves are hidden from the slash menu and `/pdstack` reads them by path; other runtimes may list them in their skill picker. The [Principles index](../pdstack/SKILL.md#principles) lists them.
+Principles are one-rule skills that `/pdmode` reads and cites in its replies. The user rarely invokes one. They steer with the names instead, as in "apply prove it works. show me the real output." On Claude Code the `principle-*` leaves are hidden from the slash menu and `/pdmode` reads them by path; other runtimes may list them in their skill picker. The [Principles index](../pdmode/SKILL.md#principles) lists them.
 
 ## Fix a run that went wrong
 
 | Symptom | Fix |
 |---|---|
-| The mode stopped applying after a few turns | Check the current runtime's routing configuration through the sources under Get set up. Without automatic routing, invoke `pdstack` for each task. |
+| The mode stopped applying after a few turns | Check the current runtime's routing configuration through the sources under Get set up. Without automatic routing, invoke `pdmode` for each task. |
 | A question got treated as the next step of the last task | Say "new task", or say the turn doesn't need the mode. |
 | A new model choice had no effect | Read [setup-pdstack](../setup-pdstack/SKILL.md#other-runtimes) and the current runtime's mapping, then check its sheet location and loading method. |
 | Runs cost more than expected | See the cost paragraph under Get set up. |
-| A skill didn't load on its own | Read its description and the current runtime's skill-loading instructions. Invoke it explicitly when needed; `/pdstack` doesn't run every skill. |
+| A skill didn't load on its own | Read its description and the current runtime's skill-loading instructions. Invoke it explicitly when needed; `/pdmode` doesn't run every skill. |
 | Parallel agents overwrote each other | Give each agent its own worktree. |
-| An overnight run moved but finished nothing | Read [Autonomous run](../pdstack/playbooks/autonomous-run.md) and the current runtime's wake mechanism. For a queue, read the selected Autopilot playbook above. Give the run a check that can pass or fail. |
+| An overnight run moved but finished nothing | Read [Autonomous run](../pdmode/playbooks/autonomous-run.md) and the current runtime's wake mechanism. For a queue, read the selected Autopilot playbook above. Give the run a check that can pass or fail. |
 | The reply claims success from a green build | Ask for the real command, flow, stored value, or profile. That's the prove-it-works principle. |
 
 For a run that drifts, [`references/prompting.md`](references/prompting.md) has one-line steers, and [`references/recipes.md`](references/recipes.md) has prompts to adapt.
 
 ## Make pstack my own
 
-- [`/automate-me`](../automate-me/SKILL.md) drafts a personal mode skill from the user's own history, to use alongside `/pdstack`.
+- [`/automate-me`](../automate-me/SKILL.md) drafts a personal mode skill from the user's own history, to use alongside `/pdmode`.
 - [`/reflect`](../reflect/SKILL.md) after a session turns its lessons into skill edits the user approves.
-- `/pdstack write a skill for <workflow>` runs the authoring playbook. The eval playbook tests a skill change blind.
+- `/pdmode write a skill for <workflow>` runs the authoring playbook. The eval playbook tests a skill change blind.
 - Fix a misbehaving skill in its own PR, not inside the feature work where it went wrong.
 
 ## Reply

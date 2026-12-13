@@ -14,7 +14,7 @@
   "interface": {
     "displayName": "pdstack",
     "shortDescription": "Sends each request to a playbook that plans, builds, verifies, and opens a PR",
-    "longDescription": "pdstack matches each request to a playbook and works through its steps: design first, parallel subagents, adversarial review, root-cause debugging, unslopped prose, and verified delivery. Skills are shared with the Claude Code build. On Codex, tool names resolve through the codex-tools mapping in the pdstack skill.",
+    "longDescription": "pdstack matches each request to a playbook and works through its steps: design first, parallel subagents, adversarial review, root-cause debugging, unslopped prose, and verified delivery. Skills are shared with the Claude Code build. On Codex, tool names resolve through the codex-tools mapping in the pdmode skill.",
     "developerName": "Paul DeVito (derived from pstack by Lauren Tan and pstack-claude by Michael Denyer)",
     "category": "Developer Tools",
     "capabilities": [

@@ -151,7 +151,7 @@ The role lines are the same everywhere. What differs is the sheet path, how the 
 | Runtime | Sheet | Load | List models | Status |
 | --- | --- | --- | --- | --- |
 | Claude Code | `<config>/pdstack-models.md` | `@<config>/pdstack-models.md` in `<config>/CLAUDE.md` | the `Agent` tool's model parameter | verified live |
-| Codex | `<codex-home>/pdstack-models.md` | `developer_instructions` in `<codex-home>/config.toml` names the sheet | the configured Codex models; see [Model names](../pdstack/references/codex-tools.md#model-names) | plugin, skills, hook trust through `/hooks`, and sheet loading through `developer_instructions` verified live on Codex 0.174 |
+| Codex | `<codex-home>/pdstack-models.md` | `developer_instructions` in `<codex-home>/config.toml` names the sheet | the configured Codex models; see [Model names](../pdmode/references/codex-tools.md#model-names) | plugin, skills, hook trust through `/hooks`, and sheet loading through `developer_instructions` verified live on Codex 0.174 |
 
 ## Codex
 
