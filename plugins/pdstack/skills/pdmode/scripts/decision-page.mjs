@@ -74,7 +74,7 @@ function renderTradeoff(tradeoff) {
   const head = `<tr><th></th>${tradeoff.qualities.map((q) => `<th>${esc(q)}</th>`).join("")}</tr>`;
   const rows = tradeoff.rows.map((row) => `<tr><td>${esc(row.option)}</td>${row.cells
     .map((cell) => `<td><span class="lvl ${cell.level}">${cell.level}</span>${esc(cell.note ?? "")}</td>`).join("")}</tr>`);
-  return `<table class="trade">${head}${rows.join("")}</table>`;
+  return `<div class="tradewrap"><table class="trade">${head}${rows.join("")}</table></div>`;
 }
 
 function renderQuestion(q, qi) {
@@ -137,8 +137,9 @@ body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,
 .lead h1{font-size:18px;margin:0 0 10px}.lead p{margin:0 0 8px}
 .lead .k{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em;margin-right:6px}
 details{margin-top:10px}summary{cursor:pointer;color:var(--accent);font-size:14px}
-table.trade{border-collapse:collapse;width:100%;margin:12px 0 4px;font-size:13px}
-table.trade th,table.trade td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+.tradewrap{overflow-x:auto;margin:12px 0 4px}
+table.trade{border-collapse:collapse;width:100%;min-width:560px;font-size:13px}
+table.trade th,table.trade td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top;white-space:nowrap}
 table.trade th{color:var(--muted);font-weight:600}
 .lvl{display:inline-block;min-width:54px;font:600 11px var(--mono);padding:2px 6px;border-radius:5px;margin-right:6px;text-align:center}
 .lvl.high{background:var(--rec-soft);color:var(--rec)}.lvl.medium{background:var(--cur-soft);color:var(--cur)}.lvl.low{background:var(--low-soft);color:var(--low)}
