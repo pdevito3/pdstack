@@ -47,3 +47,35 @@ This pack holds only the rules that apply to any .NET project. The principles gi
 **Why:** The EF Core in-memory provider skips SQL translation, constraints, and collations, so it passes queries that fail in production. A hand edit to a snapshot makes the next migration wrong.
 
 **Violation:** `UseInMemoryDatabase` in a test. A unit test that mocks `DbContext` to test a query. A model change with no migration in the diff. A hand edit to a `*ModelSnapshot.cs` file.
+
+## 6. No reflection: source generators and blocking analyzers
+
+**Rule:** Do not use reflection in our code, in app code or in tests. Pick the replacement by the job:
+
+- If the code needs type information at runtime, use a source generator. Examples are a `JsonSerializerContext` for JSON, a generated mapper such as Mapperly, and a generator for service registration.
+- If a rule is about the shape of the code, write a Roslyn analyzer with severity `error`, so that a violation fails the build and shows in the IDE. Target the analyzer or generator project to `netstandard2.0` and set `EnforceExtendedAnalyzerRules`. Reference the analyzer project with `OutputItemType="Analyzer"` and `ReferenceOutputAssembly="false"`. Test an analyzer or a generator with `Microsoft.CodeAnalysis.Testing` and its `ReferenceAssemblies`, not with `typeof(object).Assembly.Location`.
+- Ban reflection in every project with `Microsoft.CodeAnalysis.BannedApiAnalyzers`. Put the `PackageReference` with `PrivateAssets="all"` and an `AdditionalFiles` item for this `BannedSymbols.txt` in `Directory.Build.props`, with the path `$(MSBuildThisFileDirectory)BannedSymbols.txt`. Merge these keys into the `.globalconfig` at the repo root:
+
+```text
+N:System.Reflection;Use a source generator.
+T:System.Activator;Use a factory or a source generator.
+```
+
+```ini
+is_global = true
+dotnet_banned_api_analyzer.exclude_generated_code = true
+dotnet_diagnostic.RS0030.severity = error
+```
+
+The SDK `AssemblyInfo.cs` and the `JsonSerializerContext` output use `System.Reflection`, so the build fails without the `exclude_generated_code` line. The ban flags each use of a `System.Reflection` member, for example `PropertyInfo.GetValue`, `MethodBase.Invoke`, and `Assembly.GetTypes`. A green build does not prove that the code is free of reflection. Find these in review, because the ban does not flag them:
+
+- `using System.Reflection`, and locals of a reflection type such as `PropertyInfo`.
+- Lookups on `System.Type`, for example `GetProperties()`, `GetMethod`, and `MakeGenericType`.
+- `Type.GetType(string)`, `Attribute.GetCustomAttribute`, `Delegate.DynamicInvoke`, expression trees built from member names, and `dynamic`.
+- JSON calls without a `JsonTypeInfo<T>` or a `JsonSerializerContext`, the generic `Serialize<T>(value)` included. For ASP.NET Core JSON, register the context in `ConfigureHttpJsonOptions` or `AddJsonOptions`.
+
+`typeof(T)`, `obj.GetType()`, `nameof`, and type patterns stay legal. Reflection that a framework does as its own work is out of scope, for example model binding, EF Core model building with `ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly)`, and xUnit test discovery. A library call that our code makes is in scope when a source-generated option exists, for example System.Text.Json, a mapper, or assembly scanning for DI. The `NoWarn` escape of section 3 does not apply to RS0030. Only a project doc can override this ban.
+
+**Why:** Reflection finds errors only at runtime and breaks when the trimmer removes the members that it reads. It also allocates on each call: a new array for each `GetProperties()`, and an `object[]` with boxed values for each `Invoke`. A source generator and an analyzer run in the compiler, so the build finds the error.
+
+**Violation:** `using System.Reflection` in our code. Any call in the review list above, or `Activator.CreateInstance` and `MethodInfo.Invoke`. A reflection-based mapper such as AutoMapper. DI registration that scans assemblies, for example Scrutor `Scan`. An architecture test that reads an assembly at runtime. An analyzer with severity `warning` or lower for a rule that must hold. A `#pragma warning disable RS0030`, a `[SuppressMessage]`, a `NoWarn`, or an `.editorconfig` severity for `RS0030`. A hand-written file marked as generated.
