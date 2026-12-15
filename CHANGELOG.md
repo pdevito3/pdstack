@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.13.0](https://github.com/pdevito3/pdstack/compare/v0.12.1...v0.13.0) (2026-12-15)
+
+
+### ⚠ BREAKING CHANGES
+
+* `/pdstack` and `/pdstack:pdstack` no longer exist. Use `/pdmode` or `/pdstack:pdmode`.
+
+### Features
+
+* **dotnet:** add a no-reflection standard with a banned-API ban ([#90](https://github.com/pdevito3/pdstack/issues/90)) ([75f4ab2](https://github.com/pdevito3/pdstack/commit/75f4ab26583ebf03e70b1f464cd1c2fedfc27060))
+* **opening-a-pr:** embed screenshots or a GIF in a PR's Verification ([#89](https://github.com/pdevito3/pdstack/issues/89)) ([c3c2ae9](https://github.com/pdevito3/pdstack/commit/c3c2ae9a490b3bef0be1503e493f748268f0c551))
+* **opening-a-pr:** number the steps so deslop, no-comments, and standards run before the review gate ([#93](https://github.com/pdevito3/pdstack/issues/93)) ([59bbe19](https://github.com/pdevito3/pdstack/commit/59bbe199fb6b1bab323aa29366662b02c231e0ab))
+* **pdmode:** ask decisions as one batch, with decision-page.mjs for heavy ones ([#91](https://github.com/pdevito3/pdstack/issues/91)) ([2664e3a](https://github.com/pdevito3/pdstack/commit/2664e3ad92caa89fdae09d91f9e564de4e4b15d9))
+* rename the router skill from pdstack to pdmode ([#87](https://github.com/pdevito3/pdstack/issues/87)) ([ac6f59a](https://github.com/pdevito3/pdstack/commit/ac6f59af4a8e5ed03b24bc635f4fe1fd74b5a9e6))
+
 ## [0.12.1](https://github.com/pdevito3/pdstack/compare/v0.12.0...v0.12.1) (2026-12-09)
 
 
