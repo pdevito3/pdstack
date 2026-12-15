@@ -9,7 +9,7 @@ Invoked at the end of every other playbook, and before each push to the branch o
    - Push to the PR that owns the code. In a stack, that can be a lower PR than the one the user names. If the owning PR merged, open a new PR on top of the rest of the stack, or off trunk, and run this whole playbook. If it closed without a merge, ask the user whether to reopen it, carry the work into a new PR, or drop the change.
    - Read the PR's base with `gh pr view <pr> --json baseRefName` or `origin pr view <pr>` at each push, because a child's base can change to trunk after its parent merges. Fetch it, and use `origin/<base>` for every diff here and in the gate.
 
-2. Run `/deslop` over the change. The change is the diff from the base, or on a push to an open PR, the commits since the last push.
+2. Run `/deslop` over the change. The change is all work, committed or not, since the base, or on a push to an open PR, since the last push.
 3. Run `/no-comments` over the change. It spawns the comment-sicko. Fix each accepted finding.
 4. Review the change against `standards.md` of each matching stack pack. Fix each violation, or name the project doc that overrides the standard. With no matching pack, mark the step `skip: no matching stack pack`.
 5. Verify the change on the surface it touches, unless the calling playbook already verified this head. Commit, and rebase into small, landable commits.
@@ -33,6 +33,6 @@ Invoked at the end of every other playbook, and before each push to the branch o
 
    After a push to a lower PR, rebase each child onto its parent's new tip per `references/merge-safety.md`. Inside a babysit, report that restack instead, per `playbooks/babysit.md`.
 
-9. Post the gate comment.
+9. Post the gate comment. When step 6 started no gate, because the **Review gate** skip or the rerun rule covers the change, mark this step `skip: no new gate`. A gate that ends `BLOCKED`, including one that no reviewer could run, still posts its comment.
 
    **Gate comment.** The agent that owns the PR posts one PR comment for each gate, as soon as the PR exists. The comment starts with `review-gate: passed <sha>` or `review-gate: BLOCKED: independent review <sha>`, where `<sha>` is the head the last reviewer read. Its second line is `passes: deslop, no-comments, standards`, with each pass of steps 2 to 4 that ran, and a reason for each pass that did not run. Then it lists each finding that stays open, with its reason. Fixes after that review do not change the SHA in the comment.
