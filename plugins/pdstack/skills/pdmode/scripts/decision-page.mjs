@@ -128,8 +128,8 @@ ${SCRIPT}</script>
 }
 
 const STYLE = `
-:root{--bg:#f6f7f9;--card:#fff;--ink:#16181d;--muted:#5d6470;--line:#e3e6eb;--accent:#2f6bff;--accent-soft:#eaf0ff;--rec:#127a4a;--rec-soft:#e4f5ec;--cur:#7a5a12;--cur-soft:#f8f0dc;--low:#b42323;--low-soft:#f9e3e3;--mono:ui-monospace,"SF Mono",Menlo,monospace}
-@media (prefers-color-scheme:dark){:root{--bg:#0f1115;--card:#171a20;--ink:#e8eaee;--muted:#9aa1ad;--line:#2a2f38;--accent:#6b94ff;--accent-soft:#1d2740;--rec:#4cc38a;--rec-soft:#15281f;--cur:#e0b65a;--cur-soft:#2c2415;--low:#ff8b8b;--low-soft:#3a1a1a}}
+:root{--bg:#f6f7f9;--card:#fff;--ink:#16181d;--muted:#5d6470;--line:#e3e6eb;--accent:#2f6bff;--accent-soft:#eaf0ff;--rec:#127a4a;--rec-soft:#e4f5ec;--cur:#7a5a12;--cur-soft:#f8f0dc;--low:#b42323;--low-soft:#f9e3e3;--edge:rgba(0,0,0,.14);--mono:ui-monospace,"SF Mono",Menlo,monospace}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1115;--card:#171a20;--ink:#e8eaee;--muted:#9aa1ad;--line:#2a2f38;--accent:#6b94ff;--accent-soft:#1d2740;--rec:#4cc38a;--rec-soft:#15281f;--cur:#e0b65a;--cur-soft:#2c2415;--low:#ff8b8b;--low-soft:#3a1a1a;--edge:rgba(255,255,255,.16)}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 .wrap{max-width:880px;margin:0 auto;padding:28px 20px 40px}
@@ -137,7 +137,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,
 .lead h1{font-size:18px;margin:0 0 10px}.lead p{margin:0 0 8px}
 .lead .k{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em;margin-right:6px}
 details{margin-top:10px}summary{cursor:pointer;color:var(--accent);font-size:14px}
-.tradewrap{overflow-x:auto;margin:12px 0 4px}
+.tradewrap{overflow-x:auto;margin:12px 0 4px;background:linear-gradient(to left,var(--card),var(--card)) right/24px 100% no-repeat local,linear-gradient(to left,var(--edge),transparent) right/16px 100% no-repeat scroll}
 table.trade{border-collapse:collapse;width:100%;min-width:560px;font-size:13px}
 table.trade th,table.trade td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top;white-space:nowrap}
 table.trade th{color:var(--muted);font-weight:600}
