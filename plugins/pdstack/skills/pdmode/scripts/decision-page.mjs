@@ -117,7 +117,7 @@ ${renderTradeoff(spec.tradeoff)}
 <form id="form">
 ${spec.questions.map(renderQuestion).join("\n")}
 </form>
-<div class="bar"><span class="count" id="count"></span><button type="button" class="ghost" id="pickrec">Pick all recommended</button><button type="button" id="copy" disabled>Copy answers</button></div>
+<div class="bar"><span class="count" id="count"></span><button type="button" class="ghost" id="pickrec">Pick recommended</button><button type="button" id="copy" disabled>Copy answers</button></div>
 <div class="out" id="out"><span class="note" id="outnote"></span><pre id="outpre"></pre></div>
 </main>
 <script>const SPEC = ${data};
@@ -164,7 +164,7 @@ textarea{min-height:40px;resize:vertical}
 textarea:focus,input[type=text]:focus{outline:2px solid var(--accent-soft);border-color:var(--accent)}
 .bar{position:sticky;bottom:0;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px;display:flex;align-items:center;gap:12px;box-shadow:0 -6px 20px rgba(0,0,0,.06)}
 .count{color:var(--muted);font-size:14px}.count b{color:var(--ink)}
-.bar button{margin-left:auto;font:inherit;font-weight:600;border:0;background:var(--accent);color:#fff;border-radius:9px;padding:9px 16px;cursor:pointer}
+.bar button{white-space:nowrap;margin-left:auto;font:inherit;font-weight:600;border:0;background:var(--accent);color:#fff;border-radius:9px;padding:9px 16px;cursor:pointer}
 .bar button:disabled{opacity:.45;cursor:not-allowed}
 .bar button.ghost{margin-left:0;background:none;color:var(--accent);border:1px solid var(--line)}
 .out{display:none;margin-top:12px}.out.on{display:block}.note{color:var(--muted);font-size:13px}
@@ -184,9 +184,13 @@ function showExample(q, v) {
   box.querySelector("pre").textContent = o.example;
 }
 function pickedValue(q) { const p = form.querySelector('input[name="' + q.id + '"]:checked'); return p && p.value; }
+function answered(q) {
+  const v = pickedValue(q);
+  return v === "other" ? form.querySelector('[data-q="' + q.id + '"] .other input[type=text]').value.trim() !== "" : Boolean(v);
+}
 function refresh() {
   form.querySelectorAll(".opt").forEach((l) => l.classList.toggle("picked", l.querySelector("input[type=radio]").checked));
-  const left = SPEC.questions.filter((q) => !pickedValue(q)).length;
+  const left = SPEC.questions.filter((q) => !answered(q)).length;
   document.getElementById("count").innerHTML = left ? "<b>" + left + "</b> of " + SPEC.questions.length + " questions need an answer" : "<b>All " + SPEC.questions.length + "</b> answered";
   document.getElementById("copy").disabled = left > 0;
 }
@@ -198,6 +202,7 @@ SPEC.questions.forEach((q) => {
     label.addEventListener("mouseleave", () => { const p = pickedValue(q); showExample(q, p && p !== "other" ? p : recOf(q)); });
   });
 });
+form.addEventListener("input", (e) => { if (e.target.matches(".other input[type=text]")) refresh(); });
 form.addEventListener("change", (e) => {
   refresh();
   const q = SPEC.questions.find((x) => x.id === e.target.name);
@@ -214,7 +219,7 @@ document.getElementById("copy").onclick = async () => {
   SPEC.questions.forEach((q, i) => {
     const section = form.querySelector('[data-q="' + q.id + '"]');
     const v = pickedValue(q);
-    const answer = v === "other" ? "Something else: " + (section.querySelector(".other input[type=text]").value.trim() || "(empty)") : v + ". " + optionOf(q, v).label;
+    const answer = v === "other" ? "Something else: " + (section.querySelector(".other input[type=text]").value.trim()) : v + ". " + optionOf(q, v).label;
     lines.push((i + 1) + ". " + q.chip + ": " + answer);
     const comment = section.querySelector("textarea").value.trim();
     if (comment) lines.push("   Comment: " + comment);

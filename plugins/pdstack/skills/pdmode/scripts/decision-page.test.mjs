@@ -192,3 +192,16 @@ test("the CLI exits 2 with one line for a spec file it cannot read", () => {
   assert.match(result.stderr, /^decision-page: cannot read .*broken\.json: /);
   assert.equal(result.stderr.trim().split("\n").length, 1);
 });
+
+test("an empty Something else does not count as an answer", () => {
+  const html = renderPage(spec());
+  const source = html.match(/(function answered\(q\) \{[\s\S]*?\n\})/)[1];
+  const answered = (picked, written) => new Function("pickedValue", "form", `${source}; return answered({ id: "retry" });`)(
+    () => picked,
+    { querySelector: () => ({ value: written }) },
+  );
+  assert.equal(answered(undefined, ""), false);
+  assert.equal(answered("A", ""), true);
+  assert.equal(answered("other", "  "), false);
+  assert.equal(answered("other", "Postgres, 30 days"), true);
+});

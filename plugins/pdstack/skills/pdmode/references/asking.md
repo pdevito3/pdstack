@@ -24,7 +24,7 @@ Give each part one or two sentences:
 3. **You will notice**: what the user will notice, gain, or lose. If nothing changes for the user, say so.
 4. **How this fits**: what the project does now, related work that is open or merged, and earlier choices of the user that an option keeps or reverses. Name a reversed choice in its own question.
 
-If the options differ on two or more qualities, add a tradeoff table. Use one row per option and one column per quality. Name each quality so that more is better, for example "save cost" and "easy to undo". Give each cell `high`, `medium`, or `low` and a few words. Use only the columns that show a difference.
+If the options differ on two or more qualities, add a tradeoff table. Use one row per option, named by its label in a few words, and one column per quality. Name each quality so that more is better, for example "save cost" and "easy to undo". Give each cell `high`, `medium`, or `low` and a few words. Use only the columns that show a difference.
 
 ## Each question
 
@@ -33,7 +33,7 @@ If the options differ on two or more qualities, add a tradeoff table. Use one ro
 - Give 2 or 3 options, lettered A, B, C. Use 4 only when the work weighed 4. Every option must be one you would build.
 - Mark exactly one option **Recommended**, and give the reason in a few words.
 - If one option is what the project does now, mark it **current**.
-- For each option, say what it does, what it gives the user, and what it costs.
+- For each option, say what it does, what it gives the user, and what it costs. On a page, this is the option's `description`, and the reason for the recommendation goes there too.
 - When the shape of an option is the decision, show it as an example: a code snippet, a config block, an ASCII mockup, or sample output. Give every option of that question an example of the same kind, about 15 lines or fewer.
 
 ## Chat reply
