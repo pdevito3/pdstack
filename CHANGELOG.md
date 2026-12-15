@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.1](https://github.com/pdevito3/pdstack/compare/v0.13.0...v0.13.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **opening-a-pr:** scope step 2 to all work since the last push, and skip step 9 with no new gate ([#94](https://github.com/pdevito3/pdstack/issues/94)) ([8ca3c9c](https://github.com/pdevito3/pdstack/commit/8ca3c9cc0fc3a1f3b1187c34f373d0563d93a499))
+
 ## [0.13.0](https://github.com/pdevito3/pdstack/compare/v0.12.1...v0.13.0) (2026-12-15)
 
 
