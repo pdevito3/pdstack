@@ -53,8 +53,8 @@ This pack holds only the rules that apply to any .NET project. The principles gi
 **Rule:** Do not use reflection in our code, in app code or in tests. Pick the replacement by the job:
 
 - If the code needs type information at runtime, use a source generator. Examples are a `JsonSerializerContext` for JSON, a generated mapper such as Mapperly, and a generator for service registration.
-- If a rule is about the shape of the code, write a Roslyn analyzer with severity `error`, so that a violation fails the build and shows in the IDE. Reference the analyzer project with `OutputItemType="Analyzer"` and `ReferenceOutputAssembly="false"`. Test it with `Microsoft.CodeAnalysis.Testing`.
-- Ban reflection with `Microsoft.CodeAnalysis.BannedApiAnalyzers`. Add this `BannedSymbols.txt` as an `AdditionalFiles` item, and add this `.globalconfig`:
+- If a rule is about the shape of the code, write a Roslyn analyzer with severity `error`, so that a violation fails the build and shows in the IDE. Target `netstandard2.0` and set `EnforceExtendedAnalyzerRules`. Reference the analyzer project with `OutputItemType="Analyzer"` and `ReferenceOutputAssembly="false"`. Test it with `Microsoft.CodeAnalysis.Testing` and its `ReferenceAssemblies`.
+- Ban reflection in every project with `Microsoft.CodeAnalysis.BannedApiAnalyzers`. Put the `PackageReference` with `PrivateAssets="all"` and an `AdditionalFiles` item for this `BannedSymbols.txt` in `Directory.Build.props`. Put this `.globalconfig` at the repo root:
 
 ```text
 N:System.Reflection;Use a source generator.
@@ -67,10 +67,16 @@ dotnet_banned_api_analyzer.exclude_generated_code = true
 dotnet_diagnostic.RS0030.severity = error
 ```
 
-The SDK generates `AssemblyInfo.cs` with `System.Reflection` attributes, so the build fails without the `exclude_generated_code` line. The ban flags each use of a `System.Reflection` member, for example `PropertyInfo.GetValue`, `MethodBase.Invoke`, and `Assembly.GetTypes`. It does not flag `JsonSerializer.Serialize(obj)` with no type info, `Attribute.GetCustomAttribute`, or `Type.GetType(string)`. Find those in review.
+The SDK `AssemblyInfo.cs` and the `JsonSerializerContext` output use `System.Reflection`, so the build fails without the `exclude_generated_code` line. The ban flags each use of a `System.Reflection` member, for example `PropertyInfo.GetValue`, `MethodBase.Invoke`, and `Assembly.GetTypes`. A green build does not prove that the code is free of reflection. Find these in review, because the ban does not flag them:
 
-`typeof(T)`, `obj.GetType()`, `nameof`, and type patterns stay legal. Reflection inside a framework or a library (ASP.NET Core, EF Core, xUnit) is out of scope. The `NoWarn` escape of section 3 does not apply to RS0030. Only a project doc can override this ban.
+- Lookups on `System.Type`, for example `GetProperties()`, `GetMethod`, and `MakeGenericType`.
+- `Type.GetType(string)`, `Attribute.GetCustomAttribute`, `Delegate.DynamicInvoke`, expression trees built from member names, and `dynamic`.
+- JSON calls without a `JsonTypeInfo<T>` or a `JsonSerializerContext`, the generic `Serialize<T>(value)` included.
 
-**Why:** Reflection finds errors only at runtime and breaks when the trimmer removes the members that it reads. It also allocates on each call: a new array for each `GetProperties()`, and an `object[]` with boxed values for each `Invoke`. A source generator and an analyzer run in the compiler, so the build finds the error. The ban enforces the rule, so that a review does not have to find each violation.
+If the frameworks of the project allow it, set `IsAotCompatible` and add `IL2026`, `IL2075`, and `IL3050` to `WarningsAsErrors`. The trim analyzer then flags the JSON calls and most `Type` lookups.
 
-**Violation:** `using System.Reflection` in our code. `GetProperties()`, `GetMethods()`, `GetCustomAttributes()`, `Activator.CreateInstance`, or `MethodInfo.Invoke`. `JsonSerializer.Serialize(obj)` with no type info. A reflection-based mapper such as AutoMapper. An architecture test that reads an assembly at runtime. An analyzer with severity `warning` or lower for a rule that must hold. A `#pragma warning disable RS0030` or a `NoWarn` for `RS0030`.
+`typeof(T)`, `obj.GetType()`, `nameof`, and type patterns stay legal. Reflection that a framework does as its own work is out of scope, for example model binding, EF Core model building with `ApplyConfigurationsFromAssembly`, and xUnit test discovery. A library call that our code makes is in scope when a source-generated option exists, for example System.Text.Json, a mapper, or assembly scanning for DI. The `NoWarn` escape of section 3 does not apply to RS0030. Only a project doc can override this ban.
+
+**Why:** Reflection finds errors only at runtime and breaks when the trimmer removes the members that it reads. It also allocates on each call: a new array for each `GetProperties()`, and an `object[]` with boxed values for each `Invoke`. A source generator and an analyzer run in the compiler, so the build finds the error.
+
+**Violation:** `using System.Reflection` in our code. Any call in the review list above, or `Activator.CreateInstance` and `MethodInfo.Invoke`. A reflection-based mapper such as AutoMapper. DI registration that scans assemblies, for example Scrutor `Scan`. An architecture test that reads an assembly at runtime. An analyzer with severity `warning` or lower for a rule that must hold. A `#pragma warning disable RS0030` or a `NoWarn` for `RS0030`. A hand-written file marked as generated.
