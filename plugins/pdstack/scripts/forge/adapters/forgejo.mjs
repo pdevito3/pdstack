@@ -234,7 +234,7 @@ export function createForgejoAdapter(config) {
     const seen = new Set();
     const key = (item) => item.id ?? JSON.stringify(item);
     for (let page = 1; ; page++) {
-      const batch = await get(`${path}${path.includes("?") ? "&" : "?"}limit=${PAGE}&page=${page}`, { what });
+      const batch = (await get(`${path}${path.includes("?") ? "&" : "?"}limit=${PAGE}&page=${page}`, { what })) ?? [];
       const fresh = batch.filter((item) => !seen.has(key(item)));
       for (const item of fresh) seen.add(key(item));
       kept.push(...fresh.filter(keep));
