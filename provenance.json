@@ -4407,6 +4407,13 @@
       "path": "plugins/pstack/skills/reflect/scripts/index-transcript.mjs",
       "sha": "033e3bd33c85240dc48204fdb4a17d688f69ee89",
       "status": "verbatim"
+    },
+    "plugins/pdstack/skills/reflect/scripts/index-transcript.test.mjs": {
+      "source": "michael-denyer/pstack-claude",
+      "path": "tests/reflect-index.test.mjs",
+      "sha": "033e3bd33c85240dc48204fdb4a17d688f69ee89",
+      "status": "modified",
+      "why": "Node port of the Bun test, on node:test with no dependencies, next to the script it tests."
     }
   }
 }
