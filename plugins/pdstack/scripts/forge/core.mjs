@@ -364,13 +364,19 @@ export const VERBS = {
         mergeQueue: known(rules.mergeQueue, (v) => (v ? "on" : "off")),
         ...(rules.unread.length ? { unread: rules.unread } : {}),
       };
-      const merge = "forge pr merge <number> --squash --head <verified-head>";
-      const hints = {
-        yes: ["The rules hold a merge until the required checks pass, so forge pr auto <number> --squash --head <verified-head> waits for them. With strict: yes it also waits for the branch to be up to date, and with reviews above 0 for approvals"],
-        no: [`No rule requires checks before merge: wait for forge pr checks <number> to pass, then merge directly with ${merge}`],
-        unknown: [`The rules could not be read, so treat them as not enforced: wait for forge pr checks <number> to pass, then merge directly with ${merge}`],
-      }[rules.enforced];
-      if (rules.mergeQueue) hints.push("A merge queue is on, so a merge joins the queue: read the PR back with forge pr view <number>");
+      const shortfall = [
+        [rules.enforced === "no", "No rule requires checks before merge"],
+        [rules.enforced === "unknown", "The rules could not be read"],
+        [rules.strict !== true, `With strict: ${view.strict}, the rules do not wait for an up-to-date branch`],
+        [rules.unread.length > 0, "Part of the rules is unread"],
+      ].find(([applies]) => applies)?.[1];
+      const arm = [
+        "With enforced: yes, strict: yes and no unread line, the rules hold a merge until the required checks pass on an up-to-date branch, so forge pr auto <number> --squash --head <verified-head> waits for them, and with reviews above 0 for approvals",
+        ...(rules.mergeQueue ? ["A merge queue is on, so a merge joins the queue: read the PR back with forge pr view <number>"] : []),
+      ];
+      const direct = `${shortfall}, so arm no auto-merge: wait for forge pr checks <number> to pass, then merge directly with forge pr merge <number> --squash --head <verified-head>`;
+      const stop = `${shortfall}, and mergeQueue is ${view.mergeQueue}, so a merge would join the queue without that gate: stop and report the unmet gate. Never change protection settings or use --admin`;
+      const hints = shortfall ? [rules.mergeQueue === false ? direct : stop] : arm;
       return { blocks: [encode(view)], hints };
     },
   },
@@ -527,7 +533,7 @@ const FALLBACKS = {
   autoMergeHeadGuard: "Wait for checks with forge pr checks <number>, then merge with forge pr merge <number> --squash --head <sha>",
   subIssues: "Link the issues with forge issue depend <number> --blocked-by <number>",
   ciLogs: "Open the check's link from forge pr checks <number> --full",
-  repoRules: "Treat the rules as not enforced: wait for forge pr checks <number> to pass, then merge directly with forge pr merge <number> --squash --head <verified-head>",
+  repoRules: "Treat the rules as not enforced and arm no auto-merge: wait for forge pr checks <number> to pass, then merge directly with forge pr merge <number> --squash --head <verified-head>. If the branch requires a merge queue, stop and report the unmet gate",
 };
 
 export function render(verb, data, args, output) {

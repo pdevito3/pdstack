@@ -518,6 +518,25 @@ describe("forge CLI on GitHub", { skip }, () => {
       assert.match(out, /code: RATE_LIMITED/);
     });
 
+    test("help arms forge pr auto only on enforced, strict and nothing unread, and never says merge directly with a merge queue on", () => {
+      const legacyOnNoChecks = branch({ enabled: true, required_status_checks: { enforcement_level: "off", contexts: [] } });
+      const protectionHidden = { when: "/branches/main/protection$", status: 1, stderr: "gh: Not Found (HTTP 404)\n" };
+      const cases = [
+        ["enforced and strict, queue off", [legacyOff, rulesets([checks(true, "build")]), queue(false)], "arm"],
+        ["enforced and strict, queue on", [legacyOff, rulesets([checks(true, "build")]), queue(true)], "arm"],
+        ["enforced, not strict, queue off", [legacyOff, rulesets([checks(false, "build")]), queue(false)], "direct"],
+        ["enforced, not strict, queue on", [legacyOff, rulesets([checks(false, "build")]), queue(true)], "stop"],
+        ["enforced and strict, protection unread", [legacyOnNoChecks, protectionHidden, rulesets([checks(true, "build")]), queue(false)], "direct"],
+        ["no rules, queue on", [legacyOff, rulesets([]), queue(true)], "stop"],
+      ];
+      for (const [name, rules, want] of cases) {
+        const help = forge(["repo", "rules", "main"], rules).out.split("help[")[1];
+        assert.equal(/forge pr auto/.test(help), want === "arm", `${name}: ${help}`);
+        assert.equal(/merge directly/.test(help), want === "direct", `${name}: ${help}`);
+        assert.equal(/stop and report the unmet gate/.test(help), want === "stop", `${name}: ${help}`);
+      }
+    });
+
     test("a missing branch is NOT_FOUND, exit 1", () => {
       const { out, status } = forge(["repo", "rules", "nope"], [{ when: "branches/nope$", status: 1, stderr: "gh: Branch not found (HTTP 404)\n" }]);
       assert.equal(status, 1);
