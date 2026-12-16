@@ -376,13 +376,13 @@
     "plugins/pdstack/skills/pdmode/playbooks/autonomous-run.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/playbooks/autonomous-run.md",
-      "sha": "22b5e137e945cb65dd29dac5fc703c13d83a00aa",
+      "sha": "82a6b7c7e793b615649d48271c48454c50e589a6",
       "status": "renamed"
     },
     "plugins/pdstack/skills/pdmode/playbooks/autopilot-full.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/playbooks/autopilot-full.md",
-      "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
+      "sha": "e21be9c659cf514d7f8edbf138c93d05e3457b7d",
       "status": "renamed"
     },
     "plugins/pdstack/skills/pdmode/playbooks/autopilot-stack.md": {
@@ -394,9 +394,9 @@
     "plugins/pdstack/skills/pdmode/playbooks/babysit.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/playbooks/babysit.md",
-      "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
+      "sha": "13e4e991d67e1d37eb9dc0f3aef943da68b21b54",
       "status": "modified",
-      "why": "Sorts each review comment by size, sends new behavior through Feature or Bug fix as new commits with no rebase and no new PR, and runs the Open PRs rules of opening-a-pr before each push wave, so fixes get the same bar as feature work (issue #52)."
+      "why": "Sorts each review comment by size, sends new behavior through Feature or Bug fix as new commits with no rebase and no new PR, and runs the Open PRs rules of opening-a-pr before each push wave, so fixes get the same bar as feature work (issue #52). Leaves out the Claude Code cloud-session sentence and its link to cloud-session-pr-reads.md, which pdstack does not copy."
     },
     "plugins/pdstack/skills/pdmode/playbooks/bug-fix.md": {
       "source": "michael-denyer/pstack-claude",
@@ -407,7 +407,7 @@
     "plugins/pdstack/skills/pdmode/playbooks/eval.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/playbooks/eval.md",
-      "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
+      "sha": "71e07983b4d5682ebbcc652fb059de6f2b6ec84a",
       "status": "verbatim"
     },
     "plugins/pdstack/skills/pdmode/playbooks/feature.md": {
@@ -440,7 +440,7 @@
       "path": "plugins/pstack/skills/poteto-mode/playbooks/opening-a-pr.md",
       "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
       "status": "modified",
-      "why": "Links the tracker ticket in ## Why with the closing syntax from docs/agents/issue-tracker.md. Adds the Review gate, an independent thermo-nuclear-review pass before the PR opens (issue #14), and a line that has a subagent that opens a PR run it. The gate covers drafts and script-opened PRs, reruns after feature work, splits a diff of more than 2,000 lines by component, and ends in a `review-gate:` PR comment. Opens a draft only when the user asks for one. Adds Open PRs, which gives each push to an open PR the same bar: a worktree from the PR's branch, the owning PR in a stack, the base read from the PR, `/deslop`, `/no-comments`, the standards review, verification, a gate decision from the last own review-gate comment and a range-diff of all work since it, a restack of child PRs, and a question to the user when the owning PR closed without a merge. Early-opened PRs and replay-only pushes keep their own rules (issue #52). Numbers the steps so /deslop, /no-comments, and the standards review each get a todolist item before the review gate, and the gate comment lists the passes that ran. Each indented paragraph and bullet under a step stays its own anchor for a project playbook. Runs /no-comments before the review gate on the main path, not only for a subagent opener. Adds Visual evidence: a change a person can see embeds screenshots or a GIF of the core flow, plus the error and edge states that matter, in ## Verification, uploaded with scripts/pr-evidence.mjs to refs/pr-evidence/main."
+      "why": "Links the tracker ticket in ## Why with the closing syntax from docs/agents/issue-tracker.md. Adds the Review gate, an independent thermo-nuclear-review pass before the PR opens (issue #14), and a line that has a subagent that opens a PR run it. The gate covers drafts and script-opened PRs, reruns after feature work, splits a diff of more than 2,000 lines by component, and ends in a `review-gate:` PR comment. Opens a draft only when the user asks for one. Adds Open PRs, which gives each push to an open PR the same bar: a worktree from the PR's branch, the owning PR in a stack, the base read from the PR, `/deslop`, `/no-comments`, the standards review, verification, a gate decision from the last own review-gate comment and a range-diff of all work since it, a restack of child PRs, and a question to the user when the owning PR closed without a merge. Early-opened PRs and replay-only pushes keep their own rules (issue #52). Numbers the steps so /deslop, /no-comments, and the standards review each get a todolist item before the review gate, and the gate comment lists the passes that ran. Each indented paragraph and bullet under a step stays its own anchor for a project playbook. Runs /no-comments before the review gate on the main path, not only for a subagent opener. Adds Visual evidence: a change a person can see embeds screenshots or a GIF of the core flow, plus the error and edge states that matter, in ## Verification, uploaded with scripts/pr-evidence.mjs to refs/pr-evidence/main. Leaves out pstack-claude 3b7db7e, the REST route for gh pr create in a Claude Code cloud session, because pdstack does not copy cloud-session-pr-reads.md."
     },
     "plugins/pdstack/skills/pdmode/playbooks/pause-safely.md": {
       "source": "michael-denyer/pstack-claude",
@@ -482,9 +482,9 @@
     "plugins/pdstack/skills/pdmode/playbooks/shipping.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/playbooks/shipping.md",
-      "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
+      "sha": "51073bddfa1e1cd3dcdf01dfe5f4fb5d10873d39",
       "status": "modified",
-      "why": "Adds the cleanup step that runs post-merge-cleanup.mjs after each landed PR."
+      "why": "Adds the cleanup step that runs post-merge-cleanup.mjs after each landed PR. Leaves out the Claude Code cloud-session paragraph, because pdstack does not copy cloud-session-pr-reads.md."
     },
     "plugins/pdstack/skills/pdmode/playbooks/trace-forensics.md": {
       "source": "michael-denyer/pstack-claude",
@@ -502,7 +502,7 @@
     "plugins/pdstack/skills/pdmode/playbooks/worktree-cleanup.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/playbooks/worktree-cleanup.md",
-      "sha": "f1209c06a3fdebd7856dda467f8871dfb2ddc1ed",
+      "sha": "4b53ce15c18ac6c2bd8f0aeaa02645134d5530ef",
       "status": "modified",
       "why": "Deletes each worktree's Xcode DerivedData before removal, and lists orphaned DerivedData, through xcode-derived-data.mjs."
     },
@@ -764,15 +764,15 @@
     "plugins/pdstack/skills/pdmode/scripts/worktree-audit.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/worktree-audit.mjs",
-      "sha": "f1209c06a3fdebd7856dda467f8871dfb2ddc1ed",
+      "sha": "7ce249dde9743557f3a399ce9e770404c29d97b5",
       "status": "verbatim"
     },
     "plugins/pdstack/skills/pdmode/SKILL.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/SKILL.md",
-      "sha": "dbc378f2f8c6b1c2a487c497c18ac0b4ec897bd3",
+      "sha": "8c69e65aa1201df040c265fce32e8c39ae4be9e2",
       "status": "modified",
-      "why": "Adds Functional Core and Rich Domain Model, the stack pack lines and precedence, the worktree home and model family rules for subagents, names standards in the naming rule, and puts each matching stack pack's `standards.md` path in the agent kickoff. Reads writing-for-agents for agent-facing prose. Keeps the Codex mapping sentence and drops the Pi, Copilot, Muse, MiniMax, Antigravity, OMP, Kimi, Grok, and OpenCode mapping text, because pdstack ships only the Claude Code and Codex adapters, and runs each script with `node`, because Windows does not run a shebang. Keeps the one-sentence effort notes for Codex and Muse in Reasoning effort, as the renamed skills do. Adds the Opening a PR line, which runs that playbook's numbered steps in order, deslop, no-comments, and the standards review before the review gate, before a PR opens, drafts and script-opened PRs included, and runs the Open PRs rules of opening-a-pr before each push to an open PR (issue #52). Sets the strongest judgment default to `opus`, runs `fable` only when the sheet sets it or the user names it, and adds Find state machines and Wayfinder to the playbook list. Adds the trigger that matches each later request in a chat to a playbook, routes any merge to Shipping, and runs post-merge-cleanup.mjs after each merge."
+      "why": "Adds Functional Core and Rich Domain Model, the stack pack lines and precedence, the worktree home and model family rules for subagents, names standards in the naming rule, and puts each matching stack pack's `standards.md` path in the agent kickoff. Reads writing-for-agents for agent-facing prose. Keeps the Codex mapping sentence and drops the Pi, Copilot, Muse, MiniMax, Antigravity, OMP, Kimi, Grok, OpenCode, DeepSeek Harness, Vibe, and Freehand mapping text, because pdstack ships only the Claude Code and Codex adapters, and runs each script with `node`, because Windows does not run a shebang. Keeps the one-sentence effort notes for Codex and Muse in Reasoning effort, as the renamed skills do. Adds the Opening a PR line, which runs that playbook's numbered steps in order, deslop, no-comments, and the standards review before the review gate, before a PR opens, drafts and script-opened PRs included, and runs the Open PRs rules of opening-a-pr before each push to an open PR (issue #52). Sets the strongest judgment default to `opus`, runs `fable` only when the sheet sets it or the user names it, and adds Find state machines and Wayfinder to the playbook list. Adds the trigger that matches each later request in a chat to a playbook, routes any merge to Shipping, and runs post-merge-cleanup.mjs after each merge."
     },
     "plugins/pdstack/skills/principle-attack-the-premise/SKILL.md": {
       "source": "michael-denyer/pstack-claude",
