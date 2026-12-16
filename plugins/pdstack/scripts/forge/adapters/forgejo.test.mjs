@@ -149,6 +149,15 @@ describe("forge CLI on Forgejo", () => {
     assert.match(out, /^ {2}already: false$/m);
   });
 
+  test("pr merge that Forgejo answers 200 but that reads back open is MERGE_NOT_PROVEN, exit 1", async () => {
+    const { out, status } = await forge(["pr", "merge", "1", "--squash", "--head", HEAD], [at("GET", "/pulls/1", recorded("pull.open")), at("POST", "/pulls/1/merge", { status: 200, body: null })]);
+    assert.equal(status, 1, out);
+    assert.match(out, /code: MERGE_NOT_PROVEN/);
+    assert.match(out, /reads open, not merged/);
+    assert.match(out, /forge pr view 1/);
+    assert.doesNotMatch(out, /status: open/);
+  });
+
   test("pr merge with a stale head is refused with HEAD_MOVED from Forgejo's 409, exit 1", async () => {
     const { out, status } = await forge(["pr", "merge", "1", "--squash", "--head", STALE], [at("GET", "/pulls/1", recorded("pull.open")), at("POST", "/pulls/1/merge", recorded("merge.stale"))]);
     assert.equal(status, 1);

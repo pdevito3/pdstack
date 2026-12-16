@@ -505,7 +505,10 @@ export function createForgejoAdapter(config) {
         if (!after.merged || after.head.sha !== head) throw error;
       }
       const after = await pull(number);
-      return { number, status: after.merged ? "merged" : after.state, method, head: after.head.sha, already: false };
+      if (!after.merged) {
+        throw new ForgeError("MERGE_NOT_PROVEN", `Forgejo accepted the merge of #${number}, but the PR reads ${after.state}, not merged, at head ${after.head.sha}`, [`Read it back with forge pr view ${number} before you merge again or report it merged`]);
+      }
+      return { number, status: "merged", method, head: after.head.sha, already: false };
     },
 
     async prDiff({ number, patch }) {
