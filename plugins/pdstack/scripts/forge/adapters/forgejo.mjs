@@ -373,15 +373,14 @@ export function createForgejoAdapter(config) {
   }
 
   // Forgejo deletes a schedule row with no timeline event before it tries the
-  // merge, so a 404 from the cancel means a merge that failed or one still
-  // running. After a wait, a PR still open at the same head is the failed one.
+  // merge, and no API tells a running merge from a failed one, so a 404 from
+  // the cancel proves nothing: the timeline keeps the schedule pending.
   function landingService(context) {
     let dropped = false;
     return {
       async inspect(at) {
         if (dropped) await delay(DROPPED_SCHEDULE_WAIT);
-        const record = await inspectRecord(at);
-        return dropped ? { ...record, pending: { ...record.pending, autoMerge: false } } : record;
+        return inspectRecord(at);
       },
       async disableAutoMerge() {
         try {
