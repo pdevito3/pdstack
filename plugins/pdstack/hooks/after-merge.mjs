@@ -87,21 +87,40 @@ function simpleCommands(command) {
   return [...commands, ...substitutions.flatMap(simpleCommands)];
 }
 
+const FORGE_SCRIPT = /(^|\/)forge(\.mjs)?$/;
+// forge prints an error block when it refuses a merge, such as on a head that moved.
+const FORGE_REFUSED = /^error: .*\ncode: [A-Z_]+$/m;
+
+// The arguments after `gh pr merge`, `forge pr merge`, or `forge pr auto`, where forge may be
+// the forge.mjs script run by node.
+function mergeArgs(words, start) {
+  if (words[start] === "gh" && words[start + 1] === "pr" && words[start + 2] === "merge") return { forge: false, args: words.slice(start + 3) };
+  const verb = words[start] === "forge" ? start + 1 : words[start] === "node" && FORGE_SCRIPT.test(words[start + 1] ?? "") ? start + 2 : -1;
+  if (verb < 0 || words[verb] !== "pr" || !["merge", "auto"].includes(words[verb + 1])) return null;
+  return { forge: true, args: words.slice(verb + 2) };
+}
+
 function findMerge(command) {
   for (const words of simpleCommands(command)) {
     const start = words.findIndex((word) => !PREFIXES.has(word) && !ASSIGNMENT.test(word));
-    if (words[start] === "gh" && words[start + 1] === "pr" && words[start + 2] === "merge") {
-      return { pr: words.slice(start + 3).find((word) => /^\d+$/.test(word)) };
-    }
+    const merge = mergeArgs(words, start);
+    if (!merge || merge.args.some((word) => word === "--help" || word === "-h")) continue;
+    return { forge: merge.forge, pr: merge.args.find((word) => /^\d+$/.test(word)) };
   }
   return null;
+}
+
+// Claude Code sends the Bash result as { stdout, stderr }, and Codex as one string.
+function toolOutput(response) {
+  if (typeof response === "string") return response;
+  return [response?.stdout, response?.stderr].filter((part) => typeof part === "string").join("\n");
 }
 
 export function reminder(event) {
   const command = event?.tool_input?.command;
   if (event?.tool_name !== "Bash" || typeof command !== "string") return null;
   const merge = findMerge(command);
-  if (!merge) return null;
+  if (!merge || (merge.forge && FORGE_REFUSED.test(toolOutput(event.tool_response)))) return null;
   return [
     "pdstack plugin hook (PostToolUse): a PR merge command ran.",
     `pdstack's post-merge rule: once the PR reads merged, the agent that merged it runs \`node "${CLEANUP}" ${merge.pr ?? "<pr>"}\` in the repository itself.`,
