@@ -53,7 +53,7 @@ function session(server, port) {
   const root = mkdtempSync(join(tmpdir(), `forgejo-live-${port}-`));
   mkdirSync(join(root, ".agents"));
   writeFileSync(join(root, ".agents", "pdstack.json"), JSON.stringify({ forge: { type: "forgejo", host: `localhost:${port}` } }));
-  const env = { ...process.env, HOME: root, FORGEJO_TOKEN: server.token, GIT_CONFIG_NOSYSTEM: "1" };
+  const env = { ...process.env, HOME: root, FORGEJO_TOKEN: server.token, FORGEJO_TOKEN_HOST: `localhost:${port}`, GIT_CONFIG_NOSYSTEM: "1" };
   const api = async (method, path, body) => {
     const response = await fetch(`${server.web}/api/v1${path}`, { method, headers: { authorization: `token ${server.token}`, "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
     const text = await response.text();

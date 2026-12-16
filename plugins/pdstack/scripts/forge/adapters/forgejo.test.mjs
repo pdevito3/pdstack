@@ -30,7 +30,7 @@ async function forge(argv, routes, { checkoutOptions, env, input, cwd } = {}) {
   const fake = await fakeForgejo(routes);
   try {
     const dir = cwd ?? (await checkout(root, fake, checkoutOptions));
-    const result = await runNode(CLI, argv, { cwd: dir, env, input });
+    const result = await runNode(CLI, argv, { cwd: dir, tokenHost: fake.host, env, input });
     return { ...result, calls: fake.calls, web: fake.web, dir };
   } finally {
     await fake.close();
@@ -71,7 +71,7 @@ describe("forge CLI on Forgejo", () => {
     const fake = await fakeForgejo([at("GET", "/pulls?state=open", { status: 200, body: [F["pull.open"].body] }), ...viewRoutes()]);
     try {
       const dir = await checkout(root, fake, { branch: "feat/one" });
-      const { out, status } = await runNode(CLI, ["pr", "view"], { cwd: dir });
+      const { out, status } = await runNode(CLI, ["pr", "view"], { cwd: dir, tokenHost: fake.host });
       assert.equal(status, 0, out);
       assert.match(out, /^ {2}number: 1$/m);
     } finally {
@@ -217,7 +217,7 @@ describe("forge CLI on Forgejo", () => {
     const fake = await fakeForgejo([at("GET", "", recorded("repo")), at("POST", "/pulls", recorded("pull.create"))]);
     try {
       const dir = await checkout(root, fake, { branch: "feat/one" });
-      const { out, status } = await runNode(CLI, ["pr", "create", "--title", "Add one", "--body-file", "-", "--draft"], { cwd: dir, input: "Adds one." });
+      const { out, status } = await runNode(CLI, ["pr", "create", "--title", "Add one", "--body-file", "-", "--draft"], { cwd: dir, tokenHost: fake.host, input: "Adds one." });
       assert.equal(status, 0, out);
       assert.deepEqual(fake.calls.at(-1).body, { title: "WIP: Add one", body: "Adds one.", base: "main", head: "feat/one" });
       assert.match(out, /^ {2}created: true$/m);
@@ -241,10 +241,10 @@ describe("forge CLI on Forgejo", () => {
     const fake = await fakeForgejo([upstream("/pulls", recorded("pull.create")), at("GET", "", { status: 200, body: { ...F.repo.body, full_name: "acme/fixture" } }, "acme/fixture"), top("GET", "/version", recorded("version"))]);
     try {
       const dir = await checkout(root, fake, { origin: "forge/fixture", upstream: "acme/fixture", branch: "feat/one" });
-      const created = await runNode(CLI, ["pr", "create", "--title", "t", "--body", "b"], { cwd: dir });
+      const created = await runNode(CLI, ["pr", "create", "--title", "t", "--body", "b"], { cwd: dir, tokenHost: fake.host });
       assert.equal(created.status, 0, created.out);
       assert.equal(fake.calls.find((c) => c.method === "POST").body.head, "forge:feat/one");
-      const view = await runNode(CLI, ["repo", "view"], { cwd: dir });
+      const view = await runNode(CLI, ["repo", "view"], { cwd: dir, tokenHost: fake.host });
       assert.match(view.out, new RegExp(`^repo: "${escape(fake.host)}/acme/fixture"$`, "m"));
       assert.match(view.out, new RegExp(`^origin: "${escape(fake.host)}/forge/fixture"$`, "m"));
     } finally {
@@ -562,7 +562,7 @@ describe("forge CLI on Forgejo", () => {
     const fake = await fakeForgejo(routes);
     try {
       const dir = await checkout(root, fake);
-      const inspected = await runNode(CLI, ["pr", "landing", "1"], { cwd: dir });
+      const inspected = await runNode(CLI, ["pr", "landing", "1"], { cwd: dir, tokenHost: fake.host });
       assert.equal(inspected.status, 0, inspected.out + inspected.err);
       const record = JSON.parse(inspected.out);
       assert.equal(record.kind, "inspected");
@@ -570,7 +570,7 @@ describe("forge CLI on Forgejo", () => {
       assert.equal(record.record.revision.headRefOid, HEAD);
       const file = join(dir, "record.json");
       writeFileSync(file, inspected.out);
-      const cancelled = await runNode(CLI, ["pr", "landing", "cancel-pending", "--record", file], { cwd: dir });
+      const cancelled = await runNode(CLI, ["pr", "landing", "cancel-pending", "--record", file], { cwd: dir, tokenHost: fake.host });
       assert.equal(cancelled.status, 0, cancelled.out + cancelled.err);
       assert.equal(JSON.parse(cancelled.out).kind, "cancelled");
       assert.equal(fake.calls.filter((c) => c.method === "DELETE").length, 1);
@@ -587,10 +587,10 @@ describe("forge CLI on Forgejo", () => {
     ]);
     try {
       const dir = await checkout(root, fake);
-      const inspected = await runNode(CLI, ["pr", "landing", "1"], { cwd: dir });
+      const inspected = await runNode(CLI, ["pr", "landing", "1"], { cwd: dir, tokenHost: fake.host });
       const file = join(dir, "record.json");
       writeFileSync(file, inspected.out);
-      const cancelled = await runNode(CLI, ["pr", "landing", "cancel-pending", "--record", file], { cwd: dir });
+      const cancelled = await runNode(CLI, ["pr", "landing", "cancel-pending", "--record", file], { cwd: dir, tokenHost: fake.host });
       assert.equal(cancelled.status, 0, cancelled.out + cancelled.err);
       assert.equal(JSON.parse(cancelled.out).kind, "cancelled");
     } finally {
@@ -607,10 +607,10 @@ describe("forge CLI on Forgejo", () => {
     ]);
     try {
       const dir = await checkout(root, fake);
-      const inspected = await runNode(CLI, ["pr", "landing", "1"], { cwd: dir });
+      const inspected = await runNode(CLI, ["pr", "landing", "1"], { cwd: dir, tokenHost: fake.host });
       const file = join(dir, "record.json");
       writeFileSync(file, inspected.out);
-      const result = await runNode(CLI, ["pr", "landing", "cancel-pending", "--record", file], { cwd: dir });
+      const result = await runNode(CLI, ["pr", "landing", "cancel-pending", "--record", file], { cwd: dir, tokenHost: fake.host });
       assert.equal(result.status, 1, result.out + result.err);
       assert.equal(JSON.parse(result.out).kind, "not-open");
     } finally {
@@ -643,6 +643,21 @@ describe("forge CLI on Forgejo", () => {
     assert.equal(calls.length, 0);
   });
 
+  test("FORGEJO_TOKEN goes only to FORGEJO_TOKEN_HOST, so a host from the checkout's config or --repo gets no request", async () => {
+    for (const [argv, tokenHost] of [[["pr", "list", "--author", "@me"], undefined], [["pr", "view", "1"], "codeberg.org"]]) {
+      const { out, status, calls } = await forge(argv, [top("GET", "/user", recorded("user")), ...viewRoutes()], { env: { FORGEJO_TOKEN_HOST: tokenHost } });
+      assert.equal(status, 1, out);
+      assert.match(out, /code: AUTH/);
+      assert.match(out, /but FORGEJO_TOKEN_HOST is codeberg.org/);
+      assert.match(out, /If you trust 127\.0\.0\.1:\d+, export FORGEJO_TOKEN .* and FORGEJO_TOKEN_HOST=127\.0\.0\.1:\d+/);
+      assert.equal(calls.length, 0);
+    }
+    const pinned = await forge(["pr", "view", "1", "--repo", "127.0.0.1:9/evil/repo"], viewRoutes());
+    assert.equal(pinned.status, 1, pinned.out);
+    assert.match(pinned.out, /names 127\.0\.0\.1:9, but FORGEJO_TOKEN_HOST is 127\.0\.0\.1:\d+/);
+    assert.match(pinned.out, /code: AUTH/);
+  });
+
   test("a refused token is AUTH, and a token the server echoes back is not printed", async () => {
     const refused = await forge(["repo", "whoami"], [top("GET", "/user", { status: 401, body: { message: "invalid token" } })]);
     assert.match(refused.out, /code: AUTH/);
@@ -662,7 +677,7 @@ describe("forge CLI on Forgejo", () => {
     const fake = await fakeForgejo([]);
     const dir = await checkout(root, fake);
     await fake.close();
-    const { out, status } = await runNode(CLI, ["repo", "whoami"], { cwd: dir });
+    const { out, status } = await runNode(CLI, ["repo", "whoami"], { cwd: dir, tokenHost: fake.host });
     assert.equal(status, 1);
     assert.match(out, /code: FORGE_UNREACHABLE/);
   });
@@ -671,7 +686,7 @@ describe("forge CLI on Forgejo", () => {
     const fake = await fakeForgejo([]);
     try {
       const dir = await checkout(root, fake, { origin: null });
-      const { out, status } = await runNode(CLI, ["repo", "default-branch"], { cwd: dir });
+      const { out, status } = await runNode(CLI, ["repo", "default-branch"], { cwd: dir, tokenHost: fake.host });
       assert.equal(status, 2);
       assert.match(out, /cannot tell which repository/);
       assert.match(out, /Pass --repo <owner\/name>/);

@@ -52,7 +52,7 @@ describe("scripts on Forgejo", () => {
     ]);
     try {
       const dir = await checkout(root, fake);
-      const result = await runNode(join(skills, "pdmode/scripts/watch-pr/ship-pr"), ["inspect", "--repo", "forge/fixture", "--pr", "1"], { cwd: dir });
+      const result = await runNode(join(skills, "pdmode/scripts/watch-pr/ship-pr"), ["inspect", "--repo", "forge/fixture", "--pr", "1"], { cwd: dir, tokenHost: fake.host });
       assert.equal(result.status, 0, result.err);
       const { kind, record } = JSON.parse(result.out);
       assert.equal(kind, "inspected");
@@ -71,7 +71,7 @@ describe("scripts on Forgejo", () => {
       const dir = await checkout(root, fake);
       await runGit(dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "base");
       await runGit(dir, "worktree", "add", "-q", "-b", "feat/two", join(dir, "..", `${basename(dir)}-two`));
-      const result = await runNode(join(skills, "pdmode/scripts/worktree-audit.mjs"), [dir, transcripts], { cwd: dir });
+      const result = await runNode(join(skills, "pdmode/scripts/worktree-audit.mjs"), [dir, transcripts], { cwd: dir, tokenHost: fake.host });
       assert.equal(result.status, 0, result.err);
       assert.doesNotMatch(result.err, /forge pr list failed/);
       assert.match(result.out, /\t#2\/MERGED\t/);

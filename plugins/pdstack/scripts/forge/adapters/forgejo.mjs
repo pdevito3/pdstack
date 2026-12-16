@@ -23,6 +23,8 @@ const HEAD_OUT_OF_DATE = /head (?:is )?out of date|head (?:changed|mismatch)|com
 
 const BUCKET = { success: "pass", skipped: "skip", pending: "pending", failure: "fail", error: "fail", warning: "fail" };
 
+const TOKEN_HOST = "codeberg.org";
+
 const CI_LOGS_FALLBACK = "Open the check's link from forge pr checks <number> --full";
 
 function webUrl(host) {
@@ -205,7 +207,14 @@ export function createForgejoAdapter(config) {
 
   async function request(method, path, { body, form, what = "the resource", raw = false } = {}) {
     const token = process.env.FORGEJO_TOKEN;
-    if (!token) throw new ForgeError("AUTH", "FORGEJO_TOKEN is not set", [`Create a token at ${web}/user/settings/applications with the read:user, write:repository, and write:issue scopes, then export it as FORGEJO_TOKEN`]);
+    const tokenHost = (process.env.FORGEJO_TOKEN_HOST || TOKEN_HOST).toLowerCase();
+    const forHost = host === TOKEN_HOST ? "" : `, and export FORGEJO_TOKEN_HOST=${host}`;
+    if (!token) throw new ForgeError("AUTH", "FORGEJO_TOKEN is not set", [`Create a token at ${web}/user/settings/applications with the read:user, write:repository, and write:issue scopes, then export it as FORGEJO_TOKEN${forHost}`]);
+    if (host !== tokenHost) {
+      throw new ForgeError("AUTH", `this checkout or --repo names ${host}, but FORGEJO_TOKEN_HOST is ${tokenHost}, and forge sends FORGEJO_TOKEN to that host only`, [
+        `If you trust ${host}, export FORGEJO_TOKEN with a token from ${web}/user/settings/applications and FORGEJO_TOKEN_HOST=${host}`,
+      ]);
+    }
     const headers = { authorization: `token ${token}`, accept: raw ? "text/plain" : "application/json" };
     if (body !== undefined) headers["content-type"] = "application/json";
     let response;
