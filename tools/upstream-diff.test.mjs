@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { GIT_ENV, Upstreams } from "./lib/provenance.mjs";
-import { applyPin, collectUpstreamDiff, copiedFolders, createMapper, parseLog, parseSyncSha, renderMarkdown } from "./lib/upstream-diff.mjs";
+import { applyPin, buildFeedReport, collectUpstreamDiff, copiedFolders, copiedFromPstackClaude, createMapper, movedPins, parseLog, renderMarkdown } from "./lib/upstream-diff.mjs";
 
 const CURSOR = "cursor/plugins";
 const PC = "michael-denyer/pstack-claude";
@@ -63,17 +63,25 @@ function fixture() {
   c.added = commit(cursor, "pstack: add a skill", { "pstack/skills/new-skill/SKILL.md": "new\n", "other/x.md": "x2\n" });
   c.outside = commit(cursor, "other: change x", { "other/x.md": "x3\n" });
 
+  const upstreamJson = (sha, exclude = []) => JSON.stringify({ components: { pstack: { upstreamPath: "pstack", sha, exclude } } });
   p.base = commit(pc, "init", {
     "plugins/pstack/skills/poteto-mode/SKILL.md": "mode v1\n",
     "plugins/pstack/skills/deslop/SKILL.md": "deslop v1\n",
     "plugins/pstack/skills/bro/SKILL.md": "bro\n",
     "tools/forks.json": "{}\n",
+    "tools/upstream.json": upstreamJson(c.base),
   });
-  p.sync = commit(pc, `Sync to upstream ${c.mode.slice(0, 7)} (v1), release 0.1 (#1)`, { "plugins/pstack/skills/poteto-mode/SKILL.md": "mode v2 pstack:deslop\n" });
+  // Names the cursor sha only in the body, as pstack-claude 71e0798 does.
+  p.sync = commit(pc, `Sync upstream pstack v1: change mode (#1)\n\n* Sync pstack to upstream v1 (${c.mode.slice(0, 7)})`, {
+    "plugins/pstack/skills/poteto-mode/SKILL.md": "mode v2 pstack:deslop\n",
+    "tools/upstream.json": upstreamJson(c.mode),
+  });
+  // Edits tools/upstream.json without moving a pin, so it is no sync.
   p.own = commit(pc, "Tighten deslop and drop bro (#2)", {
     "plugins/pstack/skills/deslop/SKILL.md": "deslop v2\n",
     "plugins/pstack/skills/bro/SKILL.md": null,
     "tools/forks.json": JSON.stringify({ pstack: { "plugins/pstack/skills/deslop/SKILL.md": { kind: "policy", why: "Port rule." } } }),
+    "tools/upstream.json": upstreamJson(c.mode, ["assets/"]),
   });
 
   m.base = commit(matt, "init", { "skills/productivity/wait-what/SKILL.md": "wait v1\n", "skills/other/z.md": "z\n" });
@@ -114,10 +122,53 @@ function fixture() {
 
 const files = (change) => change.files.map((f) => [f.change, f.path, f.local.map((l) => [l.path, l.pin?.status ?? null, l.exists])]);
 
-test("parseSyncSha reads both sync message styles", () => {
-  assert.equal(parseSyncSha("Sync to upstream 7b353f7 (v0.15.27): add skills, release 0.9.94 (#291)"), "7b353f7");
-  assert.equal(parseSyncSha("feat(pstack): sync to upstream df58112 (v0.15.15) (#234)"), "df58112");
-  assert.equal(parseSyncSha("Restore upstream stop rules (#254)"), null);
+test("movedPins returns the cursor shas whose pin moved", () => {
+  const at = (pstack, extra = {}) => ({ components: { pstack: { sha: pstack, exclude: [] }, "cursor-team-kit": { sha: "k1" }, ...extra } });
+  assert.deepEqual(movedPins(at("a1"), at("b2")), ["b2"]);
+  assert.deepEqual(movedPins(at("a1"), { components: { ...at("a1").components, pstack: { sha: "a1", exclude: ["assets/"] } } }), []);
+  assert.deepEqual(movedPins(at("a1"), at("b2", { thermos: { sha: "t1" } })), ["b2", "t1"]);
+  assert.deepEqual(movedPins(null, at("a1")), ["a1", "k1"]);
+  assert.deepEqual(movedPins(at("a1"), null), []);
+});
+
+test("copiedFromPstackClaude follows spec section 4", () => {
+  for (const path of ["skills/deslop/SKILL.md", "skills/statechart/scripts/lean/ir.ts", "skills/poteto-mode/scripts/watch-pr/head-checks.ts", "skills/poteto-mode/scripts/resume.mjs", "skills/poteto-mode/references/pi-tools.md", "pi/hc-child.ts", "agents/poteto-agent.md", "models.json"]) {
+    assert.equal(copiedFromPstackClaude(path), true, path);
+  }
+  for (const path of ["skills/bro/SKILL.md", "skills/poteto-mode/references/omp-tools.md", "skills/setup-pstack/references/runtimes.md", "skills/statechart/scripts/bun.lock", "skills/poteto-mode/scripts/bootstrap.ts", "hooks/session-start.sh", "README.md", ".codex-plugin/plugin.json"]) {
+    assert.equal(copiedFromPstackClaude(path), false, path);
+  }
+});
+
+test("a file in a copied folder with no pin reads so whether added or modified", () => {
+  const map = createMapper({ renames: RENAMES, pins: {} }, () => false);
+  const feed = buildFeedReport({
+    source: PC,
+    from: "a".repeat(40),
+    to: "b".repeat(40),
+    folders: [],
+    map,
+    commits: [{
+      sha: "c".repeat(40),
+      date: "2026-12-01T00:00:00Z",
+      subject: "Port changes",
+      files: [
+        { path: "plugins/pstack/pi/hc-child.ts", change: "modified" },
+        { path: "plugins/pstack/skills/poteto-mode/scripts/watch-pr/head-checks.ts", change: "deleted" },
+        { path: "plugins/pstack/skills/statechart/scripts/lean/ir.ts", change: "added" },
+        { path: "plugins/pstack/hooks/session-start.sh", change: "modified" },
+        { path: "plugins/pstack/skills/poteto-mode/references/omp-tools.md", change: "added" },
+      ],
+    }],
+  });
+  const rows = renderMarkdown({ feeds: [feed] }).split("\n").filter((line) => /^\| (added|modified|deleted) /.test(line));
+  assert.deepEqual(rows, [
+    "| modified | `plugins/pstack/pi/hc-child.ts` | `plugins/pdstack/pi/hc-child.ts` | in a copied folder, no pin |",
+    "| deleted | `plugins/pstack/skills/poteto-mode/scripts/watch-pr/head-checks.ts` | `plugins/pdstack/skills/pdstack/scripts/watch-pr/head-checks.ts` | in a copied folder, no pin |",
+    "| added | `plugins/pstack/skills/statechart/scripts/lean/ir.ts` | `plugins/pdstack/skills/statechart/scripts/lean/ir.ts` | new upstream file, no pin |",
+    "| modified | `plugins/pstack/hooks/session-start.sh` | - | not copied |",
+    "| added | `plugins/pstack/skills/poteto-mode/references/omp-tools.md` | - | not copied |",
+  ]);
 });
 
 test("parseLog groups files under their commit", () => {
@@ -148,13 +199,14 @@ test("createMapper maps through pins, the pstack-claude rule, and pin folders", 
     { renames: RENAMES, pins: { "plugins/pdstack/skills/pdstack/SKILL.md": pin, "plugins/pdstack/skills/wait-what/SKILL.md": mattPin } },
     () => false,
   );
-  assert.deepEqual(map(CURSOR, "pstack/skills/poteto-mode/SKILL.md"), [{ path: "plugins/pdstack/skills/pdstack/SKILL.md", pin, exists: false }]);
-  assert.deepEqual(map(CURSOR, "thermos/skills/thermos/SKILL.md"), [{ path: "plugins/pdstack/skills/thermos/SKILL.md", pin: null, exists: false }]);
-  assert.deepEqual(map(CURSOR, "cursor-team-kit/skills/deslop/SKILL.md"), [{ path: "plugins/pdstack/skills/deslop/SKILL.md", pin: null, exists: false }]);
+  assert.deepEqual(map(CURSOR, "pstack/skills/poteto-mode/SKILL.md"), [{ path: "plugins/pdstack/skills/pdstack/SKILL.md", pin, exists: false, copied: true }]);
+  assert.deepEqual(map(CURSOR, "thermos/skills/thermos/SKILL.md"), [{ path: "plugins/pdstack/skills/thermos/SKILL.md", pin: null, exists: false, copied: true }]);
+  assert.deepEqual(map(CURSOR, "cursor-team-kit/skills/deslop/SKILL.md"), [{ path: "plugins/pdstack/skills/deslop/SKILL.md", pin: null, exists: false, copied: true }]);
   assert.deepEqual(map(CURSOR, "other/x.md"), []);
-  assert.deepEqual(map(PC, "plugins/pstack/skills/poteto-mode/references/new.md"), [{ path: "plugins/pdstack/skills/pdstack/references/new.md", pin: null, exists: false }]);
+  assert.deepEqual(map(PC, "plugins/pstack/skills/poteto-mode/references/new.md"), [{ path: "plugins/pdstack/skills/pdstack/references/new.md", pin: null, exists: false, copied: true }]);
   assert.deepEqual(map(PC, "tools/sync.mjs"), []);
-  assert.deepEqual(map(MATT, "skills/productivity/wait-what/EXTRA.md"), [{ path: "plugins/pdstack/skills/wait-what/EXTRA.md", pin: null, exists: false }]);
+  assert.deepEqual(map(PC, "plugins/pstack/hooks/session-start.sh"), []);
+  assert.deepEqual(map(MATT, "skills/productivity/wait-what/EXTRA.md"), [{ path: "plugins/pdstack/skills/wait-what/EXTRA.md", pin: null, exists: false, copied: false }]);
   assert.deepEqual(map(MATT, "skills/other/z.md"), []);
 });
 
@@ -174,9 +226,9 @@ test("collectUpstreamDiff groups each feed by commit with translation state and 
   assert.deepEqual(files(cursor.changes[1]), [["added", "pstack/skills/new-skill/SKILL.md", [["plugins/pdstack/skills/new-skill/SKILL.md", null, false]]]]);
 
   assert.deepEqual(pc.folders, ["plugins/pstack/skills"]);
-  assert.deepEqual(pc.changes.map((x) => [x.sha, x.kind, x.syncOf]), [[p.sync, "sync", c.mode.slice(0, 7)], [p.own, "own", undefined]]);
+  assert.deepEqual(pc.changes.map((x) => [x.sha, x.kind, x.syncOf]), [[p.sync, "sync", [c.mode]], [p.own, "own", undefined]]);
   assert.deepEqual(files(pc.changes[1]), [
-    ["deleted", "plugins/pstack/skills/bro/SKILL.md", [["plugins/pdstack/skills/bro/SKILL.md", null, false]]],
+    ["deleted", "plugins/pstack/skills/bro/SKILL.md", []],
     ["modified", "plugins/pstack/skills/deslop/SKILL.md", [["plugins/pdstack/skills/deslop/SKILL.md", "modified", true]]],
   ]);
   assert.equal(pc.changes[1].files[1].forkReason, "Port rule.");
@@ -195,6 +247,7 @@ test("collectUpstreamDiff groups each feed by commit with translation state and 
   assert.match(markdown, new RegExp(`### ${c.mode.slice(0, 7)} pstack: change mode`));
   assert.match(markdown, new RegExp(`Translation: translated by ${PC} ${p.sync.slice(0, 7)}`));
   assert.match(markdown, /Translation: not translated yet/);
+  assert.match(markdown, new RegExp(`Kind: sync of ${CURSOR} ${c.mode.slice(0, 7)}\n`));
   assert.match(markdown, /\| deleted \| `plugins\/pstack\/skills\/bro\/SKILL.md` \| - \| not copied \|/);
   assert.match(markdown, /\| added \| `pstack\/skills\/new-skill\/SKILL.md` \| `plugins\/pdstack\/skills\/new-skill\/SKILL.md` \| new upstream file, no pin \|/);
   assert.match(markdown, /- `plugins\/pstack\/skills\/deslop\/SKILL.md`: Port rule\./);
