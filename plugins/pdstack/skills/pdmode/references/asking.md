@@ -54,7 +54,7 @@ Put the decision block at the end of the reply, after everything else, under the
 2. Run `node <this skill's folder>/scripts/decision-page.mjs <spec.json> <out-dir>`. If it prints errors, fix the fields they name and run it again.
 3. For `<out-dir>`, use `<pages folder>/<slug>/`, with the pages folder that the user's instructions name, and give the user its URL. If no folder is named, use `.audit/decisions/<slug>/` and give the file path.
 4. If the page went to the pages folder, run `node <this skill's folder>/scripts/decision-page.mjs wait <out-dir>` as a background command, and keep working. It exits and wakes you when the user sends from the page, and it prints what they sent.
-5. On wake, act on answers per "After the answer". Answer a chat message with `decision-page.mjs reply <out-dir> "<text>"`. Then run `wait` again in the background.
+5. On wake, act on answers per "After the answer", and say on the page what you will do next. Answer a chat message on the page too. Send each with `decision-page.mjs reply <out-dir> "<text>"`. Then run `wait` again in the background.
 6. End the reply with the **Your call** line, the page link, the question labels, and your picks. Then say: "Pick your answers on the page and press **Send answers**, or ask me something in the chat box there. If the page shows no Send answers button, press **Copy answers** and paste the result here."
 
 The page shows Send answers and the chat box only when `decision-page.mjs serve <pages folder>` serves it. It replaces a plain static server on the same port, and serves every other file in the folder too.
