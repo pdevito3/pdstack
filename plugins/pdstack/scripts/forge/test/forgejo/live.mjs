@@ -293,8 +293,8 @@ async function live15(server) {
   });
 }
 
-const servers = start();
 try {
+  const servers = start();
   await live17(servers.forgejo17);
   await live15(servers.forgejo15);
 } finally {
