@@ -7,7 +7,7 @@ Issues and specs for this repo live as GitHub issues. Run every operation throug
 - **Create an issue**: `forge issue create --title "..." --body-file <file>`, with `--label <name>` for each label.
 - **Read an issue**: `forge issue view <number> --comments`. Add `--full` for the whole body and every comment.
 - **List issues**: `forge issue list --state open`, with `--label <name>` and `--state` filters. Read each body with **Read an issue**.
-- **Make an issue a sub-issue of a parent**: `forge issue sub <parent> --add <child>`. Without sub-issues, `forge` says so; put `Part of #<parent>` at the top of the child body.
+- **Make an issue a sub-issue of a parent**: `forge issue sub <parent> --add <child>`. Where sub-issues aren't available, put `Part of #<parent>` at the top of the child body.
 - **Blocking**: GitHub's **native issue dependencies**, the canonical, UI-visible representation. Add an edge with `forge issue depend <child> --blocked-by <blocker>`. Where dependencies aren't available, fall back to a `Blocked by: #<n>, #<n>` line at the top of the child body. A ticket is unblocked when every blocker is closed.
 - **Count open blockers**: `forge issue depend <n>` lists every blocker with its state; count the `open` ones (0 means startable).
 - **Comment on an issue**: `forge issue comment <number> --body-file <file>`
@@ -45,6 +45,6 @@ Used by `/wayfinder`. The **map** is a single issue with **child** issues as tic
 - **Map**: a single issue labelled `wayfinder:map`, holding the Notes / Decisions-so-far / Fog body. `forge issue create --label wayfinder:map --title "..." --body-file <file>`.
 - **Child ticket**: an issue linked to the map as a GitHub sub-issue (see **Make an issue a sub-issue of a parent**). Where sub-issues aren't enabled, add the child to a task list in the map body and put `Part of #<map>` at the top of the child body. Labels: `wayfinder:<type>` (`research`/`prototype`/`grilling`/`task`). Once claimed, the ticket is assigned to the driving dev.
 - **Blocking**: see **Blocking** under Conventions.
-- **Frontier query**: list the map's sub-issues with `forge issue sub <map>`, in map order. Keep the open ones whose `forge issue view <n>` labels lack `wayfinder:claimed` and whose `forge issue depend <n>` shows no open blocker; the first wins. Without sub-issues, read the children from the map's task list instead, and drop any labelled `wayfinder:claimed` or with an open issue in its `Blocked by` line.
-- **Claim**: `forge issue edit <n> --add-assignee @me --add-label wayfinder:claimed`, the session's first write. The label is what the frontier query reads, because `forge` does not print assignees.
+- **Frontier query**: list the map's sub-issues with `forge issue sub <map>`, in map order. Keep the open ones whose `forge issue view <n> --comments` shows no `claimed:` comment and whose `forge issue depend <n>` shows no open blocker; the first wins. Without sub-issues, read the children from the map's task list instead, and drop any with a `claimed:` comment or an open issue in its `Blocked by` line.
+- **Claim**: `forge issue edit <n> --add-assignee @me`, then `forge issue comment <n> --body "claimed: @<login>"` with the login from `forge repo whoami`, the session's first writes. The assignee is the claim; the comment is what the frontier query reads, because `forge` does not print assignees.
 - **Resolve**: `forge issue comment <n> --body-file <file>`, then `forge issue close <n>`, then add a context pointer (gist + link) under the map's `## Decisions so far` heading.
