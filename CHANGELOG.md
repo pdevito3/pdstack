@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.15.0](https://github.com/pdevito3/pdstack/compare/v0.14.0...v0.15.0) (2026-12-16)
+
+
+### Features
+
+* **forge:** add the forge CLI core and GitHub adapter ([#103](https://github.com/pdevito3/pdstack/issues/103)) ([c1baf93](https://github.com/pdevito3/pdstack/commit/c1baf931298c7c638a24adbfdf06460c84cdfecf))
+* **forge:** migrate the gh-spawning scripts onto the forge adapter ([#105](https://github.com/pdevito3/pdstack/issues/105)) ([dfa5961](https://github.com/pdevito3/pdstack/commit/dfa596176f5df7d20f1cb56286aef9b2428b3f69))
+* **forge:** resolve the forge from project, user, or git remote config ([#102](https://github.com/pdevito3/pdstack/issues/102)) ([cf0eea7](https://github.com/pdevito3/pdstack/commit/cf0eea7dd67cc2557bcf03c35979887fd7da6d53))
+* **forge:** run skill and playbook forge operations through forge verbs, with a lint ([#104](https://github.com/pdevito3/pdstack/issues/104)) ([ec10e77](https://github.com/pdevito3/pdstack/commit/ec10e77bd4e98e479def72e9b5a3f8c301438494))
+
 ## [0.14.0](https://github.com/pdevito3/pdstack/compare/v0.13.1...v0.14.0) (2026-12-16)
 
 
