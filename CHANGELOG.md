@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.14.0](https://github.com/pdevito3/pdstack/compare/v0.13.1...v0.14.0) (2026-12-16)
+
+
+### Features
+
+* **pdmode:** let a decision page send answers and chat to the agent ([#101](https://github.com/pdevito3/pdstack/issues/101)) ([9c7667e](https://github.com/pdevito3/pdstack/commit/9c7667ef226f0bc20e1b69eacff597d9633a9279))
+* **upstream:** review upstream to pstack-claude 843f044 and port the watch-pr check-suite handling ([#96](https://github.com/pdevito3/pdstack/issues/96)) ([6e9bc52](https://github.com/pdevito3/pdstack/commit/6e9bc52e1bf64c06356d5707a169460443b60a73))
+
 ## [0.13.1](https://github.com/pdevito3/pdstack/compare/v0.13.0...v0.13.1) (2026-12-15)
 
 
