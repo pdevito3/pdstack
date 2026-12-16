@@ -26,10 +26,15 @@ export function evidenceSection(evidence) {
   return [EVIDENCE_START, evidenceReport(evidence), EVIDENCE_END].join("\n");
 }
 
+const lineAt = (body, marker, from = 0) => {
+  const match = new RegExp(`^${marker}\\r?$`, "m").exec(body.slice(from));
+  return match ? from + match.index : -1;
+};
+
 export function withEvidenceSection(body, section) {
-  const start = body.indexOf(EVIDENCE_START);
+  const start = lineAt(body, EVIDENCE_START);
   if (start < 0) return { body: `${body.trimEnd()}\n\n${section}\n`, replaced: "" };
-  const end = body.indexOf(EVIDENCE_END, start);
+  const end = lineAt(body, EVIDENCE_END, start);
   if (end < 0) throw new Error(`the PR body has ${EVIDENCE_START} with no ${EVIDENCE_END} after it`);
   return { body: body.slice(0, start) + section + body.slice(end + EVIDENCE_END.length), replaced: body.slice(start, end + EVIDENCE_END.length) };
 }

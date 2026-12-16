@@ -431,6 +431,14 @@ describe("forge CLI on GitHub", { skip }, () => {
       assert.ok(!body.args.includes("--attach"));
     });
 
+    test("a marker quoted inside a line of the body is text, not the section", () => {
+      const quoted = "Adds widgets between `<!-- forge:evidence -->` markers.";
+      const { status, calls } = forge(["pr", "evidence", "101", notes], [...ready, view({ body: quoted }), published("created"), listed(), edit]);
+      assert.equal(status, 0);
+      const body = calls.find((c) => c.args[0] === "pr" && c.args[1] === "edit");
+      assert.ok(body.stdin.startsWith(`${quoted}\n\n<!-- forge:evidence -->\n`), body.stdin);
+    });
+
     test("publishes an HTML page as its own artifact at the head", () => {
       const html = { when: `^pr-artifact publish 101 ${page.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} --commit ${HEAD}$`, stdout: "created\t2\tcoverage.html\t-\t\n" };
       const { status, argv } = forge(["pr", "evidence", "101", notes, page], [...ready, view(), published("created"), html, listed(), edit]);
