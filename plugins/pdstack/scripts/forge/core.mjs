@@ -37,7 +37,7 @@ const ROW_BODY_LIMIT = 120;
 const SHA = /^[0-9a-f]{7,40}$/i;
 
 const num = (name, optional = false) => ({ name, kind: "number", optional });
-const str = (name, optional = false) => ({ name, kind: "string", optional });
+const str = (name) => ({ name, kind: "string" });
 const files = { name: "files", kind: "string", variadic: true };
 
 const text = { type: "string" };
@@ -49,7 +49,7 @@ const methods = { squash: flag, merge: flag, rebase: flag };
 const GLOBAL_OPTIONS = { json: flag, full: flag, help: flag, repo: text };
 
 /** @param {CheckSummary} s */
-export function formatChecks(s) {
+function formatChecks(s) {
   if (s.total === 0) return "none reported";
   const parts = [`${s.passed} passed`, `${s.failed} failed`];
   if (s.pending) parts.push(`${s.pending} pending`);
@@ -83,9 +83,11 @@ function mergeMethod(args) {
 const needsBody = (args) => (args.body === undefined && args.bodyFile === undefined ? "--body or --body-file is required" : undefined);
 
 /**
- * One entry per verb. `method` names the adapter method, `needs` the
- * capabilities a call needs, `check` validates parsed args, and `render`
- * turns the adapter's data into AXI blocks and next-step hints.
+ * One entry per verb, run by the adapter method named after it ("pr view"
+ * runs prView). `needs` lists the capabilities a call needs, `check`
+ * validates parsed args, and `render` turns the adapter's data into AXI
+ * blocks and next-step hints. An `unimplemented` verb has no adapter method
+ * yet, and its lines tell the caller what to run instead.
  */
 export const VERBS = {
   "pr view": {
@@ -236,19 +238,16 @@ export const VERBS = {
   "pr evidence": {
     summary: "publish verification evidence for a PR's head: an artifact where the forge has one, else a marked body section",
     positionals: [num("number"), files],
-    render: (evidence) => ({ blocks: [encode({ evidence })], hints: [`forge pr view ${evidence.number}`] }),
     unimplemented: ["Lands in a later release (plan F3)", "Until then run node <plugin>/skills/pdmode/scripts/pr-evidence.mjs <file>..."],
   },
   "pr watch": {
     summary: "wait until a PR's checks and reviews settle",
     positionals: [num("number")],
-    render: (watch) => ({ blocks: [encode({ watch })], hints: [] }),
     unimplemented: ["Lands in a later release (plan F5)", "Until then run node <plugin>/skills/pdmode/scripts/watch-pr/watch-pr <pr>"],
   },
   "pr landing": {
     summary: "inspect and cancel a PR's pending merge requests before a restack",
     positionals: [num("number")],
-    render: (landing) => ({ blocks: [encode({ landing })], hints: [] }),
     unimplemented: ["Lands in a later release (plan F5)", "Until then run node <plugin>/skills/pdmode/scripts/watch-pr/ship-pr inspect --pr <pr>"],
   },
   "issue create": {
@@ -334,14 +333,14 @@ export const VERBS = {
 const camel = (name) => name.replace(/-(\w)/g, (_, c) => c.toUpperCase());
 const methodName = (verb) => camel(verb.replace(" ", "-"));
 
-export function usage(verb) {
+function usage(verb) {
   const entry = VERBS[verb];
   const positionals = (entry.positionals ?? []).map((p) => (p.variadic ? `<${p.name}>...` : p.optional ? `[<${p.name}>]` : `<${p.name}>`));
   const options = Object.entries(entry.options ?? {}).map(([name, spec]) => (spec.type === "boolean" ? `[--${name}]` : `[--${name} <value>]`));
   return ["forge", verb, ...positionals, ...options, "[--full] [--json] [--repo <owner/name>]"].join(" ");
 }
 
-export function groupHelp(group) {
+function groupHelp(group) {
   const verbs = Object.keys(VERBS).filter((v) => v.startsWith(`${group} `));
   return renderOutput([encode({ usage: `forge ${group} <verb> [args]`, verbs: verbs.map((v) => ({ verb: v, summary: VERBS[v].summary })) })], [`forge ${verbs[0]} --help`]);
 }
@@ -422,7 +421,6 @@ const FALLBACKS = {
   threadReply: "Reply with forge pr comment <number> --body-file <file>, quoting the thread's path and line",
   threadResolve: "Leave the thread open and say in a PR comment that the fix landed",
   autoMergeHeadGuard: "Wait for checks with forge pr checks <number>, then merge with forge pr merge <number> --squash --head <sha>",
-  artifacts: "Publish evidence into the PR body with forge pr evidence",
   subIssues: "Link the issues with forge issue depend <number> --blocked-by <number>",
   ciLogs: "Open the check's link from forge pr checks <number> --full",
 };

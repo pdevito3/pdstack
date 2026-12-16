@@ -20,7 +20,7 @@ const STDERR_PATTERNS = [
   [/Could not resolve to an? .+? with the number of (\d+)/, "NOT_FOUND", (m) => `#${m[1]} does not exist in this repository`],
   [/(?:issue|pull request) (\d+) not found|no pull requests? found/i, "NOT_FOUND", (m, line) => line],
   [/none of the git remotes configured for this repository point to a known GitHub host/i, "USAGE", () => "cannot tell which repository to use from this checkout's git remotes", () => ["Pass --repo <owner/name>"]],
-  [/head.*(changed|modified|match)|expected.*head|head.*expected/i, "HEAD_MOVED", () => "the PR head is no longer the SHA you passed with --head, so the forge refused the merge", (m, n) => [`forge pr view ${n}`, "Verify the new head, then merge with --head <new-sha>"]],
+  [/Head branch was modified/i, "HEAD_MOVED", () => "the PR head is no longer the SHA you passed with --head, so the forge refused the merge", (m, n) => [`forge pr view ${n}`, "Verify the new head, then merge with --head <new-sha>"]],
   [/gh auth login|HTTP 401/, "AUTH", () => "gh is not signed in", () => ["Run gh auth login"]],
   [/missing required scopes? \[?([^\]\n]+)/i, "FORBIDDEN", (m) => `the gh token lacks scope ${m[1]}`, (m) => [`Run gh auth refresh -s ${m[1]}`]],
   [/rate limit/i, "RATE_LIMITED", () => "GitHub rate limit hit", () => ["Wait a minute, then retry"]],
@@ -29,8 +29,7 @@ const STDERR_PATTERNS = [
   [/HTTP 422/, "VALIDATION", (m, line) => line],
 ];
 
-/** Maps gh's stderr to a ForgeError. Exported for the adapter tests. */
-export function ghError(stderr, number) {
+function ghError(stderr, number) {
   const line = stderr.trim().split("\n").find(Boolean) ?? "gh failed with no message";
   for (const [pattern, code, message, hints] of STDERR_PATTERNS) {
     const match = stderr.match(pattern);
