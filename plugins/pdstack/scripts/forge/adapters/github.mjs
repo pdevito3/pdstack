@@ -334,8 +334,8 @@ export function createGithubAdapter(config) {
     const result = spawn(["pr-artifact", "publish", String(number), ...args], input);
     const row = resultRow(result.stdout);
     const saved = ["created", "updated"].includes(row.status) && row.number > 0;
-    if (saved && result.status !== 0) {
-      throw new ForgeError("FORGE_ERROR", `gh pr-artifact saved artifact ${row.number} on #${number} but failed part of it: ${row.reason || (result.stderr ?? "").trim() || `exit ${result.status}`}`, [`Fix the file, then run forge pr evidence ${number} again; each run updates the artifacts by name`]);
+    if ((saved && result.status !== 0) || /^(could not|failed to) upload/.test(row.reason)) {
+      throw new ForgeError("FORGE_ERROR", `gh pr-artifact ${saved ? `saved artifact ${row.number} on #${number} but failed part of it` : "could not publish the report"}: ${row.reason || (result.stderr ?? "").trim() || `exit ${result.status}`}`, [`Fix the file, then run forge pr evidence ${number} again; each run updates the artifacts by name`]);
     }
     return saved ? { number: row.number } : { refused: (result.stderr ?? "").trim().split("\n")[0] || row.reason || `gh pr-artifact exited ${result.status}` };
   }
@@ -502,7 +502,6 @@ export function createGithubAdapter(config) {
       const inputs = [...new Set(files.map((file) => resolve(file)))].map((path) => {
         const kind = githubEvidenceKind(path);
         if (kind === "other") throw new ForgeError("USAGE", `github takes .md reports, .html pages, and images as evidence, not ${path}`, ["Put CLI output in a .md report as a fenced text block"]);
-        if (kind !== "report" && path.includes("#")) throw new ForgeError("USAGE", `gh reads # in a file path as the start of alt text, so it cannot attach ${path}`, ["Rename the file without #"]);
         try {
           accessSync(path, constants.R_OK);
           return { path, kind, text: kind === "report" ? readFileSync(path, "utf8") : "" };
@@ -521,7 +520,7 @@ export function createGithubAdapter(config) {
         }
       };
       withSection("");
-      const images = inputs.filter((i) => i.kind === "image").map((i) => ({ path: i.path, url: `<${i.path}>` }));
+      const images = inputs.filter((i) => i.kind === "image").map((i) => ({ path: i.path, url: `<${i.path.replace(/[<>\\]/g, "\\$&")}>` }));
       const pages = inputs.filter((i) => i.kind === "html");
       const reports = [checksAtHead(latestChecks(pr.statusCheckRollup ?? []).map(rollupCheck)), ...inputs.filter((i) => i.kind === "report").map((i) => i.text)];
 

@@ -466,6 +466,14 @@ describe("forge CLI on GitHub", { skip }, () => {
       assert.ok(!argv.some((a) => a.startsWith("pr edit")));
     });
 
+    test("an upload that saves no artifact is an error, not a refusal", () => {
+      const failed = { when: "^pr-artifact publish", stdout: "failed\t\tverification-report\t-\tcould not upload after.png: HTTP 429\n", status: 1 };
+      const { out, status, argv } = forge(["pr", "evidence", "101", notes, shot], [...ready, view(), failed, edit]);
+      assert.equal(status, 1);
+      assert.match(out, /gh pr-artifact could not publish the report: could not upload after\.png: HTTP 429/);
+      assert.ok(!argv.some((a) => a.startsWith("pr edit")));
+    });
+
     test("an image path with a space is wrapped so gh can find and rewrite it", () => {
       const spaced = join(dir, "Screen Shot 1.png");
       writeFileSync(spaced, "png");
@@ -506,9 +514,7 @@ describe("forge CLI on GitHub", { skip }, () => {
       assert.match(gone.out, /cannot read .*gone\.png: ENOENT/);
       const video = forge(["pr", "evidence", "101", join(dir, "flow.mp4")], [...ready, view()]);
       assert.match(video.out, /github takes \.md reports, \.html pages, and images as evidence/);
-      const hash = forge(["pr", "evidence", "101", join(dir, "a#b.png")], [...ready, view()]);
-      assert.match(hash.out, /gh reads # in a file path as the start of alt text/);
-      assert.deepEqual([...gone.argv, ...video.argv, ...hash.argv], []);
+      assert.deepEqual([...gone.argv, ...video.argv], []);
     });
 
     test("capabilities show artifacts only when the extension and gh are present", () => {
