@@ -44,11 +44,17 @@ if (scenario === 'slow') {
 }
 const noCi = scenario.startsWith('no-ci');
 const fail = (stderr) => { console.error(stderr); process.exit(1); };
+const ago = (seconds) => new Date(Date.now() - seconds * 1000).toISOString();
+const ciRun = (id, suite, status, conclusion, created) => ({ id, workflow_id: 20, check_suite_id: suite, event: 'pull_request', head_sha: 'head', status, conclusion, created_at: ago(created), name: 'CI', path: '.github/workflows/ci.yml', html_url: 'https://github.com/owner/repo/actions/runs/' + id });
 let value;
 if (scenario === 'graphql-rate-limited' && args[0] === 'api' && args[1] === 'graphql') {
   fail('gh: You have exceeded a secondary rate limit. Please wait a few minutes before you try again. (HTTP 403)');
 } else if (args.some(a => a.includes('query PullRequestFacts'))) {
   value = { data: { repository: { pullRequest: { headRefOid: 'head', baseRef: { target: { oid: 'base' } }, mergeable: 'MERGEABLE', mergeStateStatus: scenario === 'no-ci-blocked' ? 'BLOCKED' : 'CLEAN', reviewDecision: noCi ? null : 'APPROVED', headRefName: 'feature', baseRefName: 'main', state: 'OPEN', mergedAt: null, isDraft: false } } } };
+} else if (scenario === 'between-jobs' && args[0] === 'pr' && args[1] === 'checks') {
+  value = [{ name: 'lint', state: 'SUCCESS', bucket: 'pass', description: '', link: 'https://github.com/owner/repo/actions/runs/10/job/1', workflow: 'CI' }];
+} else if (scenario === 'cancel-in-progress' && args[0] === 'pr' && args[1] === 'checks') {
+  value = [{ name: 'test', state: 'CANCELLED', bucket: 'cancel', description: '', link: 'https://github.com/owner/repo/actions/runs/10/job/1', workflow: 'CI' }];
 } else if (args[0] === 'pr' && args[1] === 'checks') {
   if (scenario === 'no-ci-unauthorized') fail('HTTP 401: Bad credentials (https://api.github.com/graphql)');
   if (noCi) fail("no checks reported on the 'feature' branch");
@@ -95,6 +101,9 @@ if (scenario === 'graphql-rate-limited' && args[0] === 'api' && args[1] === 'gra
       { id: 30, head_sha: 'head', status: 'completed', conclusion: 'startup_failure', app: { slug: 'github-actions', name: 'GitHub Actions' }, latest_check_runs_count: 0 },
       { id: 31, head_sha: 'head', status: 'completed', conclusion: 'neutral', app: { slug: 'github-actions', name: 'GitHub Actions' }, latest_check_runs_count: 0 },
     ],
+    'between-jobs': [
+      { id: 40, head_sha: 'head', status: 'in_progress', conclusion: null, app: { slug: 'github-actions', name: 'GitHub Actions' }, latest_check_runs_count: 1 },
+    ],
     'reported-startup-pending': [
       { id: 30, head_sha: 'head', status: 'completed', conclusion: 'startup_failure', app: { slug: 'github-actions', name: 'GitHub Actions' }, latest_check_runs_count: 0 },
       { id: 31, head_sha: 'head', status: 'in_progress', conclusion: null, app: { slug: 'github-actions', name: 'GitHub Actions' }, latest_check_runs_count: 2 },
@@ -106,10 +115,18 @@ if (scenario === 'graphql-rate-limited' && args[0] === 'api' && args[1] === 'gra
     { status: 'completed', conclusion: 'success', completed_at: '2026-11-19T10:02:00Z' },
     { status: 'in_progress', conclusion: null, started_at: '2026-11-19T10:02:05Z', completed_at: null },
   ] }];
+} else if (scenario === 'between-jobs' && args.some(a => a.endsWith('/check-suites/40/check-runs?filter=latest&per_page=100'))) {
+  value = [{ total_count: 1, check_runs: [
+    { status: 'completed', conclusion: 'success', started_at: ago(65), completed_at: ago(5) },
+  ] }];
 } else if (args.some(a => a.includes('/actions/runs?head_sha=head'))) {
-  if (!['startup-current', 'no-ci-startup-current', 'no-ci-startup-superseded', 'no-ci-startup-pending', 'no-ci-startup-racing', 'no-ci-startup-neutral', 'reported-startup-pending'].includes(scenario))
+  if (!['startup-current', 'no-ci-startup-current', 'no-ci-startup-superseded', 'no-ci-startup-pending', 'no-ci-startup-racing', 'no-ci-startup-neutral', 'reported-startup-pending', 'between-jobs', 'cancel-in-progress'].includes(scenario))
     throw new Error('unexpected workflow-run lookup');
-  if (scenario === 'no-ci-startup-racing') {
+  if (scenario === 'between-jobs') {
+    value = [{ total_count: 1, workflow_runs: [ciRun(10, 40, 'in_progress', null, 70)] }];
+  } else if (scenario === 'cancel-in-progress') {
+    value = [{ total_count: 2, workflow_runs: [ciRun(11, 41, 'in_progress', null, 10), ciRun(10, 40, 'completed', 'cancelled', 70)] }];
+  } else if (scenario === 'no-ci-startup-racing') {
     value = [{ total_count: 0, workflow_runs: [] }];
   } else if (scenario === 'no-ci-startup-superseded') {
     value = [{
@@ -632,6 +649,61 @@ it(
     const result = run("reported-startup-pending", ["--status-only"]);
     expect(result.status).toBe(0);
     expect(result.stdout).toContain('"kind":"ci-pending"');
+  }
+);
+
+// The two cases below run against the port before the check-suite chain too,
+// where the first read READY and the second failing-checks.
+it(
+  "keeps waiting while an Actions suite is between two of its jobs",
+  { skip },
+  () => {
+    const result = run("between-jobs", ["--interval", "1", "--timeout", "2"]);
+    const verdicts = result.stdout
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    expect(verdicts.map((verdict) => verdict.kind)).not.toContain("READY");
+    expect(verdicts[0]).toMatchObject({
+      kind: "WAITING",
+      reason: {
+        kind: "pending-checks",
+        pending: [{ name: "GitHub Actions check suite" }],
+      },
+    });
+    expect(result.status).toBe(5);
+  }
+);
+
+it(
+  "keeps waiting on a job that cancel-in-progress cancelled while its replacement runs",
+  { skip },
+  () => {
+    const result = run("cancel-in-progress", [
+      "--interval",
+      "1",
+      "--timeout",
+      "2",
+    ]);
+    const verdicts = result.stdout
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    expect(verdicts.map((verdict) => verdict.kind)).not.toContain("BLOCKER");
+    expect(verdicts[0]).toMatchObject({
+      kind: "WAITING",
+      reason: {
+        kind: "pending-checks",
+        pending: [
+          {
+            name: "test",
+            reportedState: "CANCELLED",
+            description: "cancelled while its workflow is still running",
+          },
+        ],
+      },
+    });
+    expect(result.status).toBe(5);
   }
 );
 
