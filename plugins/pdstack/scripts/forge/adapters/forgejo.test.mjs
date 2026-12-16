@@ -87,11 +87,23 @@ describe("forge CLI on Forgejo", () => {
   });
 
   test("pr checks lists failing checks first, names Actions jobs, and links them on the server, exit 0", async () => {
-    const { out, status, web } = await forge(["pr", "checks", "1"], viewRoutes());
+    const { out, status, web } = await forge(["pr", "checks", "1"], [...viewRoutes(), top("GET", "/version", recorded("version"))]);
     assert.equal(status, 0, out);
     assert.match(out, /checks: "2 passed, 1 failed, 3 total"/);
     assert.match(out, new RegExp(`^  test \\(pull_request\\),"",fail,"${escape(web)}/forge/fixture/actions/runs/1/jobs/1"$`, "m"));
     assert.doesNotMatch(out, /ci\/manual/);
+  });
+
+  test("pr checks with a failing check hints --logs only on a server that serves job logs", async () => {
+    for (const full of [[], ["--full"]]) {
+      const v17 = await forge(["pr", "checks", "1", ...full], [...viewRoutes(), top("GET", "/version", recorded("version"))]);
+      assert.equal(v17.status, 0, v17.out);
+      assert.match(v17.out, /^ {2}forge pr checks 1 --logs$/m);
+      const v15 = await forge(["pr", "checks", "1", ...full], [...viewRoutes(), top("GET", "/version", recorded("version", undefined, "forgejo15"))]);
+      assert.equal(v15.status, 0, v15.out);
+      assert.doesNotMatch(v15.out, /--logs/);
+      assert.match(v15.out, /^ {2}Open the failing check's link from forge pr checks 1 --full$/m);
+    }
   });
 
   test("pr checks --logs on Forgejo 17 prints the failed Actions job's log", async () => {

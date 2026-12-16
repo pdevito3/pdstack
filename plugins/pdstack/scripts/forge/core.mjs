@@ -211,7 +211,7 @@ export const VERBS = {
     positionals: [num("number")],
     options: { logs: flag },
     needs: (args) => (args.logs ? ["ciLogs"] : []),
-    render(result, { number, full }) {
+    render(result, { number, full, capabilities }) {
       const order = { fail: 0, pending: 1, cancel: 2, skip: 3, pass: 4 };
       const shown = [...result.checks].sort((a, b) => order[a.bucket] - order[b.bucket]).filter((c) => full || c.bucket !== "pass");
       const blocks = [encode({ number, checks: formatChecks(summarizeChecks(result.checks)) })];
@@ -220,7 +220,7 @@ export const VERBS = {
       const failing = result.checks.some((c) => c.bucket === "fail");
       return {
         blocks,
-        hints: result.checks.length === 0 ? [`Workflows can still be queued, so run forge pr checks ${number} again in a minute`] : failing && !result.logs ? [`forge pr checks ${number} --logs`] : [],
+        hints: result.checks.length === 0 ? [`Workflows can still be queued, so run forge pr checks ${number} again in a minute`] : failing && !result.logs ? [capabilities.ciLogs ? `forge pr checks ${number} --logs` : `Open the failing check's link from forge pr checks ${number} --full`] : [],
       };
     },
   },
