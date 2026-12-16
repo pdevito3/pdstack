@@ -1,5 +1,3 @@
-// Starts and stops the disposable Forgejo servers in compose.yaml, and makes
-// the admin user and a token on each. Used by live.mjs and record.mjs.
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
@@ -8,7 +6,7 @@ const COMPOSE = fileURLToPath(new URL("./compose.yaml", import.meta.url));
 export const SERVERS = { forgejo17: { port: 3017, version: "17.0.3" }, forgejo15: { port: 3015, version: "15.0.13" } };
 export const USER = "forge";
 
-function compose(args, env = {}) {
+function compose(args, env = { RUNNER_SECRET: "unregistered" }) {
   const result = spawnSync("docker", ["compose", "-f", COMPOSE, ...args], { encoding: "utf8", env: { ...process.env, ...env } });
   if (result.status !== 0) throw new Error(`docker compose ${args.join(" ")} failed:\n${result.stderr}`);
   return result.stdout.trim();
@@ -20,7 +18,6 @@ export function dockerAvailable() {
   return spawnSync("docker", ["compose", "version"], { encoding: "utf8" }).status === 0 && spawnSync("docker", ["info"], { encoding: "utf8" }).status === 0;
 }
 
-/** Starts both servers and the runner, and returns { forgejo17: { web, token }, forgejo15: { web, token } }. */
 export function start() {
   compose(["up", "-d", "--wait", "forgejo17", "forgejo15"]);
   const secret = randomBytes(20).toString("hex");

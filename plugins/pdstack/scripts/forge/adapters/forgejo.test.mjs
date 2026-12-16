@@ -26,7 +26,6 @@ const viewRoutes = (pull = recorded("pull.open")) => [
   at("GET", `/commits/${pull.body.head.sha}/status`, recorded("status")),
 ];
 
-/** Runs forge in a fresh checkout against a fake Forgejo that serves routes. */
 async function forge(argv, routes, { checkoutOptions, env, input, cwd } = {}) {
   const fake = await fakeForgejo(routes);
   try {

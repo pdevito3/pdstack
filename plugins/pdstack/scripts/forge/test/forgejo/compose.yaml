@@ -1,6 +1,3 @@
-# Disposable Forgejo servers for live.mjs and record.mjs, which start them
-# through server.mjs. Each server keeps its data inside its container, so
-# `docker compose down` deletes everything. Ports bind to 127.0.0.1 only.
 name: forge-forgejo-live
 
 x-forgejo: &forgejo
@@ -22,7 +19,6 @@ services:
       FORGEJO__server__OFFLINE_MODE: "true"
       FORGEJO__server__ROOT_URL: http://localhost:3017/
 
-  # 15 LTS has no Actions job or log API, so the adapter reads CI from commit statuses only.
   forgejo15:
     <<: *forgejo
     image: codeberg.org/forgejo/forgejo:15.0.13
@@ -31,8 +27,7 @@ services:
       <<: *env
       FORGEJO__server__ROOT_URL: http://localhost:3015/
 
-  # Runs Actions jobs for forgejo17 on the runner's own shell (label debian:host),
-  # with no Docker socket. server.mjs registers the secret on the server first.
+  # A <name>:host label runs jobs in the runner's own shell, so it needs no Docker socket.
   runner:
     image: code.forgejo.org/forgejo/runner:11.3.1
     depends_on:
@@ -40,7 +35,7 @@ services:
         condition: service_healthy
     restart: on-failure
     environment:
-      RUNNER_SECRET: ${RUNNER_SECRET:-}
+      RUNNER_SECRET: ${RUNNER_SECRET:?server.mjs start registers the runner secret and passes it}
     entrypoint:
       - sh
       - -c

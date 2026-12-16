@@ -1,5 +1,3 @@
-// The PR body section that holds verification evidence. Every adapter that
-// publishes into the body writes this section, and each run replaces it whole.
 import { basename, extname } from "node:path";
 
 export const EVIDENCE_START = "<!-- forge:evidence -->";
@@ -13,10 +11,7 @@ export function evidenceKind(path) {
   return ext === ".md" ? "report" : IMAGE.has(ext) ? "image" : "file";
 }
 
-/**
- * @param {{ head: string, reports: string[], uploads: { path: string, url: string }[] }} evidence
- *   reports holds the text of each Markdown file, uploads each other file with its forge URL.
- */
+/** @param {{ head: string, reports: string[], uploads: { path: string, url: string }[] }} evidence */
 export function evidenceSection({ head, reports, uploads }) {
   const images = uploads.filter((u) => evidenceKind(u.path) === "image").map((u) => `![${basename(u.path)}](${u.url})`);
   const files = uploads.filter((u) => evidenceKind(u.path) === "file").map((u) => `- [${basename(u.path)}](${u.url})`);
@@ -24,7 +19,6 @@ export function evidenceSection({ head, reports, uploads }) {
   return [EVIDENCE_START, parts.filter(Boolean).join("\n\n"), EVIDENCE_END].join("\n");
 }
 
-/** Replaces the evidence section of body, or appends it when the body has none. */
 export function withEvidenceSection(body, section) {
   const start = body.indexOf(EVIDENCE_START);
   if (start < 0) return `${body.trimEnd()}\n\n${section}\n`;

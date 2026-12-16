@@ -1,5 +1,3 @@
-// A Forgejo stand-in for unit tests: serves the responses record.mjs captured
-// from a real server, by route, and records each request it gets.
 import { execFile } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -10,15 +8,15 @@ const RECORDED_WEB = "http://localhost:3017";
 
 export const FIXTURES = JSON.parse(readFileSync(new URL("./fixtures.json", import.meta.url), "utf8"));
 
-/** A recorded response by name, with body changes merged into an object body. */
 export function recorded(name, changes, server = "forgejo17") {
   const { status, body } = FIXTURES[server][name];
   return { status, body: changes === undefined ? body : Array.isArray(body) ? changes : { ...body, ...changes } };
 }
 
 /**
- * routes: [method, path regex, response or (request) => response] in order; the
- * first match answers. A response is { status, body } or a list served in turn.
+ * @typedef {{ status: number, body: unknown }} Reply
+ * @typedef {[method: string, path: RegExp, answer: Reply | Reply[] | ((call: object) => Reply)]} Route
+ * @param {Route[]} routes
  */
 export async function fakeForgejo(routes) {
   const calls = [];
@@ -53,7 +51,6 @@ export async function fakeForgejo(routes) {
 
 const run = promisify(execFile);
 
-/** A git checkout whose origin is owner/repo on the fake server, with the forge key set to forgejo. */
 export function checkout(root, fake, { origin = "forge/fixture", upstream, branch = "main", config = true } = {}) {
   const dir = mkdtempSync(join(root, "repo-"));
   const git = (...args) => run("git", ["-C", dir, ...args]);
