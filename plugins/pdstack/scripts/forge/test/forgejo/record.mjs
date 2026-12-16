@@ -142,6 +142,11 @@ async function record17(server) {
   await keep("protection", "GET", `${at}/branch_protections/main`);
   await keep("branch.missing", "GET", `${at}/branches/nope`);
   await keep("pull.missing", "GET", `${at}/pulls/99`);
+  await keep("issue.close.blocked", "PATCH", `${at}/issues/${blocked}`, { state: "closed" });
+  await call("POST", `${at}/issues/1/dependencies`, { owner: USER, repo, index: out["issue.blocker"].body.number });
+  await keep("pull.close.blocked", "PATCH", `${at}/pulls/1`, { state: "closed" });
+  await keep("assets", "GET", `${at}/issues/1/assets`);
+  await keep("asset.delete", "DELETE", `${at}/issues/1/assets/${out["asset.create"].body.id}`);
   rmSync(work.dir, { recursive: true, force: true });
   return out;
 }
