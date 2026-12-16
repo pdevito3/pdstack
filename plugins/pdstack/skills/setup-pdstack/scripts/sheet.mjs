@@ -32,8 +32,8 @@ export function decodeSheet(bytes) {
   } catch {
     return null;
   }
-  text = text.replace(/\n+$/, "");
-  const lines = text.split("\n").map((line) => line.replace(/\r$/, ""));
+  const lines = text.split(/\r?\n/);
+  while (lines.length > 1 && lines.at(-1) === "") lines.pop();
   lines[0] = lines[0].replace(/^﻿/, "");
   return lines;
 }

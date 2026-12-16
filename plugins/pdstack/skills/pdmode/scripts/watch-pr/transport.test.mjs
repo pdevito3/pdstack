@@ -44,9 +44,17 @@ if (scenario === 'slow') {
 }
 const noCi = scenario.startsWith('no-ci');
 const fail = (stderr) => { console.error(stderr); process.exit(1); };
+const ago = (seconds) => new Date(Date.now() - seconds * 1000).toISOString();
+const ciRun = (id, suite, status, conclusion, created) => ({ id, workflow_id: 20, check_suite_id: suite, event: 'pull_request', head_sha: 'head', status, conclusion, created_at: ago(created), name: 'CI', path: '.github/workflows/ci.yml', html_url: 'https://github.com/owner/repo/actions/runs/' + id });
 let value;
-if (args.some(a => a.includes('query PullRequestFacts'))) {
+if (scenario === 'graphql-rate-limited' && args[0] === 'api' && args[1] === 'graphql') {
+  fail('gh: You have exceeded a secondary rate limit. Please wait a few minutes before you try again. (HTTP 403)');
+} else if (args.some(a => a.includes('query PullRequestFacts'))) {
   value = { data: { repository: { pullRequest: { headRefOid: 'head', baseRef: { target: { oid: 'base' } }, mergeable: 'MERGEABLE', mergeStateStatus: scenario === 'no-ci-blocked' ? 'BLOCKED' : 'CLEAN', reviewDecision: noCi ? null : 'APPROVED', headRefName: 'feature', baseRefName: 'main', state: 'OPEN', mergedAt: null, isDraft: false } } } };
+} else if (scenario === 'between-jobs' && args[0] === 'pr' && args[1] === 'checks') {
+  value = [{ name: 'lint', state: 'SUCCESS', bucket: 'pass', description: '', link: 'https://github.com/owner/repo/actions/runs/10/job/1', workflow: 'CI' }];
+} else if (scenario === 'cancel-in-progress' && args[0] === 'pr' && args[1] === 'checks') {
+  value = [{ name: 'test', state: 'CANCELLED', bucket: 'cancel', description: '', link: 'https://github.com/owner/repo/actions/runs/10/job/1', workflow: 'CI' }];
 } else if (args[0] === 'pr' && args[1] === 'checks') {
   if (scenario === 'no-ci-unauthorized') fail('HTTP 401: Bad credentials (https://api.github.com/graphql)');
   if (noCi) fail("no checks reported on the 'feature' branch");
@@ -55,24 +63,187 @@ if (args.some(a => a.includes('query PullRequestFacts'))) {
   if (scenario === 'no-ci-rollup-fails') fail('HTTP 502: Bad Gateway (https://api.github.com/graphql)');
   value = { data: { repository: { pullRequest: { commits: { nodes: [{ commit: { oid: 'head', statusCheckRollup: null } }] } } } } };
 } else if (args.some(a => a.endsWith('/check-suites?per_page=100'))) {
+  if (scenario === 'unsupported-gh') fail('unknown flag: --slurp');
   if (scenario === 'no-ci-suites-fail') fail('HTTP 403: check suites unavailable');
   if (!args.includes('--paginate') || !args.includes('--slurp')) fail('fixture serves only paginated, slurped check suites');
   const suites = {
     'no-ci-owner-approval': [{ head_sha: 'head', status: 'completed', conclusion: 'action_required', app: { slug: 'github-actions' }, latest_check_runs_count: 0 }],
     'no-ci-idle-app': [{ head_sha: 'head', status: 'queued', conclusion: null, app: { slug: 'claude' }, latest_check_runs_count: 0 }],
     'superseded-beside-reported': [
-      { head_sha: 'head', status: 'completed', conclusion: 'cancelled', app: { slug: 'github-actions', name: 'GitHub Actions' }, latest_check_runs_count: 3 },
-      { head_sha: 'head', status: 'completed', conclusion: 'cancelled', app: { slug: 'github-actions', name: 'GitHub Actions' }, latest_check_runs_count: 0 },
-      { head_sha: 'head', status: 'completed', conclusion: 'failure', app: { slug: 'github-actions', name: 'GitHub Actions' }, latest_check_runs_count: 1 },
-      { head_sha: 'head', status: 'completed', conclusion: 'success', app: { slug: 'github-actions', name: 'GitHub Actions' }, latest_check_runs_count: 3 },
+      { id: 30, head_sha: 'head', status: 'completed', conclusion: 'cancelled', app: { slug: 'github-actions', name: 'GitHub Actions' }, latest_check_runs_count: 3 },
+      { id: 31, head_sha: 'head', status: 'completed', conclusion: 'cancelled', app: { slug: 'github-actions', name: 'GitHub Actions' }, latest_check_runs_count: 0 },
+      { id: 32, head_sha: 'head', status: 'completed', conclusion: 'failure', app: { slug: 'github-actions', name: 'GitHub Actions' }, latest_check_runs_count: 1 },
+      { id: 33, head_sha: 'head', status: 'completed', conclusion: 'success', app: { slug: 'github-actions', name: 'GitHub Actions' }, latest_check_runs_count: 3 },
     ],
     'gated-beside-reported': [
       { head_sha: 'head', status: 'completed', conclusion: 'action_required', app: { slug: 'github-actions', name: 'GitHub Actions' }, latest_check_runs_count: 0 },
       { head_sha: 'head', status: 'completed', conclusion: 'action_required', app: { slug: 'github-actions', name: 'GitHub Actions' }, latest_check_runs_count: 0 },
       { head_sha: 'head', status: 'completed', conclusion: 'success', app: { slug: 'microsoft-github-policy-service', name: 'Microsoft GitHub Policy Service' }, latest_check_runs_count: 1 },
     ],
+    'startup-current': [
+      { id: 30, head_sha: 'head', status: 'completed', conclusion: 'startup_failure', app: { slug: 'github-actions', name: 'GitHub Actions' }, latest_check_runs_count: 0 },
+    ],
+    'no-ci-startup-current': [
+      { id: 30, head_sha: 'head', status: 'completed', conclusion: 'startup_failure', app: { slug: 'github-actions', name: 'GitHub Actions' }, latest_check_runs_count: 0 },
+    ],
+    'no-ci-startup-superseded': [
+      { id: 31, head_sha: 'head', status: 'completed', conclusion: 'startup_failure', app: { slug: 'github-actions', name: 'GitHub Actions' }, latest_check_runs_count: 0 },
+      { id: 33, head_sha: 'head', status: 'completed', conclusion: 'success', app: { slug: 'github-actions', name: 'GitHub Actions' }, latest_check_runs_count: 0 },
+    ],
+    'no-ci-startup-pending': [
+      { id: 30, head_sha: 'head', status: 'completed', conclusion: 'startup_failure', app: { slug: 'github-actions', name: 'GitHub Actions' }, latest_check_runs_count: 0 },
+      { id: 31, head_sha: 'head', status: 'in_progress', conclusion: null, app: { slug: 'github-actions', name: 'GitHub Actions' }, latest_check_runs_count: 0 },
+    ],
+    'no-ci-startup-racing': [
+      { id: 31, head_sha: 'head', status: 'completed', conclusion: 'startup_failure', app: { slug: 'github-actions', name: 'GitHub Actions' }, latest_check_runs_count: 0 },
+    ],
+    'no-ci-startup-neutral': [
+      { id: 30, head_sha: 'head', status: 'completed', conclusion: 'startup_failure', app: { slug: 'github-actions', name: 'GitHub Actions' }, latest_check_runs_count: 0 },
+      { id: 31, head_sha: 'head', status: 'completed', conclusion: 'neutral', app: { slug: 'github-actions', name: 'GitHub Actions' }, latest_check_runs_count: 0 },
+    ],
+    'between-jobs': [
+      { id: 40, head_sha: 'head', status: 'in_progress', conclusion: null, app: { slug: 'github-actions', name: 'GitHub Actions' }, latest_check_runs_count: 1 },
+    ],
+    'reported-startup-pending': [
+      { id: 30, head_sha: 'head', status: 'completed', conclusion: 'startup_failure', app: { slug: 'github-actions', name: 'GitHub Actions' }, latest_check_runs_count: 0 },
+      { id: 31, head_sha: 'head', status: 'in_progress', conclusion: null, app: { slug: 'github-actions', name: 'GitHub Actions' }, latest_check_runs_count: 2 },
+    ],
   }[scenario] ?? [];
   value = [{ total_count: suites.length, check_suites: suites }];
+} else if (scenario === 'reported-startup-pending' && args.some(a => a.endsWith('/check-suites/31/check-runs?filter=latest&per_page=100'))) {
+  value = [{ total_count: 2, check_runs: [
+    { status: 'completed', conclusion: 'success', completed_at: '2026-11-19T10:02:00Z' },
+    { status: 'in_progress', conclusion: null, started_at: '2026-11-19T10:02:05Z', completed_at: null },
+  ] }];
+} else if (scenario === 'between-jobs' && args.some(a => a.endsWith('/check-suites/40/check-runs?filter=latest&per_page=100'))) {
+  value = [{ total_count: 1, check_runs: [
+    { status: 'completed', conclusion: 'success', started_at: ago(65), completed_at: ago(5) },
+  ] }];
+} else if (args.some(a => a.includes('/actions/runs?head_sha=head'))) {
+  if (!['startup-current', 'no-ci-startup-current', 'no-ci-startup-superseded', 'no-ci-startup-pending', 'no-ci-startup-racing', 'no-ci-startup-neutral', 'reported-startup-pending', 'between-jobs', 'cancel-in-progress'].includes(scenario))
+    throw new Error('unexpected workflow-run lookup');
+  if (scenario === 'between-jobs') {
+    value = [{ total_count: 1, workflow_runs: [ciRun(10, 40, 'in_progress', null, 70)] }];
+  } else if (scenario === 'cancel-in-progress') {
+    value = [{ total_count: 2, workflow_runs: [ciRun(11, 41, 'in_progress', null, 10), ciRun(10, 40, 'completed', 'cancelled', 70)] }];
+  } else if (scenario === 'no-ci-startup-racing') {
+    value = [{ total_count: 0, workflow_runs: [] }];
+  } else if (scenario === 'no-ci-startup-superseded') {
+    value = [{
+      total_count: 3,
+      workflow_runs: [
+        {
+          id: 99,
+          workflow_id: 99,
+          check_suite_id: 999,
+          event: 'pull_request',
+          head_sha: 'head',
+          status: 'completed',
+          conclusion: 'success',
+          created_at: '2026-11-19T10:02:00Z',
+          name: 'Unrelated',
+          html_url: 'https://github.com/owner/repo/actions/runs/99',
+        },
+        {
+          id: 11,
+          workflow_id: 20,
+          check_suite_id: 33,
+          event: 'pull_request',
+          head_sha: 'head',
+          status: 'completed',
+          conclusion: 'success',
+          created_at: '2026-11-19T10:01:00Z',
+          name: 'CI',
+          html_url: 'https://github.com/owner/repo/actions/runs/11',
+        },
+        {
+          id: 10,
+          workflow_id: 20,
+          check_suite_id: 31,
+          event: 'pull_request',
+          head_sha: 'head',
+          status: 'completed',
+          conclusion: 'startup_failure',
+          created_at: '2026-11-19T10:00:00Z',
+          name: 'CI',
+          html_url: 'https://github.com/owner/repo/actions/runs/10',
+        },
+      ],
+    }];
+  } else if (scenario === 'no-ci-startup-pending' || scenario === 'reported-startup-pending') {
+    value = [{
+      total_count: 2,
+      workflow_runs: [{
+        id: 11,
+        workflow_id: 20,
+        check_suite_id: 31,
+        event: 'pull_request',
+        head_sha: 'head',
+        status: 'in_progress',
+        conclusion: null,
+        created_at: '2026-11-19T10:01:00Z',
+        name: 'CI',
+        html_url: 'https://github.com/owner/repo/actions/runs/11',
+      }, {
+        id: 10,
+        workflow_id: 20,
+        check_suite_id: 30,
+        event: 'pull_request',
+        head_sha: 'head',
+        status: 'completed',
+        conclusion: 'startup_failure',
+        created_at: '2026-11-19T10:00:00Z',
+        name: 'CI',
+        html_url: 'https://github.com/owner/repo/actions/runs/10',
+      }],
+    }];
+  } else if (scenario === 'no-ci-startup-neutral') {
+    value = [{
+      total_count: 2,
+      workflow_runs: [
+        {
+          id: 11,
+          workflow_id: 20,
+          check_suite_id: 31,
+          event: 'pull_request',
+          head_sha: 'head',
+          status: 'completed',
+          conclusion: 'neutral',
+          created_at: '2026-11-19T10:01:00Z',
+          name: 'CI',
+          html_url: 'https://github.com/owner/repo/actions/runs/11',
+        },
+        {
+          id: 10,
+          workflow_id: 20,
+          check_suite_id: 30,
+          event: 'pull_request',
+          head_sha: 'head',
+          status: 'completed',
+          conclusion: 'startup_failure',
+          created_at: '2026-11-19T10:00:00Z',
+          name: 'CI',
+          html_url: 'https://github.com/owner/repo/actions/runs/10',
+        },
+      ],
+    }];
+  } else {
+  value = [{
+    total_count: 1,
+    workflow_runs: [{
+      id: 10,
+      workflow_id: 20,
+      check_suite_id: 30,
+      event: 'pull_request',
+      head_sha: 'head',
+      status: 'completed',
+      conclusion: 'startup_failure',
+      created_at: '2026-11-19T10:00:00Z',
+      name: 'CI',
+      html_url: 'https://github.com/owner/repo/actions/runs/10',
+    }],
+  }];
+  }
 } else if (noCi && args.some(a => a.includes('query PrCommitStatuses'))) {
   value = { data: { repository: { pullRequest: { commits: { nodes: [{ commit: { oid: 'head', statusCheckRollup: null } }] } } } } };
 } else if (args[0] === 'pr' && args[1] === 'list') {
@@ -313,10 +484,12 @@ it(
           kind: "ci-failing",
           failed: [
             {
+              source: "check-suites",
               name: "GitHub Actions check suite",
               reportedState: "ACTION_REQUIRED",
             },
             {
+              source: "check-suites",
               name: "GitHub Actions check suite",
               reportedState: "ACTION_REQUIRED",
             },
@@ -327,9 +500,43 @@ it(
   }
 );
 
-// Replays the shape of grafana/grafana#138293 as read on 2026-11-19: every
-// reported check passed, and a cancelled run that a later run replaced still
-// had its suite on the head.
+it("stops on the first suite read when gh lacks --slurp", { skip }, () => {
+  const result = run("unsupported-gh", ["--timeout", "2"]);
+  expect(result.status).toBe(7);
+  expect(JSON.parse(result.stdout.trim())).toMatchObject({
+    kind: "BLOCKER",
+    blocker: {
+      failures: 1,
+      failure: {
+        kind: "unsupported-gh",
+        retryable: false,
+        detail: expect.stringContaining("Upgrade GitHub CLI to 2.48"),
+      },
+    },
+  });
+  expect(result.calls.filter((args) => args.includes("--slurp"))).toHaveLength(
+    1
+  );
+  const pretty = run("unsupported-gh", ["--timeout", "2", "--pretty"]);
+  expect(pretty.stdout).toContain("action=upgrade GitHub CLI");
+});
+
+it(
+  "still retries a GraphQL 403 that can clear, such as a secondary rate limit",
+  { skip },
+  () => {
+    const result = run("graphql-rate-limited", ["--timeout", "2"]);
+    expect(result.status).toBe(5);
+    expect(JSON.parse(result.stdout.trim().split("\n")[0])).toMatchObject({
+      kind: "RETRY",
+      failure: { kind: "command-exit", retryable: true },
+    });
+  }
+);
+
+// Replays the shape of grafana/grafana#138293 and #138385: every reported
+// check passed, and a cancelled run (even with zero check runs) does not
+// trigger a workflow-run lookup or block readiness.
 it(
   "reports ready beside a cancelled or failed run that a later run replaced",
   { skip },
@@ -340,6 +547,161 @@ it(
     ]);
     expect(result.status).toBe(0);
     expect(JSON.parse(result.stdout.trim())).toMatchObject({ kind: "READY" });
+    expect(
+      result.calls.some((args) =>
+        args.some((arg) => arg.includes("/actions/runs?head_sha=head"))
+      )
+    ).toBe(false);
+  }
+);
+
+it(
+  "blocks on a current startup failure with no reported check runs",
+  { skip },
+  () => {
+    const result = run("startup-current", ["--max-query-errors", "1"]);
+    expect(result.status).toBe(4);
+    expect(JSON.parse(result.stdout.trim())).toMatchObject({
+      kind: "BLOCKER",
+      blocker: {
+        kind: "failing-checks",
+        ci: { failed: [{ reportedState: "STARTUP_FAILURE" }] },
+      },
+    });
+    expect(
+      result.calls.some((args) =>
+        args.some((arg) => arg.includes("/actions/runs?head_sha=head"))
+      )
+    ).toBe(true);
+  }
+);
+
+it(
+  "blocks on a current startup failure with no checks and does not duplicate it",
+  { skip },
+  () => {
+    const result = run("no-ci-startup-current", ["--max-query-errors", "1"]);
+    expect(result.status).toBe(4);
+    expect(JSON.parse(result.stdout.trim())).toMatchObject({
+      kind: "BLOCKER",
+      blocker: {
+        kind: "failing-checks",
+        ci: { failed: [{ reportedState: "STARTUP_FAILURE" }] },
+      },
+    });
+    expect(JSON.parse(result.stdout.trim()).blocker.ci.failed).toHaveLength(1);
+  }
+);
+
+it(
+  "clears no-checks only for a same-identity success and ignores unrelated success",
+  { skip },
+  () => {
+    const result = run("no-ci-startup-superseded", [
+      "--status-only",
+      "--max-query-errors",
+      "1",
+    ]);
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout.trim())).toMatchObject({
+      kind: "STATUS",
+      rows: [{ ci: { kind: "ci-unreported" } }],
+    });
+  }
+);
+
+it("keeps a no-checks pending successor blocked", { skip }, () => {
+  const result = run("no-ci-startup-pending", ["--status-only"]);
+  expect(result.status).toBe(0);
+  expect(JSON.parse(result.stdout.trim())).toMatchObject({
+    kind: "STATUS",
+    rows: [{ ci: { kind: "ci-pending" } }],
+  });
+});
+
+it(
+  "fails closed on no-checks workflow evidence that is racing or unavailable",
+  { skip },
+  () => {
+    const result = run("no-ci-startup-racing", ["--max-query-errors", "1"]);
+    expect(result.status).toBe(7);
+    expect(JSON.parse(result.stdout.trim())).toMatchObject({
+      kind: "BLOCKER",
+      blocker: { kind: "status-query" },
+    });
+  }
+);
+
+it(
+  "keeps a no-checks startup failure beside a later neutral run",
+  { skip },
+  () => {
+    const result = run("no-ci-startup-neutral", ["--max-query-errors", "1"]);
+    expect(result.status).toBe(4);
+    expect(result.stdout).toContain("STARTUP_FAILURE");
+  }
+);
+
+it(
+  "keeps a newer pending workflow visible when its suite count is stale",
+  { skip },
+  () => {
+    const result = run("reported-startup-pending", ["--status-only"]);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('"kind":"ci-pending"');
+  }
+);
+
+it(
+  "keeps waiting while an Actions suite is between two of its jobs",
+  { skip },
+  () => {
+    const result = run("between-jobs", ["--interval", "1", "--timeout", "2"]);
+    const verdicts = result.stdout
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    expect(verdicts.map((verdict) => verdict.kind)).not.toContain("READY");
+    expect(verdicts[0]).toMatchObject({
+      kind: "WAITING",
+      reason: {
+        kind: "pending-checks",
+        pending: [{ name: "GitHub Actions check suite" }],
+      },
+    });
+    expect(result.status).toBe(5);
+  }
+);
+
+it(
+  "keeps waiting on a job that cancel-in-progress cancelled while its replacement runs",
+  { skip },
+  () => {
+    const result = run("cancel-in-progress", [
+      "--interval",
+      "1",
+      "--timeout",
+      "2",
+    ]);
+    const verdicts = result.stdout
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    expect(verdicts.map((verdict) => verdict.kind)).not.toContain("BLOCKER");
+    expect(verdicts[0]).toMatchObject({
+      kind: "WAITING",
+      reason: {
+        kind: "pending-checks",
+        pending: [
+          {
+            name: "test",
+            reportedState: "CANCELLED",
+            description: "cancelled while its workflow is still running",
+          },
+        ],
+      },
+    });
+    expect(result.status).toBe(5);
   }
 );
 

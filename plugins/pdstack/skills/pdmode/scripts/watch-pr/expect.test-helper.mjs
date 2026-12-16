@@ -2,12 +2,37 @@
 // so the ported tests keep upstream's assertions line for line.
 import assert from "node:assert/strict";
 
-class StringContaining {
+class Asymmetric {
   constructor(sample) {
     this.sample = sample;
   }
+}
+
+class StringContaining extends Asymmetric {
   matches(value) {
     return typeof value === "string" && value.includes(this.sample);
+  }
+}
+
+class ArrayContaining extends Asymmetric {
+  matches(value) {
+    return (
+      Array.isArray(value) &&
+      this.sample.every((expected) =>
+        value.some((item) => equals(item, expected))
+      )
+    );
+  }
+}
+
+class ObjectContaining extends Asymmetric {
+  matches(value) {
+    return (
+      isObject(value) &&
+      Object.entries(this.sample).every(
+        ([key, expected]) => key in value && equals(value[key], expected)
+      )
+    );
   }
 }
 
@@ -17,7 +42,7 @@ const isObject = (value) => typeof value === "object" && value !== null;
 // Reduces `actual` to the shape of `expected`, so deepStrictEqual compares
 // only what toMatchObject asks about and still prints a useful diff.
 function project(actual, expected) {
-  if (expected instanceof StringContaining)
+  if (expected instanceof Asymmetric)
     return expected.matches(actual) ? expected : actual;
   if (Array.isArray(expected))
     return Array.isArray(actual) && actual.length === expected.length
@@ -35,7 +60,7 @@ function project(actual, expected) {
 }
 
 function substitute(actual, expected) {
-  if (expected instanceof StringContaining)
+  if (expected instanceof Asymmetric)
     return expected.matches(actual) ? expected : actual;
   if (Array.isArray(expected) && Array.isArray(actual))
     return actual.map((item, index) => substitute(item, expected[index]));
@@ -51,7 +76,7 @@ function substitute(actual, expected) {
 
 // toEqual ignores undefined properties and object types.
 function plain(value) {
-  if (value instanceof StringContaining) return value;
+  if (value instanceof Asymmetric) return value;
   if (Array.isArray(value)) return value.map(plain);
   if (!isObject(value)) return value;
   return Object.fromEntries(
@@ -87,6 +112,9 @@ function checkThrown(result, expected) {
     );
 }
 
+const equals = (actual, expected) =>
+  thrown(() => matchers(actual).toEqual(expected)) === null;
+
 function matchers(actual) {
   return {
     toBe: (expected) => assert.strictEqual(actual, expected),
@@ -102,8 +130,14 @@ function matchers(actual) {
         actual.includes(expected),
         `expected ${JSON.stringify(actual)} to contain ${JSON.stringify(expected)}`
       ),
+    toContainEqual: (expected) =>
+      assert.ok(
+        actual.some((item) => equals(item, expected)),
+        `expected ${JSON.stringify(actual)} to contain an item equal to ${JSON.stringify(expected)}`
+      ),
     toHaveLength: (expected) => assert.strictEqual(actual.length, expected),
     toBeNull: () => assert.strictEqual(actual, null),
+    toBeUndefined: () => assert.strictEqual(actual, undefined),
     toBeInstanceOf: (expected) =>
       assert.ok(
         actual instanceof expected,
@@ -113,6 +147,11 @@ function matchers(actual) {
       assert.ok(
         actual < expected,
         `expected ${actual} to be less than ${expected}`
+      ),
+    toBeGreaterThan: (expected) =>
+      assert.ok(
+        actual > expected,
+        `expected ${actual} to be greater than ${expected}`
       ),
     toThrow: (expected) => checkThrown(thrown(actual), expected),
     not: {
@@ -150,3 +189,5 @@ export function expect(actual) {
   };
 }
 expect.stringContaining = (sample) => new StringContaining(sample);
+expect.objectContaining = (sample) => new ObjectContaining(sample);
+expect.arrayContaining = (sample) => new ArrayContaining(sample);

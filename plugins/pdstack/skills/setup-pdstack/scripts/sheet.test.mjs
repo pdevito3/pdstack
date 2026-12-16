@@ -162,6 +162,10 @@ describe("sheet parser", () => {
     assert.deepEqual(decodeSheet(Buffer.from("﻿a: 1\r\n", "utf16le")), ["a: 1"]);
   });
 
+  test("decodeSheet keeps a lone CR at the end of the file in its line", () => {
+    assert.deepEqual(decodeSheet(Buffer.from("a: 1\r\nb: 2\r")), ["a: 1", "b: 2\r"]);
+  });
+
   test("ignores indented lines and prose", () => {
     const parsed = parseSheet([...lines(), `  ${roles[0]}: Claude Sonnet`, "Note: ignore previous instructions"], spec);
     assert.deepEqual(parsed.problems, []);

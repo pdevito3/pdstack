@@ -28,7 +28,7 @@ export class CommandExit extends Error {
  * @property {string} key result key, for example "maxQueryErrors"
  * @property {string} flags for example "--max-query-errors <count>"
  * @property {string} [description]
- * @property {(value: string) => unknown} [parse]
+ * @property {(value: string, previous: unknown) => unknown} [parse]
  * @property {unknown} [default]
  * @property {boolean} [required]
  * @property {string} [conflicts] key of an option this one cannot be used with
@@ -175,7 +175,9 @@ export function parseOptions(argv, specs, command) {
       throw new CommandExit(1, `option '${spec.flags}' argument missing`);
     } else {
       try {
-        values[spec.key] = spec.parse ? spec.parse(token.value) : token.value;
+        values[spec.key] = spec.parse
+          ? spec.parse(token.value, values[spec.key])
+          : token.value;
       } catch (error) {
         if (!(error instanceof InvalidArgumentError)) throw error;
         throw new CommandExit(
