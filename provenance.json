@@ -355,16 +355,16 @@
     "plugins/pdstack/skills/pdstack-help/references/recipes.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-help/references/recipes.md",
-      "sha": "22b5e137e945cb65dd29dac5fc703c13d83a00aa",
+      "sha": "71e07983b4d5682ebbcc652fb059de6f2b6ec84a",
       "status": "modified",
       "why": "Points /bro to wait-what."
     },
     "plugins/pdstack/skills/pdstack-help/SKILL.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-help/SKILL.md",
-      "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
+      "sha": "71e07983b4d5682ebbcc652fb059de6f2b6ec84a",
       "status": "modified",
-      "why": "Points /bro to wait-what, names writing-for-agents in place of plugin-dev:skill-development, and adds the merge-risk, show-me, and ablate rows to the skill table and its sentence to the review bullets. Links the model and routing questions to setup-pdstack's inline Other runtimes section in place of `references/runtimes.md`, which pdstack does not copy. Says that the router Playbooks section lists the playbooks by name, because the shorter router no longer says when each applies. Keeps the Codex mapping in the runtime paragraph, names its Plugin hooks section, and drops the Pi mapping and the `session hook: off` sentence, because pdstack ships only the Claude Code and Codex adapters and no session hook. Keep pdstack current gives the Codex update commands, because Codex runs a cached copy that `codex plugin add` refreshes. Names the Wayfinder playbook beside Multi-phase plan. Adds Keep pdstack current and how to run a named skill."
+      "why": "Points /bro to wait-what, names writing-for-agents in place of plugin-dev:skill-development, and adds the merge-risk, show-me, and ablate rows to the skill table and its sentence to the review bullets. Links the model and routing questions to setup-pdstack's inline Other runtimes section in place of `references/runtimes.md`, which pdstack does not copy. Says that the router Playbooks section lists the playbooks by name, because the shorter router no longer says when each applies. Keeps the Codex mapping in the runtime paragraph, names its Plugin hooks section, and drops the Pi mapping, the `session hook: off` sentence, and the Claude Code cloud-session sentence, because pdstack ships only the Claude Code and Codex adapters and no session hook. Keep pdstack current gives the Codex update commands, because Codex runs a cached copy that `codex plugin add` refreshes. Names the Wayfinder playbook beside Multi-phase plan. Adds Keep pdstack current and how to run a named skill."
     },
     "plugins/pdstack/skills/pdmode/playbooks/authoring-a-skill.md": {
       "source": "michael-denyer/pstack-claude",
@@ -4342,6 +4342,20 @@
       "path": "plugins/pstack/skills/principle-type-system-discipline/agents/openai.yaml",
       "sha": "e5adc4f36ecae3b7df48f59bbd8d8ab8ae8a0918",
       "status": "verbatim"
+    },
+    "plugins/pdstack/skills/reframe/SKILL.md": {
+      "source": "michael-denyer/pstack-claude",
+      "path": "plugins/pstack/skills/reframe/SKILL.md",
+      "sha": "103a68d9a9aa23759d00ad95b01cb78cb8f57772",
+      "status": "renamed",
+      "hide": true
+    },
+    "plugins/pdstack/skills/no-prose/SKILL.md": {
+      "source": "michael-denyer/pstack-claude",
+      "path": "plugins/pstack/skills/no-prose/SKILL.md",
+      "sha": "71e07983b4d5682ebbcc652fb059de6f2b6ec84a",
+      "status": "renamed",
+      "hide": true
     }
   }
 }
