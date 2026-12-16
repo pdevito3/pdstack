@@ -730,7 +730,7 @@
       "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/ship-pr",
       "sha": "88f6d39f228c4f9210d93bbf7e5e40a5c671fd5e",
       "status": "modified",
-      "why": "Node entry point for the Node port, with no dependency bootstrap."
+      "why": "Node entry point for the Node port, with no dependency bootstrap. Runs its verb through the forge adapter (plugins/pdstack/scripts/forge), so the checkout's forge answers."
     },
     "plugins/pdstack/skills/pdmode/scripts/watch-pr/shipping-cli.mjs": {
       "source": "michael-denyer/pstack-claude",
@@ -786,7 +786,7 @@
       "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/watch-pr",
       "sha": "88f6d39f228c4f9210d93bbf7e5e40a5c671fd5e",
       "status": "modified",
-      "why": "Node entry point for the Node port, with no dependency bootstrap."
+      "why": "Node entry point for the Node port, with no dependency bootstrap. Runs its verb through the forge adapter (plugins/pdstack/scripts/forge), so the checkout's forge answers."
     },
     "plugins/pdstack/skills/pdmode/scripts/watch-pr/workflow-runs.mjs": {
       "source": "michael-denyer/pstack-claude",

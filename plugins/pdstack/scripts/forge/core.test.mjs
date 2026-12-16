@@ -198,7 +198,7 @@ test("--json prints the adapter data unchanged", () => {
 test("forge pr watch takes the PR first and --repo as owner/name, and the watcher's own flags as they are", () => {
   assert.deepEqual(watchArgv(["7", "--repo", "octo/gadgets", "--status-only"]), ["--pr", "7", "--owner", "octo", "--repo", "gadgets", "--status-only"]);
   assert.deepEqual(watchArgv(["--repo=octo/gadgets"]), ["--owner", "octo", "--repo", "gadgets"]);
-  assert.deepEqual(watchArgv(["7", "--repo", "ghe.example.com/octo/gadgets"]), ["--pr", "7", "--owner", "octo", "--repo", "gadgets"]);
+  assert.throws(() => watchArgv(["7", "--repo", "ghe.example.com/octo/gadgets"]), (e) => e.code === "USAGE" && /owner\/name/.test(e.message));
   assert.deepEqual(watchArgv(["--pr", "7", "--owner", "octo", "--repo", "gadgets"]), ["--pr", "7", "--owner", "octo", "--repo", "gadgets"]);
   assert.deepEqual(watchArgv(["7", "--status-only"]), ["--pr", "7", "--status-only"]);
   assert.deepEqual(watchArgv(["--stack", "--interval", "30"]), ["--stack", "--interval", "30"]);
