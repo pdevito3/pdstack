@@ -142,6 +142,7 @@ function landingRecord(pr, target, autoMerge) {
       baseRefOid: pr.base.sha,
     },
     pending: { autoMerge, queueEntryId: null },
+    mergeCommitOid: pr.merged ? pr.merge_commit_sha : null,
   };
 }
 
@@ -510,7 +511,7 @@ export function createForgejoAdapter(config, { sleep = (ms) => new Promise((r) =
         }
       });
       const pr = await pull(number);
-      if (!pr.body) throw new ForgeError("USAGE", `#${number} has an empty body, so there is nothing to add the evidence to`, [`Write the PR body first: forge pr edit ${number} --body-file <file>`]);
+      if (!pr.body) throw new ForgeError("VALIDATION", `#${number} has an empty body, so there is nothing to add the evidence to`, [`Write the PR body first: forge pr edit ${number} --body-file <file>`]);
       const uploads = [];
       for (const input of inputs.filter((i) => i.kind !== "report")) {
         const form = new FormData();
@@ -528,7 +529,7 @@ export function createForgejoAdapter(config, { sleep = (ms) => new Promise((r) =
       try {
         body = withEvidenceSection(pr.body, section);
       } catch (error) {
-        throw new ForgeError("USAGE", error.message, [`Fix the markers in the body with forge pr edit ${number} --body-file <file>`]);
+        throw new ForgeError("VALIDATION", error.message, [`Fix the markers in the body with forge pr edit ${number} --body-file <file>`]);
       }
       await request("PATCH", `${repoPath()}/pulls/${number}`, { body: { body }, what: pullWhat(number) });
       return { published: "body", where: `${pr.html_url}`, head: pr.head.sha };
