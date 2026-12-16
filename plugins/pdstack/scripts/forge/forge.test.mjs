@@ -87,12 +87,13 @@ const PR = {
   mergedAt: null,
 };
 const HEAD = PR.headRefOid;
+const ROLE = { when: "^api repos/\\{owner\\}/\\{repo\\}/pulls/101 --jq \\.author_association$", stdout: "CONTRIBUTOR\n" };
 const STALE = "2222222222222222222222222222222222222222";
 const prState = (state, extra = {}) => ({ stdout: { data: { repository: { pullRequest: { state, headRefOid: HEAD, isInMergeQueue: false, autoMergeRequest: null, ...extra } } } } });
 
 describe("forge CLI on GitHub", { skip }, () => {
   test("pr view replaces gh pr view --json in post-merge-cleanup.mjs, signals.mjs, and opening-a-pr step 1", () => {
-    const { out, status, calls } = forge(["pr", "view", "101"], [{ when: "^pr view 101 --json", stdout: PR }]);
+    const { out, status, calls } = forge(["pr", "view", "101"], [{ when: "^pr view 101 --json", stdout: PR }, ROLE]);
     assert.equal(status, 0);
     assert.ok(out.trim().split("\n").length < 15, out);
     assert.match(out, /state: open/);
@@ -106,12 +107,12 @@ describe("forge CLI on GitHub", { skip }, () => {
   });
 
   test("pr view counts only the latest run of a re-run check", () => {
-    const { out } = forge(["pr", "view", "101"], [{ when: "^pr view", stdout: PR }]);
+    const { out } = forge(["pr", "view", "101"], [{ when: "^pr view", stdout: PR }, ROLE]);
     assert.match(out, /checks: "2 passed, 0 failed, 1 pending, 3 total"/);
   });
 
   test("pr view --json prints the forge-neutral shape scripts read", () => {
-    const { out } = forge(["pr", "view", "101", "--json"], [{ when: "^pr view", stdout: PR }]);
+    const { out } = forge(["pr", "view", "101", "--json"], [{ when: "^pr view", stdout: PR }, ROLE]);
     const pr = JSON.parse(out);
     assert.deepEqual(pr.head, { ref: "feat/widgets", sha: HEAD });
     assert.deepEqual(pr.base, { ref: "main" });
@@ -122,9 +123,42 @@ describe("forge CLI on GitHub", { skip }, () => {
   });
 
   test("pr view --full adds the body and every check", () => {
-    const { out } = forge(["pr", "view", "101", "--full"], [{ when: "^pr view", stdout: PR }]);
+    const { out } = forge(["pr", "view", "101", "--full"], [{ when: "^pr view", stdout: PR }, ROLE]);
     assert.match(out, /Long body/);
     assert.match(out, /checks\[3\]\{name,workflow,bucket,link\}:/);
+  });
+
+  test("pr view shows the author's role on the repository, read from the REST author_association", () => {
+    const { out, argv } = forge(["pr", "view", "101"], [{ when: "^pr view", stdout: PR }, ROLE]);
+    assert.ok(argv.includes("api repos/{owner}/{repo}/pulls/101 --jq .author_association"), argv.join("\n"));
+    assert.match(out, /author: octo \(contributor\)/);
+    assert.equal(JSON.parse(forge(["pr", "view", "101", "--json"], [{ when: "^pr view", stdout: PR }, ROLE]).out).authorRole, "contributor");
+  });
+
+  test("pr view prints the merge commit of a merged PR, and none for an open one", () => {
+    const merged = { ...PR, state: "MERGED", mergedAt: "2026-12-16T00:00:00Z", mergeCommit: { oid: "3333333333333333333333333333333333333333" } };
+    const { out, argv } = forge(["pr", "view", "101"], [{ when: "^pr view", stdout: merged }, ROLE]);
+    assert.match(argv[0], /--json \S*,mergedAt,mergeCommit$/);
+    assert.match(out, /state: merged[\s\S]*mergeCommit: "3333333333333333333333333333333333333333"/);
+    assert.equal(JSON.parse(forge(["pr", "view", "101", "--json"], [{ when: "^pr view", stdout: merged }, ROLE]).out).mergeCommit, "3333333333333333333333333333333333333333");
+    assert.doesNotMatch(forge(["pr", "view", "101"], [{ when: "^pr view", stdout: PR }, ROLE]).out, /mergeCommit/);
+  });
+
+  test("pr close replaces gh pr close in issue-tracker.md triage, with an optional comment", () => {
+    const { out, status, argv } = forge(["pr", "close", "7", "--comment", "Out of scope"], [{ when: "^pr close 7 --comment Out of scope$", stdout: "" }]);
+    assert.equal(status, 0, out);
+    assert.deepEqual(argv, ["pr close 7 --comment Out of scope"]);
+    assert.match(out, /pr:\n {2}number: 7\n {2}state: closed/);
+    assert.deepEqual(forge(["pr", "close", "7"], [{ when: "^pr close 7$", stdout: "" }]).argv, ["pr close 7"]);
+    const merged = forge(["pr", "close", "7"], [{ when: "^pr close", status: 1, stderr: "X Pull request acme/widgets#7 (x) can't be closed because it was already merged\n" }]);
+    assert.equal(merged.status, 1);
+    assert.match(merged.out, /error: "the PR is already merged, so it cannot be closed"\ncode: ALREADY_MERGED\nhelp\[1\]:\n {2}forge pr view 7/);
+  });
+
+  test("pr edit adds and removes labels, replacing gh pr edit --add-label/--remove-label in issue-tracker.md", () => {
+    const { status, argv } = forge(["pr", "edit", "7", "--add-label", "triaged", "--remove-label", "needs-info", "--remove-label", "bug"], [{ when: "^pr edit", stdout: "https://github.com/acme/widgets/pull/7\n" }]);
+    assert.equal(status, 0);
+    assert.deepEqual(argv, ["pr edit 7 --add-label triaged --remove-label needs-info --remove-label bug"]);
   });
 
   test("pr list replaces gh pr list --author @me --state all in worktree-audit.mjs", () => {
@@ -204,6 +238,39 @@ describe("forge CLI on GitHub", { skip }, () => {
     ]);
     assert.ok(replied.calls[0].args.includes("thread=T1") && replied.calls[0].args.includes("body=fixed in abc"));
     assert.match(replied.out, /resolved: true/);
+  });
+
+  test("pr threads counts replies by default and prints every reply whole with --full", () => {
+    const comment = (login, body, createdAt) => ({ author: { login }, body, createdAt });
+    const nodes = [
+      { id: "T1", isResolved: false, path: "a.js", line: 3, originalLine: 3, comments: { totalCount: 3, nodes: [comment("rev", "fix this", "t1"), comment("me", "why?", "t2"), comment("rev", "because\nof the race", "t3")] } },
+      { id: "T2", isResolved: false, path: "b.js", line: 9, originalLine: 9, comments: { totalCount: 1, nodes: [comment("rev", "typo", "t4")] } },
+    ];
+    const rules = [{ when: "^api graphql --paginate", stdout: [{ data: { repository: { pullRequest: { reviewThreads: { nodes } } } } }] }];
+    const compact = forge(["pr", "threads", "7"], rules);
+    assert.match(compact.calls[0].args.find((a) => a.startsWith("query=")), /comments\(first: 100\) \{ totalCount nodes \{ author \{ login \} body createdAt \} \}/);
+    assert.match(compact.out, /T1,false,a.js,3,rev,3,fix this\n {2}T2,false,b.js,9,rev,1,typo/);
+    assert.doesNotMatch(compact.out, /replies/);
+    assert.match(compact.out, /forge pr threads 7 --full/);
+    const full = forge(["pr", "threads", "7", "--full"], rules);
+    assert.match(full.out, /replies\[2\]\{thread,author,created,body\}:\n {2}T1,me,t2,why\?\n {2}T1,rev,t3,"because\\nof the race"/);
+    assert.doesNotMatch(full.out, /--full/);
+    const json = JSON.parse(forge(["pr", "threads", "7", "--json"], rules).out);
+    assert.deepEqual(json.threads[0].replies, [{ author: "me", created: "t2", body: "why?" }, { author: "rev", created: "t3", body: "because\nof the race" }]);
+    assert.equal(json.threads[0].body, "fix this");
+  });
+
+  test("pr reviews prints each review's state, reviewed commit, and summary body, and drops the empty reviews thread replies leave", () => {
+    const rules = [{ when: "^api --paginate --slurp repos/\\{owner\\}/\\{repo\\}/pulls/7/reviews\\?per_page=100$", stdout: [[
+      { id: 81, user: { login: "rev" }, state: "CHANGES_REQUESTED", commit_id: HEAD, submitted_at: "2026-12-01T00:00:00Z", body: "Two problems:\n1. race\n2. leak" },
+      { id: 82, user: { login: "bot" }, state: "APPROVED", commit_id: STALE, submitted_at: "2026-12-02T00:00:00Z", body: "" },
+      { id: 83, user: { login: "rev" }, state: "COMMENTED", commit_id: HEAD, submitted_at: "2026-12-03T00:00:00Z", body: "" },
+    ]] }];
+    const { out, status } = forge(["pr", "reviews", "7"], rules);
+    assert.equal(status, 0, out);
+    assert.match(out, /count: 2\nreviews\[2\]\{id,author,state,commit,submitted,body\}:\n {2}81,rev,changes_requested,"1111111","2026-12-01T00:00:00Z","Two problems: 1\. race 2\. leak"\n {2}82,bot,approved,"2222222",/);
+    assert.ok(forge(["pr", "reviews", "7", "--full"], rules).out.includes(`81,rev,changes_requested,"${HEAD}","2026-12-01T00:00:00Z","Two problems:\\n1. race\\n2. leak"`));
+    assert.equal(JSON.parse(forge(["pr", "reviews", "7", "--json"], rules).out).reviews[0].body, "Two problems:\n1. race\n2. leak");
   });
 
   test("pr checks replaces gh pr checks --json in fix-ci, failing first, exit 0 though gh exits 1", () => {
@@ -321,17 +388,20 @@ describe("forge CLI on GitHub", { skip }, () => {
     assert.match(created.out, /number: 12/);
     assert.equal(forge(["issue", "comment", "12", "--body", "hi"], [{ when: "^issue comment 12 --body-file -", stdout: "https://u\n" }]).status, 0);
     assert.equal(forge(["issue", "edit", "12", "--add-assignee", "@me"], [{ when: "^issue edit 12 --add-assignee @me$", stdout: "https://u\n" }]).status, 0);
+    assert.equal(forge(["issue", "edit", "12", "--remove-assignee", "@me", "--remove-assignee", "octo"], [{ when: "^issue edit 12 --remove-assignee @me --remove-assignee octo$", stdout: "https://u\n" }]).status, 0);
     const closed = forge(["issue", "close", "12", "--comment", "done"], [{ when: "^issue close 12 --comment done$", stdout: "" }]);
     assert.match(closed.out, /state: closed/);
   });
 
   test("issue view and list replace gh issue view --json and gh issue list --json", () => {
-    const issue = { number: 12, title: "Bug", state: "OPEN", author: { login: "o" }, labels: [{ name: "bug" }], body: "x".repeat(600), url: "https://u", comments: [{ id: "c1", author: { login: "a" }, createdAt: "t", body: "seen" }] };
+    const issue = { number: 12, title: "Bug", state: "OPEN", author: { login: "o" }, assignees: [{ login: "a" }, { login: "b" }], labels: [{ name: "bug" }], body: "x".repeat(600), url: "https://u", comments: [{ id: "c1", author: { login: "a" }, createdAt: "t", body: "seen" }] };
     const viewed = forge(["issue", "view", "12"], [
       { when: "^issue view 12", stdout: issue },
       { when: "issues/12/comments", stdout: [[{ id: 91, user: { login: "a" }, created_at: "t", body: "seen" }]] },
     ]);
     assert.match(viewed.out, /comments: 1/);
+    assert.match(viewed.out, /assignees\[2\]: a,b/);
+    assert.match(viewed.argv[0], /--json number,title,state,author,assignees,labels,body,url$/);
     assert.match(viewed.out, /truncated, 600 chars total/);
     assert.match(viewed.out, /forge issue view 12 --comments/);
     const listed = forge(["issue", "list", "--label", "wayfinder:map"], [{ when: "^issue list --state open --limit 31 --json number,title,state,labels --label wayfinder:map$", stdout: [issue] }]);
@@ -353,12 +423,15 @@ describe("forge CLI on GitHub", { skip }, () => {
 
   test("issue sub replaces the sub_issues REST calls in wayfinder", () => {
     const { out, argv } = forge(["issue", "sub", "12", "--add", "5"], [
-      { when: "sub_issues\\?", replies: [{ stdout: [[]] }, { stdout: [[{ number: 5, state: "open", title: "Child" }]] }] },
+      { when: "sub_issues\\?", replies: [{ stdout: [[]] }, { stdout: [[{ number: 5, state: "open", title: "Child", assignees: [] }]] }] },
       { when: "^api repos/\\{owner\\}/\\{repo\\}/issues/5$", stdout: { id: 555 } },
       { when: "--method POST", stdout: {} },
     ]);
     assert.ok(argv.includes("api --method POST repos/{owner}/{repo}/issues/12/sub_issues -F sub_issue_id=555"));
-    assert.match(out, /subIssues\[1\]\{number,state,title\}:\n {2}5,open,Child/);
+    assert.match(out, /subIssues\[1\]\{number,state,assignees,title\}:\n {2}5,open,"",Child/);
+    const claimed = forge(["issue", "sub", "12", "--json"], [{ when: "sub_issues\\?", stdout: [[{ number: 5, state: "open", title: "Child", assignees: [{ login: "a" }, { login: "b" }] }]] }]);
+    assert.deepEqual(JSON.parse(claimed.out).subIssues[0].assignees, ["a", "b"]);
+    assert.match(forge(["issue", "sub", "12"], [{ when: "sub_issues\\?", stdout: [[{ number: 5, state: "open", title: "Child", assignees: [{ login: "a" }, { login: "b" }] }]] }]).out, /5,open,a b,Child/);
   });
 
   test("repo default-branch and whoami replace gh repo view and gh api user", () => {
@@ -367,13 +440,13 @@ describe("forge CLI on GitHub", { skip }, () => {
   });
 
   test("--repo points every call at another repository", () => {
-    const { calls } = forge(["pr", "view", "1", "--repo", "other/thing"], [{ when: "^pr view", stdout: PR }]);
+    const { calls } = forge(["pr", "view", "1", "--repo", "other/thing"], [{ when: "^pr view", stdout: PR }, ROLE]);
     assert.equal(calls[0].repo, "other/thing");
   });
 
   test("in a fork checkout gh picks the repository, so forge reaches the same PR as gh pr view", () => {
     const fork = { remote: "https://github.com/me/widgets.git", upstream: "https://github.com/acme/widgets.git" };
-    const viewed = forge(["pr", "view"], [{ when: "^pr view --json", stdout: PR }], fork);
+    const viewed = forge(["pr", "view"], [{ when: "^pr view --json", stdout: PR }, ROLE], fork);
     assert.equal(viewed.status, 0, viewed.out);
     assert.equal(viewed.calls[0].repo, "");
     const listed = forge(["pr", "list", "--head", "feat/widgets"], [{ when: "^pr list", stdout: [] }], fork);
@@ -406,6 +479,7 @@ describe("forge CLI on GitHub", { skip }, () => {
       [["pr", "comments", "7"], [{ when: "comments", stdout: [[]] }], "comments"],
       [["pr", "threads", "7"], [{ when: "^api graphql", stdout: [{ data: { repository: { pullRequest: { reviewThreads: { nodes: [thread] } } } } }] }], "threads"],
       [["pr", "checks", "7"], [{ when: "^pr checks", stdout: [] }], "checks"],
+      [["pr", "reviews", "7"], [{ when: "reviews", stdout: [[]] }], "reviews"],
       [["issue", "depend", "7"], [{ when: "blocked_by", stdout: [[]] }], "blockers"],
       [["issue", "sub", "7"], [{ when: "sub_issues", stdout: [[]] }], "subIssues"],
     ];

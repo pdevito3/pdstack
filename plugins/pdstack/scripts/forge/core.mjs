@@ -12,7 +12,7 @@ import { encode, renderLines, renderOutput, truncate } from "./output.mjs";
  * @typedef {{ number: number, title: string, state: "open" | "closed" | "merged", draft: boolean, url: string,
  *   author: string, head: { ref: string, sha: string }, base: { ref: string }, crossRepository: boolean,
  *   mergeable: "yes" | "no" | "unknown", mergeState: string, review: string, checks: Check[],
- *   labels: string[], body: string, mergedAt: string | null }} PullRequest
+ *   labels: string[], body: string, mergedAt: string | null, mergeCommit: string | null, authorRole: string | null }} PullRequest
  * @typedef {{ published: "artifact" | "body", where: string, head: string }} EvidenceResult
  * @typedef {{ name: string, capabilities: Capabilities } & Record<string, (args: object) => unknown>} Adapter
  *   One method per verb, named by methodName: "pr view" is prView.
@@ -86,14 +86,16 @@ export const VERBS = {
         number: pr.number,
         title: pr.title,
         state: pr.draft && pr.state === "open" ? "draft" : pr.state,
+        author: pr.authorRole ? `${pr.author} (${pr.authorRole})` : pr.author,
         head: `${pr.head.ref} ${pr.head.sha}`,
         base: pr.base.ref,
         checks: formatChecks(summarizeChecks(pr.checks)),
         review: pr.review,
         mergeable: pr.state !== "open" ? undefined : pr.mergeState && pr.mergeState !== "unknown" ? `${pr.mergeable} (${pr.mergeState})` : pr.mergeable,
+        mergeCommit: pr.state === "merged" ? pr.mergeCommit : undefined,
         url: pr.url,
       };
-      if (full) Object.assign(view, { author: pr.author, labels: pr.labels, mergedAt: pr.mergedAt, crossRepository: pr.crossRepository });
+      if (full) Object.assign(view, { labels: pr.labels, mergedAt: pr.mergedAt, crossRepository: pr.crossRepository });
       const blocks = [encode({ pr: view })];
       if (full) blocks.push(encode({ body: pr.body || "(empty)" }), encode({ checks: pr.checks }));
       return {
@@ -130,13 +132,22 @@ export const VERBS = {
   "pr edit": {
     summary: "change a PR's title, body, base, or labels",
     positionals: [num("number")],
-    options: { title: text, ...body, base: text, "add-label": list },
-    check: (args) => (["title", "body", "base", "addLabel"].some((k) => args[k] !== undefined) ? undefined : "name at least one of --title, --body, --body-file, --base, --add-label"),
+    options: { title: text, ...body, base: text, "add-label": list, "remove-label": list },
+    check: (args) =>
+      ["title", "body", "base", "addLabel", "removeLabel"].some((k) => args[k] !== undefined)
+        ? undefined
+        : "name at least one of --title, --body, --body-file, --base, --add-label, --remove-label",
     render: (pr) => ({ blocks: [encode({ pr })], hints: [`forge pr view ${pr.number}`] }),
   },
   "pr ready": {
     summary: "mark a draft PR ready for review",
     positionals: [num("number")],
+    render: (pr) => ({ blocks: [encode({ pr })], hints: [`forge pr view ${pr.number}`] }),
+  },
+  "pr close": {
+    summary: "close a PR without merging it, with an optional closing comment",
+    positionals: [num("number")],
+    options: { comment: text },
     render: (pr) => ({ blocks: [encode({ pr })], hints: [`forge pr view ${pr.number}`] }),
   },
   "pr comment": {
@@ -156,13 +167,26 @@ export const VERBS = {
     },
   },
   "pr threads": {
-    summary: "a PR's review threads, with path, line, and first comment",
+    summary: "a PR's review threads, with path, line, and first comment; --full adds every reply",
     positionals: [num("number")],
     options: { unresolved: flag },
     render({ threads }, { number, full }) {
       const rows = threads.map((t) => ({ id: t.id, resolved: t.resolved, path: t.path, line: t.line, author: t.author, comments: t.comments, body: oneLine(t.body, full) }));
+      const replies = threads.flatMap((t) => t.replies.map((r) => ({ thread: t.id, author: r.author, created: r.created, body: r.body })));
       const open = threads.filter((t) => !t.resolved).length;
-      return { blocks: [encode({ count: threads.length, unresolved: open, threads: rows })], hints: open ? [`forge pr reply ${number} <thread-id> --body-file <file> [--resolve]`] : [] };
+      const blocks = [encode({ count: threads.length, unresolved: open, threads: rows })];
+      if (full && replies.length) blocks.push(encode({ replies }));
+      const hints = open ? [`forge pr reply ${number} <thread-id> --body-file <file> [--resolve]`] : [];
+      if (!full && replies.length) hints.push(`forge pr threads ${number} --full`);
+      return { blocks, hints };
+    },
+  },
+  "pr reviews": {
+    summary: "a PR's reviews: state, reviewed commit, and summary body, oldest first",
+    positionals: [num("number")],
+    render({ reviews }, { number, full }) {
+      const rows = reviews.map((r) => ({ id: r.id, author: r.author, state: r.state, commit: full ? r.commit : r.commit.slice(0, 7), submitted: r.submitted, body: oneLine(r.body, full) }));
+      return { blocks: [encode({ count: reviews.length, reviews: rows })], hints: [`forge pr threads ${number}`] };
     },
   },
   "pr reply": {
@@ -252,7 +276,7 @@ export const VERBS = {
     positionals: [num("number")],
     options: { comments: flag },
     render(issue, { full, comments }) {
-      const view = { number: issue.number, title: issue.title, state: issue.state, author: issue.author, labels: issue.labels, comments: issue.comments.length, url: issue.url };
+      const view = { number: issue.number, title: issue.title, state: issue.state, author: issue.author, assignees: issue.assignees, labels: issue.labels, comments: issue.comments.length, url: issue.url };
       const blocks = [encode({ issue: view }), encode({ body: issue.body ? (full ? issue.body : truncate(issue.body, BODY_LIMIT)) : "(empty)" })];
       if (comments) blocks.push(encode({ comments: issue.comments.map((c) => ({ id: c.id, author: c.author, created: c.created, body: oneLine(c.body, full) })) }));
       return { blocks, hints: comments || issue.comments.length === 0 ? [`forge issue comment ${issue.number} --body-file <file>`] : [`forge issue view ${issue.number} --comments`] };
@@ -280,11 +304,11 @@ export const VERBS = {
   "issue edit": {
     summary: "change an issue's title, body, labels, or assignees",
     positionals: [num("number")],
-    options: { title: text, ...body, "add-label": list, "remove-label": list, "add-assignee": list },
+    options: { title: text, ...body, "add-label": list, "remove-label": list, "add-assignee": list, "remove-assignee": list },
     check: (args) =>
-      ["title", "body", "addLabel", "removeLabel", "addAssignee"].some((k) => args[k] !== undefined)
+      ["title", "body", "addLabel", "removeLabel", "addAssignee", "removeAssignee"].some((k) => args[k] !== undefined)
         ? undefined
-        : "name at least one of --title, --body, --body-file, --add-label, --remove-label, --add-assignee",
+        : "name at least one of --title, --body, --body-file, --add-label, --remove-label, --add-assignee, --remove-assignee",
     render: (issue) => ({ blocks: [encode({ issue })], hints: [`forge issue view ${issue.number}`] }),
   },
   "issue close": {
@@ -309,7 +333,10 @@ export const VERBS = {
     options: { add: text },
     needs: () => ["subIssues"],
     check: (args) => (args.add && !/^[1-9]\d*$/.test(args.add) ? "--add must be an issue number" : undefined),
-    render: ({ subIssues }, { number }) => ({ blocks: [encode({ number, count: subIssues.length, subIssues })], hints: [`forge issue sub ${number} --add <number>`] }),
+    render: ({ subIssues }, { number }) => ({
+      blocks: [encode({ number, count: subIssues.length, subIssues: subIssues.map((i) => ({ number: i.number, state: i.state, assignees: i.assignees.join(" "), title: i.title })) })],
+      hints: [`forge issue sub ${number} --add <number>`],
+    }),
   },
   "repo default-branch": {
     summary: "the repository's default branch",

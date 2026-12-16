@@ -71,6 +71,7 @@ try {
   assert.equal(view.status, 0);
   assert.ok(view.out.trim().split("\n").length < 15, view.out);
   assert.match(view.out, new RegExp(`head: ${branch} ${first.commit.sha}`));
+  assert.match(view.out, new RegExp(`author: ${login} \\(owner\\)`));
   console.log(view.out.trimEnd());
   pass("pr view prints state, head, base, and checks in under 15 lines");
 
@@ -89,6 +90,22 @@ try {
   assert.equal(forgeJson("pr", "threads", String(pr.number), "--unresolved").threads.length, 0);
   pass("pr threads lists the review thread, pr reply --resolve answers and resolves it");
 
+  const full = forge("pr", "threads", String(pr.number), "--full");
+  assert.match(full.out, new RegExp(`replies\\[1\\]\\{thread,author,created,body\\}:\\n  ${threads[0].id},${login},[^\\n]*,changed`));
+  console.log(full.out.trimEnd());
+  const reviews = forgeJson("pr", "reviews", String(pr.number)).reviews;
+  assert.deepEqual(reviews.map((r) => [r.author, r.state, r.commit, r.body]), [[login, "commented", first.commit.sha, "review"]]);
+  console.log(forge("pr", "reviews", String(pr.number)).out.trimEnd());
+  pass("pr threads --full prints the reply, and pr reviews prints the review's state, commit, and summary body");
+
+  const label = `fixture-${run}`;
+  api(`${path}/labels`, "-X", "POST", "-f", `name=${label}`);
+  forgeJson("pr", "edit", String(pr.number), "--add-label", label);
+  assert.deepEqual(forgeJson("pr", "view", String(pr.number)).labels, [label]);
+  forgeJson("pr", "edit", String(pr.number), "--remove-label", label);
+  assert.deepEqual(forgeJson("pr", "view", String(pr.number)).labels, []);
+  pass("pr edit --add-label, then --remove-label, leaves no label");
+
   const second = put(branch, file, "first\nchanged\nthird\n", "Change after verification", first.content.sha);
   await waitFor("new head", () => forgeJson("pr", "view", String(pr.number)), (p) => p.head.sha === second.commit.sha);
   await waitFor("mergeable", () => api(`${path}/pulls/${pr.number}`), (p) => p.mergeable === true);
@@ -102,9 +119,29 @@ try {
 
   const merged = forgeJson("pr", "merge", String(pr.number), "--squash", "--head", second.commit.sha);
   assert.equal(merged.status, "merged");
-  assert.equal(forgeJson("pr", "view", String(pr.number)).state, "merged");
+  const landed = forgeJson("pr", "view", String(pr.number));
+  assert.equal(landed.state, "merged");
+  assert.equal(landed.mergeCommit, api(`${path}/git/ref/heads/${base}`).object.sha);
   assert.equal(forgeJson("pr", "merge", String(pr.number), "--squash", "--head", second.commit.sha).already, true);
-  pass("pr merge with the current head merges, and a second merge reports already merged");
+  console.log(forge("pr", "view", String(pr.number)).out.trimEnd());
+  pass("pr merge with the current head merges, pr view prints the merge commit at the base tip, and a second merge reports already merged");
+
+  const dropped = `dropped-${run}`;
+  api(`${path}/git/refs`, "-X", "POST", "-f", `ref=refs/heads/${dropped}`, "-f", `sha=${api(`${path}/git/ref/heads/${base}`).object.sha}`);
+  put(dropped, `dropped-${run}.txt`, "drop\n", "Add a change to drop");
+  const doomed = forgeJson("pr", "create", "--title", "Disposable PR to close", "--body", "closing", "--base", base, "--head", dropped);
+  const closedPr = forge("pr", "close", String(doomed.number), "--comment", "not needed");
+  assert.equal(closedPr.status, 0, closedPr.out);
+  console.log(closedPr.out.trimEnd());
+  assert.equal(forgeJson("pr", "view", String(doomed.number)).state, "closed");
+  assert.equal(forgeJson("pr", "comments", String(doomed.number)).comments.at(-1).body, "not needed");
+  const again = forge("pr", "close", String(doomed.number));
+  assert.equal(again.status, 0, again.out);
+  const onMerged = forge("pr", "close", String(pr.number));
+  assert.equal(onMerged.status, 1, onMerged.out);
+  assert.match(onMerged.out, /code: ALREADY_MERGED/);
+  console.log(onMerged.out.trimEnd());
+  pass("pr close --comment closes with the comment, a second close succeeds, and closing a merged PR is refused");
 
   const parent = forgeJson("issue", "create", "--title", "Parent", "--body", "map");
   const child = forgeJson("issue", "create", "--title", "Child", "--body", "slice", "--label", "bug");
@@ -113,6 +150,13 @@ try {
   assert.deepEqual(forgeJson("issue", "sub", String(parent.number), "--add", String(child.number)).subIssues.map((i) => i.number), [child.number]);
   forgeJson("issue", "comment", String(child.number), "--body", "note");
   forgeJson("issue", "edit", String(child.number), "--add-assignee", "@me");
+  assert.deepEqual(forgeJson("issue", "view", String(child.number)).assignees, [login]);
+  assert.deepEqual(forgeJson("issue", "sub", String(parent.number)).subIssues.map((i) => i.assignees), [[login]]);
+  console.log(forge("issue", "sub", String(parent.number)).out.trimEnd());
+  forgeJson("issue", "edit", String(child.number), "--remove-assignee", "@me");
+  assert.deepEqual(forgeJson("issue", "view", String(child.number)).assignees, []);
+  forgeJson("issue", "edit", String(child.number), "--add-assignee", "@me");
+  console.log(forge("issue", "view", String(child.number)).out.trimEnd());
   forgeJson("issue", "close", String(child.number), "--comment", "done");
   const closed = forgeJson("issue", "view", String(child.number));
   assert.equal(closed.state, "closed");
@@ -120,7 +164,7 @@ try {
   assert.equal(closed.comments.length, 2);
   const listed = forgeJson("issue", "list", "--state", "all", "--limit", "1000").issues.map((i) => i.number);
   assert.ok(listed.includes(parent.number) && listed.includes(child.number), listed.join(" "));
-  pass("issue create, depend (once), sub, comment, edit, close, view, and list");
+  pass("issue create, depend (once), sub, comment, edit (assignees added, shown in view and sub, removed), close, view, and list");
 
   const capped = forge("issue", "list", "--state", "all", "--limit", "1");
   assert.match(capped.out, /count: "1 \(limit reached, more exist\)"/);

@@ -21,6 +21,7 @@ const STDERR_PATTERNS = [
   [/not a git repository|unable to expand placeholder/i, "USAGE", () => "no repository to act on: this is not a git checkout, or it has no remotes", () => ["Run forge inside the repository's checkout", "Or pass --repo <owner/name>"]],
   [/could not determine current branch|not on any branch/i, "USAGE", () => "HEAD is not on a branch, so gh cannot tell which branch you mean", () => ["Check out a branch, or pass the branch or PR number explicitly"]],
   [/Could not resolve to a node with the global id of '([^']+)'/, "NOT_FOUND", (m) => `review thread ${m[1]} does not exist`, (m, n) => [`forge pr threads ${n}`, "Pass a thread id from its id column"]],
+  [/can't be closed because it was already merged/i, "ALREADY_MERGED", () => "the PR is already merged, so it cannot be closed", (m, n) => [`forge pr view ${n}`]],
   [/Head branch was modified/i, "HEAD_MOVED", () => "the PR head is no longer the SHA you passed with --head, so the forge refused the merge", (m, n) => [`forge pr view ${n}`, "Verify the new head, then merge with --head <new-sha>"]],
   [/gh auth login|HTTP 401/, "AUTH", () => "gh is not signed in", () => ["Run gh auth login"]],
   [/missing required scopes? \[?([^\]\n]+)/i, "FORBIDDEN", (m) => `the gh token lacks scope ${m[1]}`, (m) => [`Run gh auth refresh -s ${m[1]}`]],
@@ -71,7 +72,7 @@ const rollupCheck = (c) => ({
 });
 
 const lower = (value) => (value ? String(value).toLowerCase() : "");
-const PR_FIELDS = "number,title,state,isDraft,url,author,headRefName,headRefOid,baseRefName,isCrossRepository,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,labels,body,mergedAt";
+const PR_FIELDS = "number,title,state,isDraft,url,author,headRefName,headRefOid,baseRefName,isCrossRepository,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,labels,body,mergedAt,mergeCommit";
 const LIST_FIELDS = "number,title,state,isDraft,author,headRefName,headRefOid";
 
 function pullRequest(pr) {
@@ -92,6 +93,8 @@ function pullRequest(pr) {
     labels: (pr.labels ?? []).map((l) => l.name),
     body: pr.body ?? "",
     mergedAt: pr.mergedAt ?? null,
+    mergeCommit: pr.mergeCommit?.oid ?? null,
+    authorRole: null,
   };
 }
 
@@ -108,6 +111,7 @@ const numberFromUrl = (url) => Number(/\/(?:pull|issues)\/(\d+)/.exec(url)?.[1])
 const lastLine = (text) => text.trim().split("\n").at(-1) ?? "";
 const comment = (c) => ({ id: c.id, author: c.user?.login ?? "", created: c.created_at ?? "", body: c.body ?? "" });
 const issueRef = (i) => ({ number: i.number, state: lower(i.state), title: i.title ?? "" });
+const logins = (users) => (users ?? []).map((u) => u.login);
 
 // gh fills {owner} and {repo} from GH_REPO, else gh repo set-default, else the
 // checkout's remotes, so a fork checkout reaches the same repository as gh pr view.
@@ -118,7 +122,7 @@ const THREADS_QUERY = `query($owner: String!, $name: String!, $number: Int!, $en
   repository(owner: $owner, name: $name) { pullRequest(number: $number) {
     reviewThreads(first: 100, after: $endCursor) {
       pageInfo { hasNextPage endCursor }
-      nodes { id isResolved path line originalLine comments(first: 1) { totalCount nodes { author { login } body } } }
+      nodes { id isResolved path line originalLine comments(first: 100) { totalCount nodes { author { login } body createdAt } } }
     } } } }`;
 const STATE_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) { pullRequest(number: $number) {
@@ -184,7 +188,9 @@ export function createGithubAdapter(config) {
     capabilities: CAPABILITIES,
 
     prView({ number }) {
-      return pullRequest(json(["pr", "view", ...(number ? [String(number)] : []), "--json", PR_FIELDS], { number }));
+      const pr = pullRequest(json(["pr", "view", ...(number ? [String(number)] : []), "--json", PR_FIELDS], { number }));
+      const role = gh(["api", `${repoPath}/pulls/${pr.number}`, "--jq", ".author_association"], { number: pr.number }).trim();
+      return { ...pr, authorRole: lower(role) || null };
     },
 
     prList({ state = "open", author, head, limit = 30 }) {
@@ -212,17 +218,23 @@ export function createGithubAdapter(config) {
       return { number: numberFromUrl(url), url, created: true };
     },
 
-    prEdit({ number, title, body, base, addLabel = [] }) {
+    prEdit({ number, title, body, base, addLabel = [], removeLabel = [] }) {
       const args = ["pr", "edit", String(number), ...bodyArgs(body)];
       if (title) args.push("--title", title);
       if (base) args.push("--base", base);
       for (const label of addLabel) args.push("--add-label", label);
+      for (const label of removeLabel) args.push("--remove-label", label);
       return { number, url: lastLine(gh(args, { input: body, number })) };
     },
 
     prReady({ number }) {
       gh(["pr", "ready", String(number)], { number });
       return { number, ready: true };
+    },
+
+    prClose({ number, comment: closing }) {
+      gh(["pr", "close", String(number), ...(closing ? ["--comment", closing] : [])], { number });
+      return { number, state: "closed" };
     },
 
     prComment({ number, body }) {
@@ -245,6 +257,7 @@ export function createGithubAdapter(config) {
           author: t.comments.nodes[0]?.author?.login ?? "",
           comments: t.comments.totalCount,
           body: t.comments.nodes[0]?.body ?? "",
+          replies: t.comments.nodes.slice(1).map((c) => ({ author: c.author?.login ?? "", created: c.createdAt ?? "", body: c.body ?? "" })),
         }))
         .filter((t) => !unresolved || !t.resolved);
       return { threads };
@@ -254,6 +267,22 @@ export function createGithubAdapter(config) {
       const reply = graphql(REPLY_MUTATION, ["-f", `thread=${thread}`, "-f", `body=${body}`], { number }).data.addPullRequestReviewThreadReply.comment;
       const resolved = resolve ? graphql(RESOLVE_MUTATION, ["-f", `thread=${thread}`], { number }).data.resolveReviewThread.thread.isResolved : false;
       return { thread, url: reply.url, resolved };
+    },
+
+    // GitHub records each thread reply as a COMMENTED review with an empty
+    // body; pr threads already shows those comments.
+    prReviews({ number }) {
+      const reviews = pages(`pulls/${number}/reviews?per_page=100`, number)
+        .filter((r) => r.state !== "COMMENTED" || r.body)
+        .map((r) => ({
+          id: r.id,
+          author: r.user?.login ?? "",
+          state: lower(r.state),
+          commit: r.commit_id ?? "",
+          submitted: r.submitted_at ?? "",
+          body: r.body ?? "",
+        }));
+      return { reviews };
     },
 
     prChecks({ number, logs }) {
@@ -300,12 +329,13 @@ export function createGithubAdapter(config) {
     },
 
     issueView({ number }) {
-      const i = json(["issue", "view", String(number), "--json", "number,title,state,author,labels,body,url"], { number });
+      const i = json(["issue", "view", String(number), "--json", "number,title,state,author,assignees,labels,body,url"], { number });
       return {
         number: i.number,
         title: i.title,
         state: lower(i.state),
         author: i.author?.login ?? "",
+        assignees: logins(i.assignees),
         labels: (i.labels ?? []).map((l) => l.name),
         body: i.body ?? "",
         url: i.url,
@@ -325,12 +355,13 @@ export function createGithubAdapter(config) {
       return { number, url: lastLine(gh(["issue", "comment", String(number), "--body-file", "-"], { input: body, number })) };
     },
 
-    issueEdit({ number, title, body, addLabel = [], removeLabel = [], addAssignee = [] }) {
+    issueEdit({ number, title, body, addLabel = [], removeLabel = [], addAssignee = [], removeAssignee = [] }) {
       const args = ["issue", "edit", String(number), ...bodyArgs(body)];
       if (title) args.push("--title", title);
       for (const l of addLabel) args.push("--add-label", l);
       for (const l of removeLabel) args.push("--remove-label", l);
       for (const a of addAssignee) args.push("--add-assignee", a);
+      for (const a of removeAssignee) args.push("--remove-assignee", a);
       return { number, url: lastLine(gh(args, { input: body, number })) };
     },
 
@@ -353,7 +384,7 @@ export function createGithubAdapter(config) {
 
     issueSub({ number, add }) {
       const path = `issues/${number}/sub_issues`;
-      const current = () => pages(`${path}?per_page=100`, number).map(issueRef);
+      const current = () => pages(`${path}?per_page=100`, number).map((i) => ({ ...issueRef(i), assignees: logins(i.assignees) }));
       if (add && !current().some((i) => i.number === Number(add))) {
         gh(["api", "--method", "POST", `${repoPath}/${path}`, "-F", `sub_issue_id=${issueId(add)}`], { number });
       }
