@@ -19,6 +19,8 @@ const TAKEN_IDS = new Set([
   "activity", "now", "knowledge", "automation", "batches-panel",
 ]);
 const SKILL_NAME = /^[a-zA-Z0-9_-]+$/;
+// A skill's agents/openai.yaml is Codex metadata (hides a principle leaf from Codex), which Infinitary does not read.
+const CODEX_METADATA = /(^|\/)agents\/openai\.yaml$/;
 const isString = (value) => typeof value === "string";
 const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 const listOf = (test) => (value) => Array.isArray(value) && value.every(test);
@@ -111,7 +113,7 @@ function assemble({ files, config, version }) {
   }
   for (const [name, dirs] of Object.entries(config.skills)) {
     for (const dir of dirs) {
-      const inside = files.filter((file) => file.path.startsWith(`${dir}/`));
+      const inside = files.filter((file) => file.path.startsWith(`${dir}/`) && !CODEX_METADATA.test(file.path));
       if (inside.length === 0) missing.push(`skill ${name}: no files under ${dir}`);
       for (const file of inside) entries.push({ out: posix.join("skills", name, file.path.slice(dir.length + 1)), from: file.path, kind: file.kind, bytes: file.bytes });
     }

@@ -158,7 +158,7 @@
     "plugins/pdstack/skills/arena/SKILL.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/arena/SKILL.md",
-      "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
+      "sha": "08e82853b8f60828db6d09cd268e2815ec55c1bf",
       "status": "modified",
       "why": "The default runners and cross-judge pool drop `fable`, because the user wants no default to run Fable. Keeps `user-invocable: false` in the frontmatter, which the `hide` flag added before."
     },
@@ -300,7 +300,7 @@
     "plugins/pdstack/skills/interrogate/SKILL.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/interrogate/SKILL.md",
-      "sha": "e66f85fa5df4d2b3348f15956e2140cf9db06f4d",
+      "sha": "08e82853b8f60828db6d09cd268e2815ec55c1bf",
       "status": "modified",
       "why": "The default reviewers drop `fable` (`opus`, `sonnet`, `haiku`), because the user wants no default to run Fable. Keeps `user-invocable: false` in the frontmatter, which the `hide` flag added before."
     },
@@ -342,7 +342,7 @@
     "plugins/pdstack/skills/no-comments/SKILL.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/no-comments/SKILL.md",
-      "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
+      "sha": "08e82853b8f60828db6d09cd268e2815ec55c1bf",
       "status": "renamed",
       "hide": true
     },
@@ -521,9 +521,9 @@
     "plugins/pdstack/skills/pdmode/references/codex-tools.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/references/codex-tools.md",
-      "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
+      "sha": "a0461b3fe9a34150bf29db28a501b5b05185be84",
       "status": "modified",
-      "why": "Replaces the Session routing hook section with Plugin hooks, because pdstack ships the after-merge, route-follow-up, and codex-mapping hooks and no session routing hook. Plugin hooks says the codex-mapping hook gives the path of this file, in place of the Codex line that pdstack drops from each skill. Links the setup-pdstack row to its Codex section in place of `references/runtimes.md`, which pdstack does not copy. Names the `$pdstack:<name>` skill mentions, the `update_plan` config line that Codex 0.174 needs and the `todo.md` fallback without it, and that Codex 0.174 turns subagent dispatch on by default in place of the `multi_agent` feature flag. Vendored scripts runs pdstack's Node-only scripts with `node <path>`, with no bun. Drops the `plugin-dev:skill-development` driver row and the `automate-me` row, because pdstack's automate-me reads writing-for-agents. Adds to Model names how a different-family role reaches Claude through the `claude` family where `run-external.mjs` reads the Codex sheet, and that a `claude` family call needs escalated sandbox permissions. Writes Codex paths as `${CODEX_HOME:-~/.codex}`. Maps `AskUserQuestion` to `request_user_input_async`, which Codex 0.174 offers, with plain text as the fallback, in place of the claim that Codex has no structured-choice tool. Drops the sentence that names Gemini CLI, opencode, and Prime Agent, because pdstack supports only Claude Code and Codex. Says that the effort helper gives the model's default level when the turn records no effort, because Codex runs that level, and keeps `null` for an unknowable effort. Adds to Model names that each role reads the sheet at `${CODEX_HOME:-~/.codex}/pdstack-models.md`, which `developer_instructions` in `config.toml` names, and that an `@~/.claude/pdstack-models.md` line in `AGENTS.md` is the Claude Code sheet."
+      "why": "Replaces the Session routing hook section with Plugin hooks, because pdstack ships the after-merge, route-follow-up, and codex-mapping hooks and no session routing hook. Plugin hooks says the codex-mapping hook gives the path of this file, in place of the Codex line that pdstack drops from each skill. Links the setup-pdstack row to its Codex section in place of `references/runtimes.md`, which pdstack does not copy. Names the `$pdstack:<name>` skill mentions, the `update_plan` config line that Codex 0.174 needs and the `todo.md` fallback without it, and that Codex 0.174 turns subagent dispatch on by default in place of the `multi_agent` feature flag. Vendored scripts runs pdstack's Node-only scripts with `node <path>`, with no bun. Drops the `plugin-dev:skill-development` driver row, and keeps only the mining sentences of the `automate-me` row, because pdstack's automate-me reads writing-for-agents. Adds to Model names how a different-family role reaches Claude through the `claude` family where `run-external.mjs` reads the Codex sheet, and that a `claude` family call needs escalated sandbox permissions. Writes Codex paths as `${CODEX_HOME:-~/.codex}`. Maps `AskUserQuestion` to `request_user_input_async`, which Codex 0.174 offers, with plain text as the fallback, in place of the claim that Codex has no structured-choice tool. Drops the sentence that names Gemini CLI, opencode, and Prime Agent, because pdstack supports only Claude Code and Codex. Says that the effort helper gives the model's default level when the turn records no effort, because Codex runs that level, and keeps `null` for an unknowable effort. Adds to Model names that each role reads the sheet at `${CODEX_HOME:-~/.codex}/pdstack-models.md`, which `developer_instructions` in `config.toml` names, and that an `@~/.claude/pdstack-models.md` line in `AGENTS.md` is the Claude Code sheet. Keeps the Codex 0.174 subagent paragraph in place of upstream's `agents.enabled` paragraph. Says that the writer's worktree goes in the worktree home that pdmode's Subagents section names. Leaves out the `fork` trigger, which belongs to the upstream Session routing section. Drops the line that says upstream tooling stamps the Wake-up verdicts table, and names pstack-claude for its runtime-schemas evidence. Names the Sandbox section's checkpoint folder and permissions profile `pdstack` and the Autopilot store `pdstack/orchestrate/<slug>/`, as resume storage writes under `pdstack/` in the Git common directory."
     },
     "plugins/pdstack/skills/pdmode/references/licenses/LICENSE": {
       "source": "michael-denyer/pstack-claude",
@@ -3514,7 +3514,7 @@
     "plugins/pdstack/skills/thermos/SKILL.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/thermos/SKILL.md",
-      "sha": "e66f85fa5df4d2b3348f15956e2140cf9db06f4d",
+      "sha": "08e82853b8f60828db6d09cd268e2815ec55c1bf",
       "status": "renamed",
       "hide": true
     },
@@ -4198,6 +4198,150 @@
       "path": "plugins/pstack/pi/t3-child.ts",
       "sha": "fa8000acaafd2571077418ed774033211f947501",
       "status": "renamed"
+    },
+    "plugins/pdstack/skills/principle-attack-the-premise/agents/openai.yaml": {
+      "source": "michael-denyer/pstack-claude",
+      "path": "plugins/pstack/skills/principle-attack-the-premise/agents/openai.yaml",
+      "sha": "e5adc4f36ecae3b7df48f59bbd8d8ab8ae8a0918",
+      "status": "verbatim"
+    },
+    "plugins/pdstack/skills/principle-boundary-discipline/agents/openai.yaml": {
+      "source": "michael-denyer/pstack-claude",
+      "path": "plugins/pstack/skills/principle-boundary-discipline/agents/openai.yaml",
+      "sha": "e5adc4f36ecae3b7df48f59bbd8d8ab8ae8a0918",
+      "status": "verbatim"
+    },
+    "plugins/pdstack/skills/principle-build-the-lever/agents/openai.yaml": {
+      "source": "michael-denyer/pstack-claude",
+      "path": "plugins/pstack/skills/principle-build-the-lever/agents/openai.yaml",
+      "sha": "e5adc4f36ecae3b7df48f59bbd8d8ab8ae8a0918",
+      "status": "verbatim"
+    },
+    "plugins/pdstack/skills/principle-encode-lessons-in-structure/agents/openai.yaml": {
+      "source": "michael-denyer/pstack-claude",
+      "path": "plugins/pstack/skills/principle-encode-lessons-in-structure/agents/openai.yaml",
+      "sha": "e5adc4f36ecae3b7df48f59bbd8d8ab8ae8a0918",
+      "status": "verbatim"
+    },
+    "plugins/pdstack/skills/principle-exhaust-the-design-space/agents/openai.yaml": {
+      "source": "michael-denyer/pstack-claude",
+      "path": "plugins/pstack/skills/principle-exhaust-the-design-space/agents/openai.yaml",
+      "sha": "e5adc4f36ecae3b7df48f59bbd8d8ab8ae8a0918",
+      "status": "verbatim"
+    },
+    "plugins/pdstack/skills/principle-experience-first/agents/openai.yaml": {
+      "source": "michael-denyer/pstack-claude",
+      "path": "plugins/pstack/skills/principle-experience-first/agents/openai.yaml",
+      "sha": "e5adc4f36ecae3b7df48f59bbd8d8ab8ae8a0918",
+      "status": "verbatim"
+    },
+    "plugins/pdstack/skills/principle-explain-the-number/agents/openai.yaml": {
+      "source": "michael-denyer/pstack-claude",
+      "path": "plugins/pstack/skills/principle-explain-the-number/agents/openai.yaml",
+      "sha": "e5adc4f36ecae3b7df48f59bbd8d8ab8ae8a0918",
+      "status": "verbatim"
+    },
+    "plugins/pdstack/skills/principle-fix-root-causes/agents/openai.yaml": {
+      "source": "michael-denyer/pstack-claude",
+      "path": "plugins/pstack/skills/principle-fix-root-causes/agents/openai.yaml",
+      "sha": "e5adc4f36ecae3b7df48f59bbd8d8ab8ae8a0918",
+      "status": "verbatim"
+    },
+    "plugins/pdstack/skills/principle-foundational-thinking/agents/openai.yaml": {
+      "source": "michael-denyer/pstack-claude",
+      "path": "plugins/pstack/skills/principle-foundational-thinking/agents/openai.yaml",
+      "sha": "e5adc4f36ecae3b7df48f59bbd8d8ab8ae8a0918",
+      "status": "verbatim"
+    },
+    "plugins/pdstack/skills/principle-guard-the-context-window/agents/openai.yaml": {
+      "source": "michael-denyer/pstack-claude",
+      "path": "plugins/pstack/skills/principle-guard-the-context-window/agents/openai.yaml",
+      "sha": "e5adc4f36ecae3b7df48f59bbd8d8ab8ae8a0918",
+      "status": "verbatim"
+    },
+    "plugins/pdstack/skills/principle-laziness-protocol/agents/openai.yaml": {
+      "source": "michael-denyer/pstack-claude",
+      "path": "plugins/pstack/skills/principle-laziness-protocol/agents/openai.yaml",
+      "sha": "e5adc4f36ecae3b7df48f59bbd8d8ab8ae8a0918",
+      "status": "verbatim"
+    },
+    "plugins/pdstack/skills/principle-make-operations-idempotent/agents/openai.yaml": {
+      "source": "michael-denyer/pstack-claude",
+      "path": "plugins/pstack/skills/principle-make-operations-idempotent/agents/openai.yaml",
+      "sha": "e5adc4f36ecae3b7df48f59bbd8d8ab8ae8a0918",
+      "status": "verbatim"
+    },
+    "plugins/pdstack/skills/principle-migrate-callers-then-delete-legacy-apis/agents/openai.yaml": {
+      "source": "michael-denyer/pstack-claude",
+      "path": "plugins/pstack/skills/principle-migrate-callers-then-delete-legacy-apis/agents/openai.yaml",
+      "sha": "e5adc4f36ecae3b7df48f59bbd8d8ab8ae8a0918",
+      "status": "verbatim"
+    },
+    "plugins/pdstack/skills/principle-minimize-reader-load/agents/openai.yaml": {
+      "source": "michael-denyer/pstack-claude",
+      "path": "plugins/pstack/skills/principle-minimize-reader-load/agents/openai.yaml",
+      "sha": "e5adc4f36ecae3b7df48f59bbd8d8ab8ae8a0918",
+      "status": "verbatim"
+    },
+    "plugins/pdstack/skills/principle-model-the-domain/agents/openai.yaml": {
+      "source": "michael-denyer/pstack-claude",
+      "path": "plugins/pstack/skills/principle-model-the-domain/agents/openai.yaml",
+      "sha": "e5adc4f36ecae3b7df48f59bbd8d8ab8ae8a0918",
+      "status": "verbatim"
+    },
+    "plugins/pdstack/skills/principle-never-block-on-the-human/agents/openai.yaml": {
+      "source": "michael-denyer/pstack-claude",
+      "path": "plugins/pstack/skills/principle-never-block-on-the-human/agents/openai.yaml",
+      "sha": "e5adc4f36ecae3b7df48f59bbd8d8ab8ae8a0918",
+      "status": "verbatim"
+    },
+    "plugins/pdstack/skills/principle-outcome-oriented-execution/agents/openai.yaml": {
+      "source": "michael-denyer/pstack-claude",
+      "path": "plugins/pstack/skills/principle-outcome-oriented-execution/agents/openai.yaml",
+      "sha": "e5adc4f36ecae3b7df48f59bbd8d8ab8ae8a0918",
+      "status": "verbatim"
+    },
+    "plugins/pdstack/skills/principle-prove-it-works/agents/openai.yaml": {
+      "source": "michael-denyer/pstack-claude",
+      "path": "plugins/pstack/skills/principle-prove-it-works/agents/openai.yaml",
+      "sha": "e5adc4f36ecae3b7df48f59bbd8d8ab8ae8a0918",
+      "status": "verbatim"
+    },
+    "plugins/pdstack/skills/principle-redesign-from-first-principles/agents/openai.yaml": {
+      "source": "michael-denyer/pstack-claude",
+      "path": "plugins/pstack/skills/principle-redesign-from-first-principles/agents/openai.yaml",
+      "sha": "e5adc4f36ecae3b7df48f59bbd8d8ab8ae8a0918",
+      "status": "verbatim"
+    },
+    "plugins/pdstack/skills/principle-separate-before-serializing-shared-state/agents/openai.yaml": {
+      "source": "michael-denyer/pstack-claude",
+      "path": "plugins/pstack/skills/principle-separate-before-serializing-shared-state/agents/openai.yaml",
+      "sha": "e5adc4f36ecae3b7df48f59bbd8d8ab8ae8a0918",
+      "status": "verbatim"
+    },
+    "plugins/pdstack/skills/principle-sequence-verifiable-units/agents/openai.yaml": {
+      "source": "michael-denyer/pstack-claude",
+      "path": "plugins/pstack/skills/principle-sequence-verifiable-units/agents/openai.yaml",
+      "sha": "e5adc4f36ecae3b7df48f59bbd8d8ab8ae8a0918",
+      "status": "verbatim"
+    },
+    "plugins/pdstack/skills/principle-subtract-before-you-add/agents/openai.yaml": {
+      "source": "michael-denyer/pstack-claude",
+      "path": "plugins/pstack/skills/principle-subtract-before-you-add/agents/openai.yaml",
+      "sha": "e5adc4f36ecae3b7df48f59bbd8d8ab8ae8a0918",
+      "status": "verbatim"
+    },
+    "plugins/pdstack/skills/principle-test-behavior-not-implementation/agents/openai.yaml": {
+      "source": "michael-denyer/pstack-claude",
+      "path": "plugins/pstack/skills/principle-test-behavior-not-implementation/agents/openai.yaml",
+      "sha": "e5adc4f36ecae3b7df48f59bbd8d8ab8ae8a0918",
+      "status": "verbatim"
+    },
+    "plugins/pdstack/skills/principle-type-system-discipline/agents/openai.yaml": {
+      "source": "michael-denyer/pstack-claude",
+      "path": "plugins/pstack/skills/principle-type-system-discipline/agents/openai.yaml",
+      "sha": "e5adc4f36ecae3b7df48f59bbd8d8ab8ae8a0918",
+      "status": "verbatim"
     }
   }
 }

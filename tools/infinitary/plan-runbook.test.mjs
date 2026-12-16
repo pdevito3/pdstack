@@ -189,6 +189,12 @@ test("the build owns the manifest's skills key", () => {
   assert.equal(JSON.parse(decode(files.get("runbook.json"))).skills, undefined);
 });
 
+test("a skill's Codex agents/openai.yaml stays out of the runbook", () => {
+  const { files, refusals } = planRunbook(seeded((input) => addSkillFile(input, "agents/openai.yaml", "policy:\n  allow_implicit_invocation: false\n")));
+  assert.equal(refusals, undefined);
+  assert.equal(files.has("skills/tdd/agents/openai.yaml"), false);
+});
+
 test("a link with a malformed escape is refused, not thrown", () => {
   const { refusals } = planRunbook(seeded((input) => addSkillFile(input, "more.md", "See [pct](100%).\n")));
   assert.deepEqual(refusals, ["link: skills/tdd/more.md links to 100%, which is not in the runbook"]);
