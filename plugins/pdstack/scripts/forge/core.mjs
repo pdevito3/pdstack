@@ -245,6 +245,10 @@ export const VERBS = {
     summary: "cancel a PR's pending auto-merge",
     positionals: [num("number")],
     needs: () => ["autoMergeHeadGuard"],
+    unsupported: [
+      "This forge refuses forge pr auto, so the forge CLI armed no auto-merge. To find one set in the web UI, save forge pr landing <number> to a file",
+      "Then cancel it with forge pr landing cancel-pending --record <file>",
+    ],
     render: (auto, { number }) => ({ blocks: [encode({ auto })], hints: [`forge pr view ${number}`] }),
   },
   "pr diff": {
@@ -354,7 +358,7 @@ export const VERBS = {
     summary: "whether a branch's rules require checks before merge (default: the default branch), with the checks, up-to-date rule, review count, and merge queue",
     positionals: [str("branch", true)],
     needs: () => ["repoRules"],
-    render(rules) {
+    render(rules, { capabilities }) {
       const known = (value, show) => (value === null ? "unknown" : show(value));
       const view = {
         branch: rules.branch,
@@ -371,8 +375,11 @@ export const VERBS = {
         [rules.strict !== true, `With strict: ${view.strict}, the rules do not wait for an up-to-date branch`],
         [rules.unread.length > 0, "Part of the rules is unread"],
       ].find(([applies]) => applies)?.[1];
+      const held = "With enforced: yes, strict: yes and no unread line, the rules hold a merge until the required checks pass on an up-to-date branch";
       const arm = [
-        "With enforced: yes, strict: yes and no unread line, the rules hold a merge until the required checks pass on an up-to-date branch, so forge pr auto <number> --squash --head <verified-head> waits for them, and with reviews above 0 for approvals",
+        capabilities.autoMergeHeadGuard
+          ? `${held}, so forge pr auto <number> --squash --head <verified-head> waits for them, and with reviews above 0 for approvals`
+          : `${held}, but this forge's auto-merge does not check the head, so arm none: wait for forge pr checks <number> to pass, and with reviews above 0 for approvals, then merge with forge pr merge <number> --squash --head <verified-head>`,
         ...(rules.mergeQueue ? ["A merge queue is on, so a merge joins the queue: read the PR back with forge pr view <number>"] : []),
       ];
       const direct = `${shortfall}, so arm no auto-merge: wait for forge pr checks <number> to pass, then merge directly with forge pr merge <number> --squash --head <verified-head>`;
@@ -511,7 +518,7 @@ export async function invoke(adapter, verb, args = {}) {
   const entry = VERBS[verb];
   const missing = (entry.needs?.(args) ?? []).filter((c) => !adapter.capabilities[c]);
   if (missing.length) {
-    throw new ForgeError("UNSUPPORTED", `${adapter.name} cannot ${verb}: no ${missing.join(", ")}`, missing.map((c) => FALLBACKS[c]));
+    throw new ForgeError("UNSUPPORTED", `${adapter.name} cannot ${verb}: no ${missing.join(", ")}`, entry.unsupported ?? missing.map((c) => FALLBACKS[c]));
   }
   const run = adapter[methodName(verb)];
   if (!run) throw new ForgeError("UNSUPPORTED", `${adapter.name} does not implement ${verb}`, entry.unimplemented ?? []);
@@ -538,8 +545,8 @@ const FALLBACKS = {
   repoRules: "Treat the rules as not enforced and arm no auto-merge: wait for forge pr checks <number> to pass, then merge directly with forge pr merge <number> --squash --head <verified-head>. If the branch requires a merge queue, stop and report the unmet gate",
 };
 
-export function render(verb, data, args, output) {
+export function render(verb, data, args, output, capabilities) {
   if (output.json) return JSON.stringify(data, null, 2);
-  const { blocks, hints } = VERBS[verb].render(data, { ...args, full: output.full });
+  const { blocks, hints } = VERBS[verb].render(data, { ...args, full: output.full, capabilities });
   return renderOutput(blocks, hints);
 }

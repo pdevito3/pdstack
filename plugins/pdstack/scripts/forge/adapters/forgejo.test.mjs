@@ -182,6 +182,16 @@ describe("forge CLI on Forgejo", () => {
     assert.equal(calls.length, 0);
   });
 
+  test("pr cancel-auto is refused before any request, and points to the landing cancel path", async () => {
+    const { out, status, calls } = await forge(["pr", "cancel-auto", "1"], []);
+    assert.equal(status, 1);
+    assert.match(out, /error: "forgejo cannot pr cancel-auto: no autoMergeHeadGuard"/);
+    assert.match(out, /save forge pr landing <number> to a file/);
+    assert.match(out, /forge pr landing cancel-pending --record <file>/);
+    assert.doesNotMatch(out, /pr merge/);
+    assert.equal(calls.length, 0);
+  });
+
   test("pr create sends the title, body, base, and current branch, and --draft adds the WIP prefix", async () => {
     const fake = await fakeForgejo([at("GET", "", recorded("repo")), at("POST", "/pulls", recorded("pull.create"))]);
     try {
@@ -393,6 +403,12 @@ describe("forge CLI on Forgejo", () => {
     assert.match(out, /^strict: yes$/m);
     assert.match(out, /^reviews: 1$/m);
     assert.match(out, /^mergeQueue: off$/m);
+  });
+
+  test("repo rules that hold a merge still tell the agent to merge directly, since Forgejo refuses pr auto", async () => {
+    const { out } = await forge(["repo", "rules", "main"], [at("GET", "/branches/main", recorded("branch.protected")), at("GET", "/branch_protections/main", recorded("protection"))]);
+    assert.doesNotMatch(out, /pr auto/);
+    assert.match(out, /^help\[1\]:\n {2}.*wait for forge pr checks <number> to pass, and with reviews above 0 for approvals, then merge with forge pr merge <number> --squash --head <verified-head>$/m);
   });
 
   test("repo rules without admin leaves strict unknown and says why", async () => {
