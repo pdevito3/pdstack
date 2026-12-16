@@ -594,10 +594,51 @@ describe("forge CLI on GitHub", { skip }, () => {
     assert.equal(result.stdout, "function function\n");
   });
 
-  test("forge with no arguments shows the resolved forge and where to go next", () => {
-    const { out, status } = forge([]);
+  const target = (fullName, defaultBranch = "main") => ({ when: "^api repos/\\{owner\\}/\\{repo\\}$", stdout: { full_name: fullName, html_url: `https://github.com/${fullName}`, default_branch: defaultBranch } });
+
+  test("forge with no arguments shows the repository every verb acts on and where to go next", () => {
+    const { out, status } = forge([], [target("acme/widgets")]);
     assert.equal(status, 0);
-    assert.match(out, /type: github\n {2}host: github.com\n {2}origin: acme\/widgets\n {2}repo: picked by the forge CLI/);
-    assert.match(out, /help\[\d\]:\n {2}forge pr list/);
+    assert.match(out, /forge:\n {2}type: github\n {2}host: github.com\n {2}repo: github.com\/acme\/widgets\ncapabilities:/);
+    assert.match(out, /help\[\d\]:\n {2}Every verb acts on github.com\/acme\/widgets. Pass --repo <owner\/name> to act on another repository\n {2}forge pr list/);
+  });
+
+  test("in a fork checkout the home view names gh's pick as the target and origin beside it", () => {
+    const fork = { remote: "https://github.com/me/widgets.git", upstream: "https://github.com/acme/widgets.git" };
+    const text = forge([], [target("acme/widgets")], fork);
+    assert.match(text.out, /repo: github.com\/acme\/widgets\n {2}origin: github.com\/me\/widgets\n/);
+    const json = JSON.parse(forge(["--json"], [target("acme/widgets")], fork).out);
+    assert.deepEqual(json.forge, { type: "github", host: "github.com", repo: "github.com/acme/widgets", origin: "github.com/me/widgets" });
+    assert.match(json.help[0], /^Every verb acts on github.com\/acme\/widgets/);
+  });
+
+  test("forge --repo shows the pinned target, reached through the same GH_REPO as every verb", () => {
+    const { out, calls } = forge(["--repo", "me/widgets"], [target("me/widgets")], { upstream: "https://github.com/acme/widgets.git" });
+    assert.equal(calls[0].repo, "github.com/me/widgets");
+    assert.match(out, /repo: github.com\/me\/widgets\n {2}origin: github.com\/acme\/widgets\n/);
+  });
+
+  test("--repo on another host keeps origin on its own host", () => {
+    const rules = [{ when: "^api repos/", stdout: { full_name: "c/d", html_url: "https://ghe.example.com/c/d", default_branch: "main" } }];
+    const { out, calls } = forge(["repo", "view", "--repo", "ghe.example.com/c/d", "--json"], rules);
+    assert.equal(calls[0].host, "ghe.example.com");
+    assert.deepEqual(JSON.parse(out), { repo: "ghe.example.com/c/d", origin: "github.com/acme/widgets", defaultBranch: "main" });
+  });
+
+  test("repo view prints origin only when it is not the target", () => {
+    assert.equal(forge(["repo", "view"], [target("acme/widgets", "trunk")]).out, "repo: github.com/acme/widgets\ndefaultBranch: trunk\nhelp[1]:\n  Every verb acts on github.com/acme/widgets. Pass --repo <owner/name> to act on another repository\n");
+    assert.match(forge(["repo", "view"], [target("acme/widgets")], { remote: null, upstream: "https://github.com/acme/widgets.git" }).out, /origin: none/);
+  });
+
+  test("with no repository to resolve, forge says so and how to fix it, exit 2", () => {
+    const { out, status } = forge([], [{ when: "^api repos/", status: 1, stderr: "no git remotes found\n" }], { remote: null });
+    assert.equal(status, 2);
+    assert.match(out, /error: "this checkout has no git remotes, so there is no repository to act on"\ncode: USAGE\nhelp\[2\]:\n {2}Add the remote with git remote add origin <url>\n {2}Or pass --repo <owner\/name>/);
+  });
+
+  test("the home view rejects flags other than --repo and --json, exit 2", () => {
+    const { out, status } = forge(["--repo"]);
+    assert.equal(status, 2);
+    assert.match(out, /code: USAGE/);
   });
 });

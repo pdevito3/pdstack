@@ -2,9 +2,10 @@
 import { readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 import { createGithubAdapter } from "./adapters/github.mjs";
 import { loadForge } from "./config.mjs";
-import { ForgeError, VERBS, exitCodeFor, invoke, parseCommand, render, rootHelp, withRepo } from "./core.mjs";
+import { ForgeError, VERBS, exitCodeFor, invoke, parseCommand, pinHint, render, rootHelp, textFieldsShowingDifferentOrigin, withRepo } from "./core.mjs";
 import { encode, renderError, renderOutput } from "./output.mjs";
 
 export { invoke } from "./core.mjs";
@@ -22,25 +23,29 @@ export function openForge(config = loadForge()) {
   return create(config);
 }
 
-function home(config) {
+async function home(config, output) {
   const bin = fileURLToPath(import.meta.url).replace(homedir(), "~");
   const groups = [...new Set(Object.keys(VERBS).map((v) => v.split(" ")[0]))];
-  return renderOutput(
-    [
-      encode({
-        bin: `node ${bin}`,
-        description: "Runs PR, issue, and repository operations on the forge that hosts this checkout",
-        forge: {
-          type: config.type,
-          host: config.host,
-          origin: config.owner ? `${config.owner}/${config.repo}` : "none",
-          repo: "picked by the forge CLI from gh repo set-default and the remotes; --repo pins one",
-        },
-        capabilities: ADAPTERS[config.type] ? openForge(config).capabilities : "none: no adapter for this forge yet",
-      }),
-    ],
-    ["forge pr list", ...groups.map((g) => `forge ${g} --help`)],
-  );
+  const adapter = ADAPTERS[config.type] ? openForge(config) : undefined;
+  const target = adapter && (await invoke(adapter, "repo view"));
+  const view = {
+    bin: `node ${bin}`,
+    description: "Runs PR, issue, and repository operations on the forge that hosts this checkout",
+    forge: { type: config.type, host: config.host },
+    capabilities: adapter ? adapter.capabilities : "none: no adapter for this forge yet",
+  };
+  const hints = [...(target ? [pinHint(target)] : []), "forge pr list", ...groups.map((g) => `forge ${g} --help`)];
+  if (output.json) return JSON.stringify({ ...view, forge: { ...view.forge, repo: target?.repo ?? null, origin: target?.origin ?? null }, help: hints }, null, 2);
+  const { defaultBranch, ...where } = target ? textFieldsShowingDifferentOrigin(target) : {};
+  return renderOutput([encode({ ...view, forge: { ...view.forge, ...where } })], hints);
+}
+
+function homeOptions(argv) {
+  try {
+    return parseArgs({ args: argv, options: { json: { type: "boolean" }, repo: { type: "string" } }, strict: true }).values;
+  } catch (error) {
+    throw new ForgeError("USAGE", error.message.split("\n")[0], ["Run forge [--repo <owner/name>] [--json] for the home view", "forge --help"]);
+  }
 }
 
 function readBody(args) {
@@ -62,8 +67,11 @@ function config() {
 }
 
 async function main(argv) {
-  if (argv.length === 0) return home(config());
   if (argv.length === 1 && argv[0] === "--help") return rootHelp();
+  if (argv.length === 0 || ["--json", "--repo"].some((flag) => argv[0].startsWith(flag))) {
+    const options = homeOptions(argv);
+    return home(withRepo(config(), options.repo), { json: Boolean(options.json) });
+  }
   const command = parseCommand(argv);
   if (command.help) return command.help;
   const adapter = openForge(withRepo(config(), command.repo));

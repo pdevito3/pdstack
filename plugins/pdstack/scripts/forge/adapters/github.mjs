@@ -18,6 +18,7 @@ const STDERR_PATTERNS = [
   [/(?:issue|pull request) (\d+) not found|no pull requests? found/i, "NOT_FOUND", (m, line) => line],
   [/none of the git remotes configured for this repository point to a known GitHub host/i, "USAGE", () => "cannot tell which repository to use from this checkout's git remotes", () => ["Pass --repo <owner/name>"]],
   [/No default remote repository has been set/i, "USAGE", () => "this checkout has several remotes and gh has no default among them", () => ["Run gh repo set-default <owner/name>", "Or pass --repo <owner/name>"]],
+  [/no git remotes found/i, "USAGE", () => "this checkout has no git remotes, so there is no repository to act on", () => ["Add the remote with git remote add origin <url>", "Or pass --repo <owner/name>"]],
   [/not a git repository|unable to expand placeholder/i, "USAGE", () => "no repository to act on: this is not a git checkout, or it has no remotes", () => ["Run forge inside the repository's checkout", "Or pass --repo <owner/name>"]],
   [/could not determine current branch|not on any branch/i, "USAGE", () => "HEAD is not on a branch, so gh cannot tell which branch you mean", () => ["Check out a branch, or pass the branch or PR number explicitly"]],
   [/Could not resolve to a node with the global id of '([^']+)'/, "NOT_FOUND", (m) => `review thread ${m[1]} does not exist`, (m, n) => [`forge pr threads ${n}`, "Pass a thread id from its id column"]],
@@ -135,7 +136,8 @@ const RESOLVE_MUTATION = `mutation($thread: ID!) { resolveReviewThread(input: { 
  * @param {import("../core.mjs").ForgeConfig} config
  */
 export function createGithubAdapter(config) {
-  const { host, pinned } = config;
+  const { pinned } = config;
+  const host = pinned?.host ?? config.host;
   const env = { ...process.env, GH_PROMPT_DISABLED: "1", GH_HOST: host };
   if (pinned) env.GH_REPO = `${host}/${pinned.owner}/${pinned.repo}`;
 
@@ -390,6 +392,16 @@ export function createGithubAdapter(config) {
         gh(["api", "--method", "POST", `${repoPath}/${path}`, "-F", `sub_issue_id=${issueId(add)}`], { number });
       }
       return { subIssues: current() };
+    },
+
+    // Not gh repo view: with no argument it ignores GH_REPO, so --repo would not show.
+    repoView() {
+      const view = json(["api", repoPath]);
+      return {
+        repo: `${new URL(view.html_url).host}/${view.full_name}`,
+        origin: config.owner ? `${config.host}/${config.owner}/${config.repo}` : null,
+        defaultBranch: view.default_branch,
+      };
     },
 
     repoDefaultBranch() {

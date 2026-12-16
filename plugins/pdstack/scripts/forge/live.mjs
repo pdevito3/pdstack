@@ -56,7 +56,9 @@ try {
 
   assert.equal(forgeJson("repo", "default-branch"), base);
   assert.equal(forgeJson("repo", "whoami"), login);
-  pass("repo default-branch and repo whoami");
+  assert.deepEqual(forgeJson("repo", "view"), { repo: `github.com/${repository}`, origin: null, defaultBranch: base });
+  assert.equal(forgeJson().forge.repo, `github.com/${repository}`);
+  pass("repo default-branch, repo whoami, repo view, and the home view's target");
 
   const baseSha = api(`${path}/git/ref/heads/${base}`).object.sha;
   api(`${path}/git/refs`, "-X", "POST", "-f", `ref=refs/heads/${branch}`, "-f", `sha=${baseSha}`);

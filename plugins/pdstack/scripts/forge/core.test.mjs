@@ -140,7 +140,7 @@ test("withRepo pins owner and name, and the host when given, and leaves the orig
   const base = { type: "github", host: "github.com", owner: "a", repo: "b" };
   assert.equal(withRepo(base, undefined), base);
   assert.deepEqual(withRepo(base, "c/d"), { ...base, pinned: { owner: "c", repo: "d" } });
-  assert.deepEqual(withRepo(base, "GHE.example.com/c/d"), { ...base, host: "ghe.example.com", pinned: { owner: "c", repo: "d", host: "ghe.example.com" } });
+  assert.deepEqual(withRepo(base, "GHE.example.com/c/d"), { ...base, pinned: { owner: "c", repo: "d", host: "ghe.example.com" } });
   assert.throws(() => withRepo(base, "c"), ForgeError);
   assert.throws(() => withRepo(base, "c/.."), ForgeError);
   assert.throws(() => withRepo(base, "c/d?x=1"), ForgeError);

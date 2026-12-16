@@ -341,6 +341,10 @@ export const VERBS = {
       hints: [`forge issue sub ${number} --add <number>`],
     }),
   },
+  "repo view": {
+    summary: "the repository every verb acts on, as the forge CLI resolves it, and the origin remote",
+    render: (target) => ({ blocks: [encode(textFieldsShowingDifferentOrigin(target))], hints: [pinHint(target)] }),
+  },
   "repo default-branch": {
     summary: "the repository's default branch",
     render: (branch) => ({ blocks: [encode({ defaultBranch: branch })], hints: [] }),
@@ -350,6 +354,14 @@ export const VERBS = {
     render: (login) => ({ blocks: [encode({ login })], hints: [] }),
   },
 };
+
+const sameRepo = (a, b) => a?.toLowerCase() === b?.toLowerCase();
+
+export function textFieldsShowingDifferentOrigin({ repo, origin, defaultBranch }) {
+  return { repo, ...(sameRepo(repo, origin) ? {} : { origin: origin ?? "none" }), defaultBranch };
+}
+
+export const pinHint = ({ repo }) => `Every verb acts on ${repo}. Pass --repo <owner/name> to act on another repository`;
 
 const camel = (name) => name.replace(/-(\w)/g, (_, c) => c.toUpperCase());
 const kebab = (name) => name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
@@ -431,8 +443,7 @@ export function withRepo(config, spec) {
   if (parts.length < 2 || parts.length > 3 || parts.some((p) => !/^[\w.:-]+$/.test(p) || /^\.+$/.test(p))) throw new ForgeError("USAGE", `--repo must be owner/name or host/owner/name, got ${spec}`, ["Pass --repo as owner/name, such as --repo octo/widgets"]);
   const [owner, repo] = parts.slice(-2);
   if (parts.length === 2) return { ...config, pinned: { owner, repo } };
-  const host = parts[0].toLowerCase();
-  return { ...config, host, pinned: { owner, repo, host } };
+  return { ...config, pinned: { owner, repo, host: parts[0].toLowerCase() } };
 }
 
 export function validate(verb, args) {
