@@ -13,6 +13,10 @@ if (args.some((a) => a !== "--keep")) {
   console.error("usage: node live.mjs [--keep]");
   process.exit(2);
 }
+if (process.env.NODE_TEST_CONTEXT) {
+  console.log("skip: run node live.mjs directly, not under node --test");
+  process.exit(0);
+}
 if (!dockerAvailable()) {
   console.log("skip: docker compose is not available");
   process.exit(0);

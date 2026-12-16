@@ -509,13 +509,33 @@ describe("forge CLI on Forgejo", () => {
     }
   });
 
+  test("pr landing cancel-pending does not call a 404 cancelled when Forgejo was mid-merge and the PR then reads merged", async () => {
+    let deleted = false;
+    const fake = await fakeForgejo([
+      at("GET", "/pulls/1", () => (deleted ? recorded("pull.merged", { number: 1, head: F["pull.open"].body.head }) : recorded("pull.open"))),
+      at("GET", "/issues/1/timeline", recorded("timeline.scheduled")),
+      at("DELETE", "/pulls/1/merge", () => ((deleted = true), recorded("merge.cancel.none"))),
+    ]);
+    try {
+      const dir = await checkout(root, fake);
+      const inspected = await runNode(CLI, ["pr", "landing", "1"], { cwd: dir });
+      const file = join(dir, "record.json");
+      writeFileSync(file, inspected.out);
+      const result = await runNode(CLI, ["pr", "landing", "cancel-pending", "--record", file], { cwd: dir });
+      assert.equal(result.status, 1, result.out + result.err);
+      assert.equal(JSON.parse(result.out).kind, "not-open");
+    } finally {
+      await fake.close();
+    }
+  });
+
   test("pr landing refuses a malformed --repo and an unreadable record as usage errors", async () => {
     const repo = await forge(["pr", "landing", "inspect", "--repo", "a/b/c", "--pr", "1"], []);
     assert.equal(repo.status, 2);
     assert.match(repo.out, /--repo must be owner\/name/);
     const record = await forge(["pr", "landing", "cancel-pending", "--record", "/nonexistent.json"], []);
     assert.match(record.out, /code: USAGE/);
-    assert.match(record.out, /cannot read the landing record/);
+    assert.match(record.out, /cannot use the landing record/);
   });
 
   test("pr watch is refused with the polling fallback", async () => {

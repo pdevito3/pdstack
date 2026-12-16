@@ -16,6 +16,7 @@ const PAGE = 50;
 // Forgejo 16 added the Actions job and job-log routes; 15 LTS has neither.
 const LOGS_SINCE = 16;
 const MERGE_RETRIES = 30;
+const DROPPED_SCHEDULE_WAIT = 5000;
 
 const DRAFT_PREFIX = /^(?:WIP:|\[WIP\])\s*/i;
 const HEAD_OUT_OF_DATE = /head (?:is )?out of date|head (?:changed|mismatch)|commit (?:changed|mismatch|out of date)/i;
@@ -262,7 +263,7 @@ export function createForgejoAdapter(config) {
     for (let page = 1; ; page++) {
       const combined = await get(`${repoPath()}/commits/${sha}/status?limit=${PAGE}&page=${page}`, { what: `commit ${sha}` });
       statuses.push(...(combined.statuses ?? []));
-      if ((combined.statuses ?? []).length < PAGE || statuses.length >= combined.total_count) break;
+      if (!combined.statuses?.length || statuses.length >= combined.total_count) break;
     }
     return statuses.map((s) => statusCheck(s, web));
   }
@@ -335,23 +336,24 @@ export function createForgejoAdapter(config) {
     return landingRecord(pr, context, open && scheduledMerge(timeline));
   }
 
-  // Forgejo drops a schedule without a timeline event when the merge it tries
-  // fails, so after the DELETE (204, or 404 for none) the timeline can still
-  // show one; the DELETE's answer is the proof.
+  // Forgejo deletes a schedule row with no timeline event before it tries the
+  // merge, so a 404 from the cancel means a merge that failed or one still
+  // running. After a wait, a PR still open at the same head is the failed one.
   function landingService(context) {
-    let cleared = false;
+    let dropped = false;
     return {
       async inspect(at) {
+        if (dropped) await delay(DROPPED_SCHEDULE_WAIT);
         const record = await inspectRecord(at);
-        return cleared ? { ...record, pending: { ...record.pending, autoMerge: false } } : record;
+        return dropped ? { ...record, pending: { ...record.pending, autoMerge: false } } : record;
       },
       async disableAutoMerge() {
         try {
           await request("DELETE", `/repos/${enc(context.owner)}/${enc(context.repo)}/pulls/${context.number}/merge`, { what: `scheduled merge of #${context.number}` });
         } catch (error) {
           if (error.code !== "NOT_FOUND") throw error;
+          dropped = true;
         }
-        cleared = true;
       },
       async dequeue() {
         throw new Error("Forgejo has no merge queue");
@@ -553,14 +555,14 @@ export function createForgejoAdapter(config) {
         result = await inspectLanding({ inspect: inspectRecord }, { owner, repo: name, number: command.pr });
       } else {
         if (!command.record) throw new ForgeError("USAGE", "forge pr landing cancel-pending needs --record <file>", ["forge pr landing cancel-pending --record <file>"]);
-        let saved;
+        let expected;
         try {
-          saved = JSON.parse(readFileSync(command.record, "utf8"));
+          const saved = JSON.parse(readFileSync(command.record, "utf8"));
+          if (saved?.kind !== "inspected" && saved?.kind !== "cancelled") throw new Error("it holds no successful inspection or cancellation");
+          expected = parseLandingRecord(saved.record);
         } catch (error) {
-          throw new ForgeError("USAGE", `cannot read the landing record ${command.record}: ${error.code ?? error.message}`, ["Save the output of forge pr landing <number> to the file first"]);
+          throw new ForgeError("USAGE", `cannot use the landing record ${command.record}: ${error.code ?? error.message}`, ["Save the output of forge pr landing <number> to the file first"]);
         }
-        if (saved.kind !== "inspected" && saved.kind !== "cancelled") throw new ForgeError("USAGE", "record must contain a successful inspection or cancellation");
-        const expected = parseLandingRecord(saved.record);
         result = await cancelPending(landingService(expected.revision.context), expected);
       }
       process.stdout.write(`${JSON.stringify(result)}\n`);
