@@ -125,10 +125,10 @@ test("a forge without repoRules refuses repo rules and says to merge directly", 
   assert.match(error.hints[0], /merge directly with forge pr merge <number> --squash --head <verified-head>/);
 });
 
-test("invoke refuses a verb the adapter does not implement, with the interim command", async () => {
+test("invoke refuses a verb the adapter does not implement", async () => {
   const error = await invoke(adapter(none, {}), "pr evidence", { number: 1, files: ["a.png"] }).catch((e) => e);
   assert.equal(error.code, "UNSUPPORTED");
-  assert.match(error.hints.join("\n"), /pr-evidence\.mjs/);
+  assert.match(error.message, /does not implement pr evidence/);
 });
 
 test("invoke refuses an empty body before the adapter runs", async () => {
@@ -185,9 +185,9 @@ test("a list that hits its limit says more exist and names --limit", () => {
   assert.match(issues, /^count: "1 \(limit reached, more exist\)"[\s\S]*--limit 2/);
 });
 
-test("the GitHub adapter has a method for every verb not marked unimplemented", () => {
+test("the GitHub adapter has a method for every verb", () => {
   const adapter = createGithubAdapter({ type: "github", host: "github.com", owner: "a", repo: "b" });
-  const missing = Object.keys(VERBS).filter((verb) => !VERBS[verb].unimplemented && typeof adapter[methodName(verb)] !== "function");
+  const missing = Object.keys(VERBS).filter((verb) => typeof adapter[methodName(verb)] !== "function");
   assert.deepEqual(missing, []);
 });
 
