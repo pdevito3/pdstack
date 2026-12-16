@@ -607,12 +607,26 @@
       "status": "modified",
       "why": "Stores checkpoints under <git-common-dir>/pdstack/resume/ in place of pstack/resume/."
     },
+    "plugins/pdstack/skills/pdmode/scripts/watch-pr/check-suites.mjs": {
+      "source": "michael-denyer/pstack-claude",
+      "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/check-suites.ts",
+      "sha": "843f044e93e711ab78a4dbbf617570ca0873f676",
+      "status": "modified",
+      "why": "Node port of the Bun TypeScript original, with no dependencies."
+    },
     "plugins/pdstack/skills/pdmode/scripts/watch-pr/cli.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/cli.ts",
-      "sha": "88f6d39f228c4f9210d93bbf7e5e40a5c671fd5e",
+      "sha": "843f044e93e711ab78a4dbbf617570ca0873f676",
       "status": "modified",
-      "why": "Node port of the Bun TypeScript original, with no dependencies. The commander options move to options.mjs, on node:util parseArgs."
+      "why": "Node port of the Bun TypeScript original, with no dependencies. The commander options move to options.mjs, on node:util parseArgs. Reads through the gh reader alone, without the Claude Code cloud-session fallback."
+    },
+    "plugins/pdstack/skills/pdmode/scripts/watch-pr/cli.port.test.mjs": {
+      "source": "michael-denyer/pstack-claude",
+      "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/cli.port.test.ts",
+      "sha": "843f044e93e711ab78a4dbbf617570ca0873f676",
+      "status": "modified",
+      "why": "Node port of the Bun TypeScript test, on node:test with no dependencies. Its it.each case becomes a loop."
     },
     "plugins/pdstack/skills/pdmode/scripts/watch-pr/cli.test.mjs": {
       "source": "michael-denyer/pstack-claude",
@@ -631,16 +645,16 @@
     "plugins/pdstack/skills/pdmode/scripts/watch-pr/fakes.test-helper.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/fakes.test-helper.ts",
-      "sha": "412990b837ddb5e41ee589d770ba1bff24144654",
+      "sha": "843f044e93e711ab78a4dbbf617570ca0873f676",
       "status": "modified",
       "why": "Node port of the Bun TypeScript original, with no dependencies."
     },
     "plugins/pdstack/skills/pdmode/scripts/watch-pr/github.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/github.ts",
-      "sha": "412990b837ddb5e41ee589d770ba1bff24144654",
+      "sha": "843f044e93e711ab78a4dbbf617570ca0873f676",
       "status": "modified",
-      "why": "Node port of the Bun TypeScript original, with no dependencies."
+      "why": "Node port of the Bun TypeScript original, with no dependencies. Leaves out the graphql-refused failure of a Claude Code cloud session, so run stays private to the module."
     },
     "plugins/pdstack/skills/pdmode/scripts/watch-pr/github.test.mjs": {
       "source": "michael-denyer/pstack-claude",
@@ -648,6 +662,13 @@
       "sha": "42fcb61ee10c92543d76f87fb29c3be09e6c63aa",
       "status": "modified",
       "why": "Node port of the Bun TypeScript test, on node:test with no dependencies. Runs the fake gh once before the bounded subprocess, because macOS checks a new executable on its first run and that took longer than the 2-second bound."
+    },
+    "plugins/pdstack/skills/pdmode/scripts/watch-pr/head-checks.mjs": {
+      "source": "michael-denyer/pstack-claude",
+      "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/head-checks.ts",
+      "sha": "843f044e93e711ab78a4dbbf617570ca0873f676",
+      "status": "modified",
+      "why": "Node port of the Bun TypeScript original, with no dependencies."
     },
     "plugins/pdstack/skills/pdmode/scripts/watch-pr/integrity.test.mjs": {
       "source": "michael-denyer/pstack-claude",
@@ -659,7 +680,7 @@
     "plugins/pdstack/skills/pdmode/scripts/watch-pr/landing.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/landing.ts",
-      "sha": "aafd6543f4d660046d5beedbb381d34b8a24a0c4",
+      "sha": "843f044e93e711ab78a4dbbf617570ca0873f676",
       "status": "modified",
       "why": "Node port of the Bun TypeScript original, with no dependencies."
     },
@@ -673,7 +694,7 @@
     "plugins/pdstack/skills/pdmode/scripts/watch-pr/policy.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/policy.ts",
-      "sha": "412990b837ddb5e41ee589d770ba1bff24144654",
+      "sha": "843f044e93e711ab78a4dbbf617570ca0873f676",
       "status": "modified",
       "why": "Node port of the Bun TypeScript original, with no dependencies."
     },
@@ -684,12 +705,19 @@
       "status": "modified",
       "why": "Node port of the Bun TypeScript test, on node:test with no dependencies."
     },
+    "plugins/pdstack/skills/pdmode/scripts/watch-pr/query-error.mjs": {
+      "source": "michael-denyer/pstack-claude",
+      "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/query-error.ts",
+      "sha": "843f044e93e711ab78a4dbbf617570ca0873f676",
+      "status": "modified",
+      "why": "Node port of the Bun TypeScript original, with no dependencies. Leaves out GRAPHQL_REFUSAL, the line gh prints when a Claude Code cloud session refuses GraphQL."
+    },
     "plugins/pdstack/skills/pdmode/scripts/watch-pr/render.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/render.ts",
-      "sha": "88f6d39f228c4f9210d93bbf7e5e40a5c671fd5e",
+      "sha": "843f044e93e711ab78a4dbbf617570ca0873f676",
       "status": "modified",
-      "why": "Node port of the Bun TypeScript original, with no dependencies."
+      "why": "Node port of the Bun TypeScript original, with no dependencies. Leaves out the action line of a graphql-refused failure."
     },
     "plugins/pdstack/skills/pdmode/scripts/watch-pr/ship-pr": {
       "source": "michael-denyer/pstack-claude",
@@ -701,9 +729,9 @@
     "plugins/pdstack/skills/pdmode/scripts/watch-pr/shipping-cli.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/shipping-cli.ts",
-      "sha": "88f6d39f228c4f9210d93bbf7e5e40a5c671fd5e",
+      "sha": "843f044e93e711ab78a4dbbf617570ca0873f676",
       "status": "modified",
-      "why": "Node port of the Bun TypeScript original, with no dependencies. The commander subcommands move to options.mjs, on node:util parseArgs."
+      "why": "Node port of the Bun TypeScript original, with no dependencies. The commander subcommands move to options.mjs, on node:util parseArgs, so it loads no commander bootstrap."
     },
     "plugins/pdstack/skills/pdmode/scripts/watch-pr/shipping-cli.test.mjs": {
       "source": "michael-denyer/pstack-claude",
@@ -736,16 +764,16 @@
     "plugins/pdstack/skills/pdmode/scripts/watch-pr/transport.test.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/transport.test.ts",
-      "sha": "412990b837ddb5e41ee589d770ba1bff24144654",
+      "sha": "843f044e93e711ab78a4dbbf617570ca0873f676",
       "status": "modified",
-      "why": "Node port of the Bun TypeScript test, on node:test with no dependencies. The fake gh test is skipped on Windows, which cannot spawn a shebang script, and is run once before the timed runs, since macOS checks a new executable on its first run. The slow fake gh sleeps 10 s and the deadline bound is 5 s, so a loaded machine still passes and a run that waits for gh still fails. The pid check waits up to 2 s for the pid file, because the CLI can kill gh before gh writes it."
+      "why": "Node port of the Bun TypeScript test, on node:test with no dependencies. The fake gh test is skipped on Windows, which cannot spawn a shebang script, and is run once before the timed runs, since macOS checks a new executable on its first run. The slow fake gh sleeps 10 s and the deadline bound is 5 s, so a loaded machine still passes and a run that waits for gh still fails. The pid check waits up to 2 s for the pid file, because the CLI can kill gh before gh writes it. Adds two CLI cases, a suite between two jobs and a job that cancel-in-progress cancelled while its replacement runs, which prove the READY and failing-checks verdicts the port gave before the check-suite chain."
     },
     "plugins/pdstack/skills/pdmode/scripts/watch-pr/types.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/types.ts",
-      "sha": "412990b837ddb5e41ee589d770ba1bff24144654",
+      "sha": "843f044e93e711ab78a4dbbf617570ca0873f676",
       "status": "modified",
-      "why": "Node port of the Bun TypeScript original, with no dependencies. The types become JSDoc typedefs, and types.compile.ts is dropped."
+      "why": "Node port of the Bun TypeScript original, with no dependencies. The types become JSDoc typedefs, and types.compile.ts is dropped. Leaves out the graphql-refused failure kind."
     },
     "plugins/pdstack/skills/pdmode/scripts/watch-pr/watch-pr": {
       "source": "michael-denyer/pstack-claude",
@@ -754,12 +782,26 @@
       "status": "modified",
       "why": "Node entry point for the Node port, with no dependency bootstrap."
     },
+    "plugins/pdstack/skills/pdmode/scripts/watch-pr/workflow-runs.mjs": {
+      "source": "michael-denyer/pstack-claude",
+      "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/workflow-runs.ts",
+      "sha": "843f044e93e711ab78a4dbbf617570ca0873f676",
+      "status": "modified",
+      "why": "Node port of the Bun TypeScript original, with no dependencies. The RunOrderKey note leaves out the replay recorder, which pdstack does not copy."
+    },
+    "plugins/pdstack/skills/pdmode/scripts/watch-pr/workflow-runs.port.test.mjs": {
+      "source": "michael-denyer/pstack-claude",
+      "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/workflow-runs.port.test.ts",
+      "sha": "843f044e93e711ab78a4dbbf617570ca0873f676",
+      "status": "modified",
+      "why": "Node port of the Bun TypeScript test, on node:test with no dependencies."
+    },
     "plugins/pdstack/skills/pdmode/scripts/watch-pr/wrapper.test.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/wrapper.test.ts",
-      "sha": "88f6d39f228c4f9210d93bbf7e5e40a5c671fd5e",
+      "sha": "843f044e93e711ab78a4dbbf617570ca0873f676",
       "status": "modified",
-      "why": "Node port of the Bun TypeScript test, on node:test with no dependencies."
+      "why": "Node port of the Bun TypeScript test, on node:test with no dependencies. Uses no scratch cache and keeps the 3-second bound, since nothing installs on the first run."
     },
     "plugins/pdstack/skills/pdmode/scripts/worktree-audit.mjs": {
       "source": "michael-denyer/pstack-claude",
@@ -3604,16 +3646,16 @@
     "plugins/pdstack/skills/pdmode/scripts/watch-pr/github.port.test.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/github.port.test.ts",
-      "sha": "412990b837ddb5e41ee589d770ba1bff24144654",
+      "sha": "843f044e93e711ab78a4dbbf617570ca0873f676",
       "status": "modified",
-      "why": "Node port of the Bun TypeScript test, on node:test with no dependencies."
+      "why": "Node port of the Bun TypeScript test, on node:test with no dependencies. The real-reader tests skip on Windows, which cannot spawn the shebang fake gh, and run the fake gh once before the bounded subprocess, since macOS checks a new executable on its first run."
     },
     "plugins/pdstack/skills/pdmode/scripts/watch-pr/policy.port.test.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/policy.port.test.ts",
-      "sha": "412990b837ddb5e41ee589d770ba1bff24144654",
+      "sha": "843f044e93e711ab78a4dbbf617570ca0873f676",
       "status": "modified",
-      "why": "Node port of the Bun TypeScript test, on node:test with no dependencies."
+      "why": "Node port of the Bun TypeScript test, on node:test with no dependencies. Its it.each case becomes a loop."
     },
     "plugins/pdstack/skills/pdmode/worker.md": {
       "source": "michael-denyer/pstack-claude",
