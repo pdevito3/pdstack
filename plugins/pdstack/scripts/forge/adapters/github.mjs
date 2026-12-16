@@ -1,11 +1,8 @@
-// The GitHub forge adapter: one method per verb over the `gh` CLI. It turns
-// gh's JSON into the forge's data shapes and gh's errors into ForgeErrors.
 // The stderr patterns and the check buckets follow gh-axi (MIT, (c) 2026 Kun
 // Chen, src/errors.ts and src/commands/pr.ts). See NOTICE.md.
 import { spawnSync } from "node:child_process";
 import { ForgeError } from "../core.mjs";
 
-/** @type {import("../core.mjs").Capabilities} */
 const CAPABILITIES = {
   threadReply: true,
   threadResolve: true,
@@ -62,7 +59,6 @@ function latestChecks(rollup) {
   return [...latest.values()];
 }
 
-/** @returns {import("../core.mjs").Check} */
 const rollupCheck = (c) => ({
   name: c.name ?? c.context ?? "",
   workflow: c.workflowName ?? "",
@@ -74,7 +70,6 @@ const lower = (value) => (value ? String(value).toLowerCase() : "");
 const PR_FIELDS = "number,title,state,isDraft,url,author,headRefName,headRefOid,baseRefName,isCrossRepository,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,labels,body,mergedAt";
 const LIST_FIELDS = "number,title,state,isDraft,author,headRefName,headRefOid";
 
-/** @returns {import("../core.mjs").PullRequest} */
 function pullRequest(pr) {
   return {
     number: pr.number,
@@ -94,6 +89,15 @@ function pullRequest(pr) {
     body: pr.body ?? "",
     mergedAt: pr.mergedAt ?? null,
   };
+}
+
+// The job log API serves a finished job while the rest of its run still
+// runs, which `gh run view --log-failed` refuses. The tail ends at the last
+// error annotation, where the failure is.
+function logTail(log) {
+  const lines = log.trimEnd().split("\n").map((line) => line.replace(/^\S+Z /, ""));
+  const end = lines.findLastIndex((line) => line.startsWith("##[error]")) + 1 || lines.length;
+  return lines.slice(Math.max(0, end - 60), end).join("\n");
 }
 
 const numberFromUrl = (url) => Number(/\/(?:pull|issues)\/(\d+)/.exec(url)?.[1]);
@@ -253,8 +257,7 @@ export function createGithubAdapter(config) {
           .map((c) => {
             const job = /\/actions\/runs\/\d+\/job\/(\d+)/.exec(c.link)?.[1];
             if (!job) return { name: c.name, text: `no log through gh; open ${c.link || "the check on the forge"}` };
-            const lines = gh(["run", "view", "--job", job, "--log-failed"], { number }).trimEnd().split("\n");
-            return { name: c.name, text: lines.slice(-60).join("\n") };
+            return { name: c.name, text: logTail(gh(["api", `${repoPath}/actions/jobs/${job}/logs`], { number })) };
           }),
       };
     },

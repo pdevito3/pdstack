@@ -1,8 +1,4 @@
 #!/usr/bin/env node
-// The forge CLI: every source-control and forge operation pdstack runs, on
-// whichever forge hosts the repository. Run with no arguments for the home
-// view, or `forge <group> --help` for the verbs.
-// Scripts import openForge and invoke instead of spawning this file.
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
@@ -16,7 +12,6 @@ export { invoke } from "./core.mjs";
 
 const ADAPTERS = { github: createGithubAdapter };
 
-/** Returns the adapter for a resolved forge config, by default this checkout's. */
 export function openForge(config = loadForge()) {
   const create = ADAPTERS[config.type];
   if (!create) {

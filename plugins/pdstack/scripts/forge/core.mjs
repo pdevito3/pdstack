@@ -1,6 +1,3 @@
-// The forge core: the verb registry, argument parsing, capability checks, and
-// rendering. It decides and does no I/O. The CLI (forge.mjs) and scripts both
-// reach an adapter through invoke(), so a verb runs one code path either way.
 import { parseArgs } from "node:util";
 import { encode, renderOutput, truncate } from "./output.mjs";
 
@@ -17,7 +14,8 @@ import { encode, renderOutput, truncate } from "./output.mjs";
  *   mergeable: "yes" | "no" | "unknown", mergeState: string, review: string, checks: Check[],
  *   labels: string[], body: string, mergedAt: string | null }} PullRequest
  * @typedef {{ published: "artifact" | "body", where: string, head: string }} EvidenceResult
- *   What `pr evidence` returns: the path that ran, where a reviewer finds it, and the head it shows.
+ * @typedef {{ name: string, capabilities: Capabilities } & Record<string, (args: object) => unknown>} Adapter
+ *   One method per verb, named by methodName: "pr view" is prView.
  */
 
 export class ForgeError extends Error {
@@ -29,7 +27,6 @@ export class ForgeError extends Error {
   }
 }
 
-/** Exit 2 for a call the CLI cannot parse, 1 for any other error. */
 export const exitCodeFor = (error) => (error instanceof ForgeError && error.code === "USAGE" ? 2 : 1);
 
 const BODY_LIMIT = 500;
@@ -48,7 +45,6 @@ const methods = { squash: flag, merge: flag, rebase: flag };
 
 const GLOBAL_OPTIONS = { json: flag, full: flag, help: flag, repo: text };
 
-/** @param {CheckSummary} s */
 function formatChecks(s) {
   if (s.total === 0) return "none reported";
   const parts = [`${s.passed} passed`, `${s.failed} failed`];
@@ -82,13 +78,6 @@ function mergeMethod(args) {
 
 const needsBody = (args) => (args.body === undefined && args.bodyFile === undefined ? "--body or --body-file is required" : undefined);
 
-/**
- * One entry per verb, run by the adapter method named after it ("pr view"
- * runs prView). `needs` lists the capabilities a call needs, `check`
- * validates parsed args, and `render` turns the adapter's data into AXI
- * blocks and next-step hints. An `unimplemented` verb has no adapter method
- * yet, and its lines tell the caller what to run instead.
- */
 export const VERBS = {
   "pr view": {
     summary: "one PR: state, head, base, checks, review",
@@ -198,7 +187,7 @@ export const VERBS = {
       const failing = result.checks.some((c) => c.bucket === "fail");
       return {
         blocks,
-        hints: result.checks.length === 0 ? [`forge pr view ${number}`] : failing && !result.logs ? [`forge pr checks ${number} --logs`] : [],
+        hints: result.checks.length === 0 ? [`Workflows can still be queued, so run forge pr checks ${number} again in a minute`] : failing && !result.logs ? [`forge pr checks ${number} --logs`] : [],
       };
     },
   },
@@ -331,7 +320,7 @@ export const VERBS = {
 };
 
 const camel = (name) => name.replace(/-(\w)/g, (_, c) => c.toUpperCase());
-const methodName = (verb) => camel(verb.replace(" ", "-"));
+export const methodName = (verb) => camel(verb.replace(" ", "-"));
 
 function usage(verb) {
   const entry = VERBS[verb];
@@ -345,10 +334,6 @@ function groupHelp(group) {
   return renderOutput([encode({ usage: `forge ${group} <verb> [args]`, verbs: verbs.map((v) => ({ verb: v, summary: VERBS[v].summary })) })], [`forge ${verbs[0]} --help`]);
 }
 
-/**
- * Parses argv after `forge`. Returns { verb, args, output } or { help } for a
- * help request. Throws a USAGE ForgeError for anything it cannot parse.
- */
 export function parseCommand(argv) {
   const [group, name, ...rest] = argv;
   const groups = [...new Set(Object.keys(VERBS).map((v) => v.split(" ")[0]))];
@@ -389,7 +374,6 @@ export function parseCommand(argv) {
   return { verb, args, output: { json: Boolean(parsed.values.json), full: Boolean(parsed.values.full) }, repo: parsed.values.repo };
 }
 
-/** Points a resolved config at another repository, from `[host/]owner/name`. */
 export function withRepo(config, spec) {
   if (spec === undefined) return config;
   const parts = spec.split("/");
@@ -398,10 +382,6 @@ export function withRepo(config, spec) {
   return { ...config, host: parts.length === 3 ? parts[0].toLowerCase() : config.host, owner, repo };
 }
 
-/**
- * Runs one verb on an adapter: checks the capabilities it needs, refuses an
- * empty body, and returns the adapter's data. Scripts call this directly.
- */
 export async function invoke(adapter, verb, args = {}) {
   const entry = VERBS[verb];
   if (!entry) throw new ForgeError("USAGE", `unknown verb: ${verb}`);
@@ -425,7 +405,6 @@ const FALLBACKS = {
   ciLogs: "Open the check's link from forge pr checks <number> --full",
 };
 
-/** Renders a verb's data as the CLI prints it. */
 export function render(verb, data, args, output) {
   if (output.json) return JSON.stringify(data, null, 2);
   const { blocks, hints } = VERBS[verb].render(data, { ...args, full: output.full });

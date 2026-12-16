@@ -1,11 +1,8 @@
-// Each verb against a fake `gh` on PATH. A test asserts what the CLI prints,
-// its exit code, and the gh calls it made. Each title names the `gh` uses in
-// pdstack that the verb replaces.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -34,12 +31,14 @@ if (reply.stderr) process.stderr.write(reply.stderr);
 process.exit(reply.status ?? 0);
 `;
 
+const GIT = skip ? "" : execFileSync("which", ["git"], { encoding: "utf8" }).trim();
 let runs = 0;
 function forge(argv, rules = [], { stdin, remote = "https://github.com/acme/widgets.git", config, withGh = true } = {}) {
   const dir = join(root, String(runs++));
   const bin = join(dir, "bin");
   const repo = join(dir, "repo");
   mkdirSync(bin, { recursive: true });
+  symlinkSync(GIT, join(bin, "git"));
   mkdirSync(join(repo, ".agents"), { recursive: true });
   execFileSync("git", ["init", "-q", repo]);
   if (remote) execFileSync("git", ["-C", repo, "remote", "add", "origin", remote]);
@@ -51,12 +50,11 @@ function forge(argv, rules = [], { stdin, remote = "https://github.com/acme/widg
   const files = { FAKE_GH_RULES: join(dir, "rules.json"), FAKE_GH_CALLS: join(dir, "calls.jsonl"), FAKE_GH_COUNTS: join(dir, "counts.json") };
   writeFileSync(files.FAKE_GH_RULES, JSON.stringify(rules));
   writeFileSync(files.FAKE_GH_CALLS, "");
-  const gitDir = execFileSync(process.platform === "win32" ? "where" : "which", ["git"], { encoding: "utf8" }).trim().split("\n")[0].replace(/[/\\]git$/, "");
   const result = spawnSync(process.execPath, [CLI, ...argv], {
     cwd: repo,
     input: stdin,
     encoding: "utf8",
-    env: { ...process.env, ...files, HOME: dir, PATH: [bin, gitDir].join(delimiter), GH_REPO: "", GH_HOST: "" },
+    env: { ...process.env, ...files, HOME: dir, PATH: bin, GH_REPO: "", GH_HOST: "" },
   });
   const calls = readFileSync(files.FAKE_GH_CALLS, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
   return { out: result.stdout, status: result.status, calls, argv: calls.map((c) => c.args.join(" ")) };
@@ -219,9 +217,10 @@ describe("forge CLI on GitHub", { skip }, () => {
 
     const logged = forge(["pr", "checks", "7", "--logs"], [
       { when: "^pr checks", status: 1, stdout: checks },
-      { when: "^run view --job 12 --log-failed", stdout: "test\tline one\ntest\tAssertionError: boom\n" },
+      { when: "^api repos/acme/widgets/actions/jobs/12/logs$", stdout: "2026-12-16T16:49:35.1Z line one\n2026-12-16T16:49:35.2Z AssertionError: boom\n2026-12-16T16:49:35.3Z ##[error]Process completed with exit code 1.\n2026-12-16T16:49:36.0Z Post job cleanup.\n" },
     ]);
-    assert.match(logged.out, /log: test\ntest\tline one\ntest\tAssertionError: boom/);
+    assert.match(logged.out, /log: test\nline one\nAssertionError: boom\n##\[error\]Process completed with exit code 1\.$/m);
+    assert.doesNotMatch(logged.out, /Post job cleanup/);
   });
 
   test("pr checks says so when the head has no checks", () => {

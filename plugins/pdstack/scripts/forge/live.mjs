@@ -1,7 +1,3 @@
-// Opt-in live check of the forge CLI on GitHub. Creates a private disposable
-// repository under the signed-in account, drives every write verb through the
-// CLI, and deletes the repository at the end.
-// Usage: node live.mjs --live-disposable
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";

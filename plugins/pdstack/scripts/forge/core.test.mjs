@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ForgeError, exitCodeFor, invoke, parseCommand, render, summarizeChecks, withRepo } from "./core.mjs";
+import { createGithubAdapter } from "./adapters/github.mjs";
+import { ForgeError, VERBS, exitCodeFor, invoke, methodName, parseCommand, render, summarizeChecks, withRepo } from "./core.mjs";
 
 function usageError(argv) {
   try {
@@ -93,6 +94,12 @@ test("withRepo overrides owner and name, and the host when given", () => {
 test("summarizeChecks counts each bucket", () => {
   const checks = ["pass", "pass", "fail", "pending", "skip", "cancel"].map((bucket) => ({ name: bucket, workflow: "", bucket, link: "" }));
   assert.deepEqual(summarizeChecks(checks), { passed: 2, failed: 1, pending: 1, skipped: 1, cancelled: 1, total: 6 });
+});
+
+test("the GitHub adapter has a method for every verb not marked unimplemented", () => {
+  const adapter = createGithubAdapter({ type: "github", host: "github.com", owner: "a", repo: "b" });
+  const missing = Object.keys(VERBS).filter((verb) => !VERBS[verb].unimplemented && typeof adapter[methodName(verb)] !== "function");
+  assert.deepEqual(missing, []);
 });
 
 test("--json prints the adapter data unchanged", () => {

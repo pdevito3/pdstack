@@ -1,8 +1,6 @@
-// AXI output for the forge CLI: TOON text on stdout, `help[n]:` next steps,
-// and errors as `error:` and `code:` lines. The error and help shapes follow
-// gh-axi (MIT, (c) 2026 Kun Chen). The quoting rules follow the TOON
-// reference encoder @toon-format/toon (MIT, (c) 2025 Johann Schopplich).
-// See NOTICE.md.
+// The error and help shapes follow gh-axi (MIT, (c) 2026 Kun Chen). The
+// quoting rules follow the TOON reference encoder @toon-format/toon (MIT,
+// (c) 2025 Johann Schopplich). See NOTICE.md.
 
 const NUMERIC_LIKE = /^[+-]?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i;
 
@@ -60,8 +58,6 @@ function encodeObject(object, indent) {
   });
 }
 
-// Encodes the subset of TOON the forge CLI prints: nested objects, primitive
-// arrays, and tables of rows that share the same flat fields.
 export function encode(object) {
   return encodeObject(object, "").join("\n");
 }
