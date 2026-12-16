@@ -213,7 +213,10 @@ const olderThan = (version, min) => {
   return i >= 0 && version[i] < min[i];
 };
 
-const failedRow = (stdout) => stdout.split("\n").find((row) => row.startsWith("failed\t"))?.split("\t").at(-1) ?? "";
+const resultRow = (stdout) => {
+  const [status, number, , , reason = ""] = (stdout ?? "").split("\n")[0].split("\t");
+  return { status, number: Number(number), reason: reason.trim() };
+};
 
 /**
  * @param {import("../core.mjs").ForgeConfig} config
@@ -329,7 +332,12 @@ export function createGithubAdapter(config) {
 
   function publishArtifact(number, args, input) {
     const result = spawn(["pr-artifact", "publish", String(number), ...args], input);
-    return result.status === 0 ? { number: Number(result.stdout.split("\t")[1]) } : { refused: (result.stderr ?? "").trim().split("\n")[0] || failedRow(result.stdout) || `gh pr-artifact exited ${result.status}` };
+    const row = resultRow(result.stdout);
+    const saved = ["created", "updated"].includes(row.status) && row.number > 0;
+    if (saved && result.status !== 0) {
+      throw new ForgeError("FORGE_ERROR", `gh pr-artifact saved artifact ${row.number} on #${number} but failed part of it: ${row.reason || (result.stderr ?? "").trim() || `exit ${result.status}`}`, [`Fix the file, then run forge pr evidence ${number} again; each run updates the artifacts by name`]);
+    }
+    return saved ? { number: row.number } : { refused: (result.stderr ?? "").trim().split("\n")[0] || row.reason || `gh pr-artifact exited ${result.status}` };
   }
 
   function publishArtifacts(number, head, report, images, pages) {
@@ -491,15 +499,15 @@ export function createGithubAdapter(config) {
     },
 
     prEvidence({ number, files }) {
-      const inputs = files.map((file) => {
-        const path = resolve(file);
+      const inputs = [...new Set(files.map((file) => resolve(file)))].map((path) => {
         const kind = githubEvidenceKind(path);
-        if (kind === "other") throw new ForgeError("USAGE", `github takes .md reports, .html pages, and images as evidence, not ${file}`, ["Put CLI output in a .md report as a fenced text block"]);
+        if (kind === "other") throw new ForgeError("USAGE", `github takes .md reports, .html pages, and images as evidence, not ${path}`, ["Put CLI output in a .md report as a fenced text block"]);
+        if (kind !== "report" && path.includes("#")) throw new ForgeError("USAGE", `gh reads # in a file path as the start of alt text, so it cannot attach ${path}`, ["Rename the file without #"]);
         try {
           accessSync(path, constants.R_OK);
           return { path, kind, text: kind === "report" ? readFileSync(path, "utf8") : "" };
         } catch (error) {
-          throw new ForgeError("USAGE", `cannot read ${file}: ${error.code ?? error.message}`, ["Check the path"]);
+          throw new ForgeError("USAGE", `cannot read ${path}: ${error.code ?? error.message}`, ["Check the path"]);
         }
       });
       const pr = json(["pr", "view", String(number), "--json", "url,headRefOid,body,statusCheckRollup"], { number });
@@ -513,7 +521,7 @@ export function createGithubAdapter(config) {
         }
       };
       withSection("");
-      const images = inputs.filter((i) => i.kind === "image").map((i) => ({ path: i.path, url: i.path }));
+      const images = inputs.filter((i) => i.kind === "image").map((i) => ({ path: i.path, url: `<${i.path}>` }));
       const pages = inputs.filter((i) => i.kind === "html");
       const reports = [checksAtHead(latestChecks(pr.statusCheckRollup ?? []).map(rollupCheck)), ...inputs.filter((i) => i.kind === "report").map((i) => i.text)];
 
