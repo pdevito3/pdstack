@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/pdevito3/pdstack/blob/main/plugins/pdstack/schemas/pdstack.schema.json",
   "title": "pdstack project config",
-  "description": "The project config at .agents/pdstack.json. Every key is optional. An absent key takes its default.",
+  "description": "The project config at .agents/pdstack.json, and the user config at ~/.agents/pdstack.json. Every key is optional. An absent key takes its default.",
   "type": "object",
   "properties": {
     "worktreeHome": {
@@ -25,6 +25,20 @@
       "description": "The folder where the forensics playbooks write captured files. Default: $TMPDIR/pdstack/<repo>/<timestamp>/.",
       "type": "string",
       "minLength": 1
+    },
+    "forge": {
+      "description": "The forge that hosts the repository. A project key wins over the user key. Default: detected from the host of the origin remote, else github.",
+      "type": "object",
+      "properties": {
+        "type": { "enum": ["github", "forgejo"] },
+        "host": {
+          "description": "The forge host, such as github.com or codeberg.org. Default: the host of the origin remote, else github.com for github and codeberg.org for forgejo.",
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["type"],
+      "additionalProperties": false
     }
   },
   "additionalProperties": false
