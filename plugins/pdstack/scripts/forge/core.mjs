@@ -73,7 +73,7 @@ const oneLine = (value, full) => (full ? value : truncate(value.replace(/\s+/g, 
 
 const fullSha = (args) => (SHA.test(args.head) ? undefined : `--head must be the full 40-character commit SHA, got ${args.head}`);
 
-const moreHint = (shown, command) => `More exist past ${shown}: repeat with a larger --limit, for example ${command} --limit ${shown * 2}`;
+const moreHint = (shown) => `More exist past ${shown}: repeat the command with a larger --limit, such as --limit ${shown * 2}`;
 
 const listCount = (items, more) => (more ? `${items.length} (limit reached, more exist)` : items.length);
 
@@ -117,7 +117,7 @@ export const VERBS = {
           ? { number: pr.number, state: pr.draft && pr.state === "open" ? "draft" : pr.state, head: pr.head.ref, sha: pr.head.sha, author: pr.author, title: pr.title }
           : { number: pr.number, state: pr.draft && pr.state === "open" ? "draft" : pr.state, head: pr.head.ref, title: pr.title },
       );
-      const hints = more ? [moreHint(prs.length, "forge pr list"), "forge pr view <number>"] : prs.length ? ["forge pr view <number>"] : ["forge pr list --state all"];
+      const hints = more ? [moreHint(prs.length), "forge pr view <number>"] : prs.length ? ["forge pr view <number>"] : ["forge pr list --state all"];
       return { blocks: [encode({ count: listCount(prs, more), prs: rows })], hints };
     },
   },
@@ -267,7 +267,7 @@ export const VERBS = {
     },
     render: ({ issues, more }) => ({
       blocks: [encode({ count: listCount(issues, more), issues: issues.map((i) => ({ number: i.number, state: i.state, labels: i.labels.join(" "), title: i.title })) })],
-      hints: more ? [moreHint(issues.length, "forge issue list"), "forge issue view <number>"] : issues.length ? ["forge issue view <number>"] : ["forge issue list --state all"],
+      hints: more ? [moreHint(issues.length), "forge issue view <number>"] : issues.length ? ["forge issue view <number>"] : ["forge issue list --state all"],
     }),
   },
   "issue comment": {
@@ -398,7 +398,7 @@ export function parseCommand(argv) {
 export function withRepo(config, spec) {
   if (spec === undefined) return config;
   const parts = spec.split("/");
-  if (parts.length < 2 || parts.length > 3 || parts.some((p) => !/^[\w.:-]+$/.test(p) || /^\.+$/.test(p))) throw new ForgeError("USAGE", `--repo must be owner/name or host/owner/name, got ${spec}`);
+  if (parts.length < 2 || parts.length > 3 || parts.some((p) => !/^[\w.:-]+$/.test(p) || /^\.+$/.test(p))) throw new ForgeError("USAGE", `--repo must be owner/name or host/owner/name, got ${spec}`, ["Pass --repo as owner/name, such as --repo octo/widgets"]);
   const [owner, repo] = parts.slice(-2);
   return { ...config, host: parts.length === 3 ? parts[0].toLowerCase() : config.host, pinned: { owner, repo } };
 }

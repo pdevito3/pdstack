@@ -173,10 +173,10 @@ test("a list that hits its limit says more exist and names --limit", () => {
   const prs = [{ number: 1, state: "open", draft: false, head: { ref: "a", sha: "s" }, title: "t" }];
   const capped = render("pr list", { prs, more: true }, {}, { json: false, full: false });
   assert.match(capped, /^count: "1 \(limit reached, more exist\)"/);
-  assert.match(capped, /forge pr list --limit 2/);
+  assert.match(capped, /--limit 2/);
   assert.match(render("pr list", { prs, more: false }, {}, { json: false, full: false }), /^count: 1\n/);
   const issues = render("issue list", { issues: [{ number: 1, state: "open", labels: [], title: "t" }], more: true }, {}, { json: false, full: false });
-  assert.match(issues, /^count: "1 \(limit reached, more exist\)"[\s\S]*forge issue list --limit 2/);
+  assert.match(issues, /^count: "1 \(limit reached, more exist\)"[\s\S]*--limit 2/);
 });
 
 test("the GitHub adapter has a method for every verb not marked unimplemented", () => {

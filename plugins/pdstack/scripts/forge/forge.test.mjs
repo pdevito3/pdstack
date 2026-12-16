@@ -387,7 +387,7 @@ describe("forge CLI on GitHub", { skip }, () => {
     const row = (number) => ({ number, title: "t", state: "OPEN", isDraft: false, author: { login: "o" }, headRefName: "b", headRefOid: HEAD, labels: [] });
     const capped = forge(["pr", "list", "--limit", "2"], [{ when: "^pr list --state open --limit 3 ", stdout: [row(1), row(2), row(3)] }]);
     assert.match(capped.out, /^count: "2 \(limit reached, more exist\)"\nprs\[2\]/);
-    assert.match(capped.out, /forge pr list --limit 4/);
+    assert.match(capped.out, /repeat the command with a larger --limit, such as --limit 4/);
     const json = JSON.parse(forge(["pr", "list", "--limit", "2", "--json"], [{ when: "^pr list", stdout: [row(1), row(2), row(3)] }]).out);
     assert.deepEqual([json.prs.length, json.more], [2, true]);
     const exact = forge(["pr", "list", "--limit", "2"], [{ when: "^pr list", stdout: [row(1), row(2)] }]);
@@ -395,7 +395,7 @@ describe("forge CLI on GitHub", { skip }, () => {
     assert.doesNotMatch(exact.out, /more exist/);
     const issues = forge(["issue", "list"], [{ when: "^issue list --state open --limit 31 ", stdout: Array.from({ length: 31 }, (_, i) => row(i + 1)) }]);
     assert.match(issues.out, /^count: "30 \(limit reached, more exist\)"/);
-    assert.match(issues.out, /forge issue list --limit 60/);
+    assert.match(issues.out, /--limit 60/);
   });
 
   test("every list verb prints --json as one object that names its array", () => {
@@ -425,7 +425,7 @@ describe("forge CLI on GitHub", { skip }, () => {
     assert.match(thread.out, /error: review thread PRRT_bogus does not exist\ncode: NOT_FOUND\nhelp\[2\]:\n {2}forge pr threads 7/);
     const detached = forge(["pr", "view"], [{ when: "^pr view", status: 1, stderr: "could not determine current branch: failed to run git: not on any branch" }]);
     assert.equal(detached.status, 2);
-    assert.match(detached.out, /error: "HEAD is not on a branch, so there is no branch to find the PR by"\ncode: USAGE\nhelp\[2\]:\n {2}Pass the PR number, as in forge pr view <number>/);
+    assert.match(detached.out, /error: "HEAD is not on a branch, so gh cannot tell which branch you mean"\ncode: USAGE\nhelp\[1\]:\n {2}Check out a branch, or pass the branch or PR number explicitly/);
   });
 
   test("with --json an error prints as one JSON object, with the same exit code", () => {
@@ -435,6 +435,10 @@ describe("forge CLI on GitHub", { skip }, () => {
     const usage = forge(["pr", "merge", "1", "--squash", "--json"]);
     assert.equal(usage.status, 2);
     assert.equal(JSON.parse(usage.out).error, "--head is required");
+    const unreadable = JSON.parse(forge(["pr", "comment", "1", "--body-file", "/nonexistent", "--json"]).out);
+    assert.ok(unreadable.help.length > 0);
+    const badRepo = forge(["pr", "view", "1", "--repo", "bad"]);
+    assert.match(badRepo.out, /code: USAGE\nhelp\[1\]:/);
     const flag = forge(["pr", "view", "--bogus", "--json"]);
     assert.equal(flag.status, 2);
     assert.equal(JSON.parse(flag.out).code, "USAGE");

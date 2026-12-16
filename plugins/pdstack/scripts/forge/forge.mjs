@@ -50,7 +50,7 @@ function readBody(args) {
   try {
     return { ...rest, body: readFileSync(bodyFile === "-" ? 0 : bodyFile, "utf8") };
   } catch (error) {
-    throw new ForgeError("USAGE", `cannot read --body-file ${bodyFile}: ${error.code ?? error.message}`);
+    throw new ForgeError("USAGE", `cannot read --body-file ${bodyFile}: ${error.code ?? error.message}`, ["Check the path, or pass --body-file - to read the body from stdin"]);
   }
 }
 
@@ -76,7 +76,7 @@ if (process.argv[1] && pathToFileURL(realpathSync(resolve(process.argv[1]))).hre
   try {
     process.stdout.write(`${await main(process.argv.slice(2))}\n`);
   } catch (caught) {
-    const error = caught instanceof ForgeError ? caught : new ForgeError("INTERNAL", caught.message);
+    const error = caught instanceof ForgeError ? caught : new ForgeError("INTERNAL", caught.message, ["forge --help"]);
     process.stdout.write(`${renderError(error, { json: process.argv.includes("--json") })}\n`);
     process.exitCode = exitCodeFor(error);
   }
