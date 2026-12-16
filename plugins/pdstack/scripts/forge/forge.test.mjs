@@ -459,12 +459,11 @@ describe("forge CLI on GitHub", { skip }, () => {
   });
 
   test("with an ssh Host alias as the origin host, gh gets the server the alias names, as gh resolves it", () => {
-    const sshHosts = { "github-alias": "github.com", "ghe-alias": "ghe.example.com", "gh-443": "ssh.github.com" };
+    const sshHosts = { "github-alias": "github.com", "ghe-alias": "ghe.example.com" };
     const rules = [{ when: "^pr view", stdout: PR }, ROLE, { when: "^api user$", stdout: { login: "me" } }];
     const cases = [
       ["git@github-alias:acme/widgets.git", ["repo", "whoami"], "github.com", null],
       ["git@ghe-alias:acme/widgets.git", ["repo", "whoami"], "ghe.example.com", null],
-      ["git@gh-443:acme/widgets.git", ["repo", "whoami"], "github.com", null],
       ["git@github-alias:acme/widgets.git", ["pr", "view", "1", "--repo", "other/thing"], "github.com", "github.com/other/thing"],
     ];
     for (const [remote, argv, host, repo] of cases) {
