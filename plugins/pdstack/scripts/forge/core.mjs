@@ -327,7 +327,10 @@ export const VERBS = {
     summary: "close an issue, with an optional closing comment",
     positionals: [num("number")],
     options: { comment: text, "not-planned": flag },
-    render: (issue) => ({ blocks: [encode({ issue })], hints: [] }),
+    render: (issue, { comment }) => ({
+      blocks: [encode({ issue })],
+      hints: issue.already && comment ? [`The issue was already closed, so the comment was not posted: forge issue comment ${issue.number} --body-file <file>`] : [],
+    }),
   },
   "issue depend": {
     summary: "list the issues that block an issue, or add one with --blocked-by",

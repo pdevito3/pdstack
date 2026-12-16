@@ -306,6 +306,16 @@ export function createForgejoAdapter(config) {
   const issueComments = (number) => collect(`${repoPath()}/issues/${number}/comments`, { what: `#${number} in ${named()}` });
   const postComment = (number, body) => request("POST", `${repoPath()}/issues/${number}/comments`, { body: { body }, what: `#${number} in ${named()}` });
 
+  async function closeThenComment(number, path, closing) {
+    try {
+      await request("PATCH", path, { body: { state: "closed" }, what: `#${number} in ${named()}` });
+    } catch (error) {
+      if (error.status !== 412) throw error;
+      throw new ForgeError("DEPENDENCIES_OPEN", `Forgejo refuses to close #${number}: it still has open dependencies`, [`Close or remove the blockers first: forge issue depend ${number}`]);
+    }
+    if (closing) await postComment(number, closing);
+  }
+
   async function findOpenPr({ base, branch, owner }) {
     const [found] = await collect(`${repoPath()}/pulls?state=open`, {
       what: `PRs of ${named()}`,
@@ -432,8 +442,7 @@ export function createForgejoAdapter(config) {
       const pr = await pull(number);
       if (pr.merged) throw new ForgeError("ALREADY_MERGED", "the PR is already merged, so it cannot be closed", [`forge pr view ${number}`]);
       if (pr.state === "closed") return { number, state: "closed", already: true };
-      if (closing) await postComment(number, closing);
-      await request("PATCH", `${repoPath()}/pulls/${number}`, { body: { state: "closed" }, what: pullWhat(number) });
+      await closeThenComment(number, `${repoPath()}/pulls/${number}`, closing);
       return { number, state: "closed", already: false };
     },
 
@@ -623,8 +632,7 @@ export function createForgejoAdapter(config) {
       const issue = await get(`${repoPath()}/issues/${number}`, { what: `issue #${number} in ${named()}` });
       const reason = notPlanned ? { reason: "completed: Forgejo has no not-planned close reason" } : {};
       if (issue.state === "closed") return { number, state: "closed", already: true, ...reason };
-      if (closing) await postComment(number, closing);
-      await request("PATCH", `${repoPath()}/issues/${number}`, { body: { state: "closed" }, what: `issue #${number} in ${named()}` });
+      await closeThenComment(number, `${repoPath()}/issues/${number}`, closing);
       return { number, state: "closed", ...reason };
     },
 
