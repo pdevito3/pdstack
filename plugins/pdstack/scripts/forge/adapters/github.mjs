@@ -1,13 +1,15 @@
 // The stderr patterns and the check buckets follow gh-axi (MIT, (c) 2026 Kun
 // Chen, src/errors.ts and src/commands/pr.ts). See NOTICE.md.
 import { spawnSync } from "node:child_process";
+import { accessSync, constants, readFileSync } from "node:fs";
+import { extname, resolve } from "node:path";
 import { ForgeError, repoRules, validate } from "../core.mjs";
+import { evidenceKind, evidenceReport, evidenceSection, withEvidenceSection } from "../evidence.mjs";
 
 const CAPABILITIES = {
   threadReply: true,
   threadResolve: true,
   autoMergeHeadGuard: true,
-  artifacts: false,
   subIssues: true,
   ciLogs: true,
   repoRules: true,
@@ -192,6 +194,27 @@ function ruleFacts(branch, { legacy, protection, rulesets, mergeQueue }) {
   };
 }
 
+const REPORT = "verification-report";
+const ATTACH_SINCE = [2, 99, 0];
+
+function githubEvidenceKind(path) {
+  if ([".html", ".htm"].includes(extname(path).toLowerCase())) return "html";
+  const kind = evidenceKind(path);
+  return kind === "file" ? "other" : kind;
+}
+
+function checksAtHead(checks) {
+  if (!checks.length) return "No checks have reported at this head yet.";
+  return ["Checks at this head:", ...checks.map((c) => `- ${c.bucket}: ${c.workflow ? `${c.workflow} / ` : ""}${c.name}`)].join("\n");
+}
+
+const olderThan = (version, min) => {
+  const i = version.findIndex((part, j) => part !== min[j]);
+  return i >= 0 && version[i] < min[i];
+};
+
+const failedRow = (stdout) => stdout.split("\n").find((row) => row.startsWith("failed\t"))?.split("\t").at(-1) ?? "";
+
 /**
  * @param {import("../core.mjs").ForgeConfig} config
  */
@@ -279,9 +302,63 @@ export function createGithubAdapter(config) {
     return { number, status: after.status, method, head: after.head, already: false };
   }
 
+  let artifactsBlocker;
+  function artifactsUnavailable() {
+    if (artifactsBlocker !== undefined) return artifactsBlocker;
+    try {
+      const version = /gh version (\d+)\.(\d+)\.(\d+)/.exec(spawn(["--version"]).stdout ?? "")?.slice(1).map(Number);
+      const extensions = spawn(["extension", "list"]);
+      if (!version || olderThan(version, ATTACH_SINCE)) artifactsBlocker = `gh ${version?.join(".") ?? "of an unknown version"} is older than ${ATTACH_SINCE.join(".")}, which added --attach (upgrade gh)`;
+      else if (extensions.status !== 0 || !/^gh pr-artifact\s/m.test(extensions.stdout)) artifactsBlocker = "the gh-pr-artifact extension is not installed (gh extension install github/gh-pr-artifact)";
+      else artifactsBlocker = null;
+    } catch (error) {
+      artifactsBlocker = error.message;
+    }
+    return artifactsBlocker;
+  }
+
+  // Images reach both the artifact and the body as references to their
+  // absolute path: gh --attach uploads each file and rewrites its reference.
+  function editBody(number, body, images) {
+    const result = spawn(["pr", "edit", String(number), "--body-file", "-", ...images.flatMap((i) => ["--attach", i.path])], body);
+    if (/unknown flag: --attach/.test(result.stderr ?? "")) {
+      throw new ForgeError("FORGE_CLI_OLD", `gh is too old to attach images: ${result.stderr.trim()}`, [`Upgrade gh to ${ATTACH_SINCE.join(".")} or later`]);
+    }
+    if (result.status !== 0) throw ghError(result.stderr, number);
+  }
+
+  function publishArtifact(number, args, input) {
+    const result = spawn(["pr-artifact", "publish", String(number), ...args], input);
+    return result.status === 0 ? { number: Number(result.stdout.split("\t")[1]) } : { refused: (result.stderr ?? "").trim().split("\n")[0] || failedRow(result.stdout) || `gh pr-artifact exited ${result.status}` };
+  }
+
+  function publishArtifacts(number, head, report, images, pages) {
+    const published = publishArtifact(number, ["--body-file", "-", "--name", REPORT, "--commit", head, ...images.flatMap((i) => ["--attach", i.path])], report);
+    if (published.refused) return { refused: `gh pr-artifact refused the report: ${published.refused}` };
+    for (const page of pages) {
+      const html = publishArtifact(number, [page.path, "--commit", head]);
+      if (html.refused) throw new ForgeError("FORGE_ERROR", `the report is published, but gh pr-artifact refused ${page.path}: ${html.refused}`, [`Run forge pr evidence ${number} again; each run updates the artifacts by name`]);
+    }
+    return { artifact: pinnedArtifact(number, published.number, head) };
+  }
+
+  function pinnedArtifact(number, artifactNumber, head) {
+    const listed = json(["pr-artifact", "list", String(number), "--commit", head, "--json", "number,name,commitOid,url"], { number });
+    const artifact = listed.find((a) => a.number === artifactNumber);
+    if (artifact?.commitOid !== head) {
+      throw new ForgeError("FORGE_ERROR", `artifact ${artifactNumber} on #${number} is not pinned to head ${head}`, [`gh pr-artifact list ${number} --commit all`]);
+    }
+    return artifact;
+  }
+
   return {
     name: "github",
-    capabilities: CAPABILITIES,
+    capabilities: {
+      ...CAPABILITIES,
+      get artifacts() {
+        return artifactsUnavailable() === null;
+      },
+    },
 
     prView({ number }) {
       const pr = pullRequest(json(["pr", "view", ...(number ? [String(number)] : []), "--json", PR_FIELDS], { number }));
@@ -411,6 +488,47 @@ export function createGithubAdapter(config) {
     prCancelAuto({ number }) {
       gh(["pr", "merge", String(number), "--disable-auto"], { number });
       return { number, status: prState(number).status };
+    },
+
+    prEvidence({ number, files }) {
+      const inputs = files.map((file) => {
+        const path = resolve(file);
+        const kind = githubEvidenceKind(path);
+        if (kind === "other") throw new ForgeError("USAGE", `github takes .md reports, .html pages, and images as evidence, not ${file}`, ["Put CLI output in a .md report as a fenced text block"]);
+        try {
+          accessSync(path, constants.R_OK);
+          return { path, kind, text: kind === "report" ? readFileSync(path, "utf8") : "" };
+        } catch (error) {
+          throw new ForgeError("USAGE", `cannot read ${file}: ${error.code ?? error.message}`, ["Check the path"]);
+        }
+      });
+      const pr = json(["pr", "view", String(number), "--json", "url,headRefOid,body,statusCheckRollup"], { number });
+      if (!pr.body?.trim()) throw new ForgeError("VALIDATION", `#${number} has an empty body, so there is nothing to add the evidence to`, [`Write the PR body first: forge pr edit ${number} --body-file <file>`]);
+      const head = pr.headRefOid;
+      const withSection = (section) => {
+        try {
+          return withEvidenceSection(pr.body, section).body;
+        } catch (error) {
+          throw new ForgeError("VALIDATION", error.message, [`Fix the markers in the body with forge pr edit ${number} --body-file <file>`]);
+        }
+      };
+      withSection("");
+      const images = inputs.filter((i) => i.kind === "image").map((i) => ({ path: i.path, url: i.path }));
+      const pages = inputs.filter((i) => i.kind === "html");
+      const reports = [checksAtHead(latestChecks(pr.statusCheckRollup ?? []).map(rollupCheck)), ...inputs.filter((i) => i.kind === "report").map((i) => i.text)];
+
+      const blocker = artifactsUnavailable();
+      const { artifact, refused } = blocker ? { refused: blocker } : publishArtifacts(number, head, evidenceReport({ head, reports, uploads: images }), images, pages);
+      if (artifact) {
+        const core = images.slice(0, 1);
+        editBody(number, withSection(evidenceSection({ head, reports: [`The report is the [${REPORT}](${artifact.url}) artifact on the Artifacts tab.`], uploads: core })), core);
+        return { published: "artifact", where: artifact.url, head };
+      }
+      if (pages.length) {
+        throw new ForgeError("VALIDATION", `the PR body cannot hold ${pages.map((p) => p.path).join(", ")}, and there is no artifact to publish it to: ${refused}`, ["Fix the artifact path, or put the page's findings in a .md report"]);
+      }
+      editBody(number, withSection(evidenceSection({ head, reports, uploads: images })), images);
+      return { published: "body", where: pr.url, head, reason: refused };
     },
 
     prDiff({ number, patch }) {

@@ -11,12 +11,19 @@ export function evidenceKind(path) {
   return ext === ".md" ? "report" : IMAGE.has(ext) ? "image" : "file";
 }
 
-/** @param {{ head: string, reports: string[], uploads: { path: string, url: string }[] }} evidence */
-export function evidenceSection({ head, reports, uploads }) {
+/** @typedef {{ head: string, reports: string[], uploads: { path: string, url: string }[] }} Evidence */
+
+/** @param {Evidence} evidence */
+export function evidenceReport({ head, reports, uploads }) {
   const images = uploads.filter((u) => evidenceKind(u.path) === "image").map((u) => `![${basename(u.path)}](${u.url})`);
   const files = uploads.filter((u) => evidenceKind(u.path) === "file").map((u) => `- [${basename(u.path)}](${u.url})`);
   const parts = ["## Evidence", `Verified at head \`${head}\`.`, ...reports.map((r) => r.trim()), ...images, ...(files.length ? [files.join("\n")] : [])];
-  return [EVIDENCE_START, parts.filter(Boolean).join("\n\n"), EVIDENCE_END].join("\n");
+  return parts.filter(Boolean).join("\n\n");
+}
+
+/** @param {Evidence} evidence */
+export function evidenceSection(evidence) {
+  return [EVIDENCE_START, evidenceReport(evidence), EVIDENCE_END].join("\n");
 }
 
 export function withEvidenceSection(body, section) {
