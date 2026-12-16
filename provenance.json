@@ -239,19 +239,19 @@
     "plugins/pdstack/skills/domain-modeling/ADR-FORMAT.md": {
       "source": "mattpocock/skills",
       "path": "skills/engineering/domain-modeling/ADR-FORMAT.md",
-      "sha": "5beb35b040e3de97e54fa9e386d7e42d15c295c2",
+      "sha": "8755a4c96542ff9da36645553da16948ca9f77f1",
       "status": "verbatim"
     },
     "plugins/pdstack/skills/domain-modeling/GLOSSARY-FORMAT.md": {
       "source": "mattpocock/skills",
       "path": "skills/engineering/domain-modeling/GLOSSARY-FORMAT.md",
-      "sha": "5beb35b040e3de97e54fa9e386d7e42d15c295c2",
+      "sha": "2b7ab8c9471fad3fca0a9c0c9e1f52153408172b",
       "status": "verbatim"
     },
     "plugins/pdstack/skills/domain-modeling/SKILL.md": {
       "source": "mattpocock/skills",
       "path": "skills/engineering/domain-modeling/SKILL.md",
-      "sha": "5beb35b040e3de97e54fa9e386d7e42d15c295c2",
+      "sha": "de544d8daf3a6da0c6e55fee8b0c136bef0b1b8e",
       "status": "renamed",
       "hide": true
     },
@@ -989,19 +989,19 @@
     "plugins/pdstack/skills/setup-pdstack/templates/issue-tracker-github.md": {
       "source": "mattpocock/skills",
       "path": "skills/engineering/setup-matt-pocock-skills/issue-tracker-github.md",
-      "sha": "a496f5513d4a4cf889bc48e189e579f4b0bdf6aa",
+      "sha": "8497ce434abe59d36dc159ef47d46b4f84912c4f",
       "status": "verbatim"
     },
     "plugins/pdstack/skills/setup-pdstack/templates/issue-tracker-gitlab.md": {
       "source": "mattpocock/skills",
       "path": "skills/engineering/setup-matt-pocock-skills/issue-tracker-gitlab.md",
-      "sha": "a496f5513d4a4cf889bc48e189e579f4b0bdf6aa",
+      "sha": "8497ce434abe59d36dc159ef47d46b4f84912c4f",
       "status": "verbatim"
     },
     "plugins/pdstack/skills/setup-pdstack/templates/issue-tracker-local.md": {
       "source": "mattpocock/skills",
       "path": "skills/engineering/setup-matt-pocock-skills/issue-tracker-local.md",
-      "sha": "5beb35b040e3de97e54fa9e386d7e42d15c295c2",
+      "sha": "8497ce434abe59d36dc159ef47d46b4f84912c4f",
       "status": "modified",
       "why": "Adds the `closed` status and the Close operation, so a ticket that the Wayfinder playbook closes as out of scope leaves the frontier, and unblocks its dependents (issue #72). Says that a new ticket has no `Status:` line, that a ticket is open until it is `resolved` or `closed`, and that its title is the `#` heading. Names all five map sections with the playbook's headings. Drops the link to `triage-labels.md`, which pdstack does not copy."
     },
