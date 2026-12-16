@@ -14,8 +14,6 @@ export const CURSOR_PORTS = [
   ["thermos/", `${PSTACK_CLAUDE_ROOT}/`],
 ];
 
-// What pdstack copies from pstack-claude `plugins/pstack/` (docs/spec/v1.md section 4).
-// The longest matching prefix decides, and a path that no prefix matches is not copied.
 export const PSTACK_CLAUDE_COPIES = [
   ["skills/", true],
   ["skills/bro/", false],
@@ -38,10 +36,9 @@ export const PSTACK_CLAUDE_COPIES = [
   ["models.json", true],
 ];
 
-// Whether pdstack copies a path relative to pstack-claude `plugins/pstack/`.
-export function copiedFromPstackClaude(path) {
+export function copiedFromPstackClaude(pluginPath) {
   let best = ["", false];
-  for (const rule of PSTACK_CLAUDE_COPIES) if (path.startsWith(rule[0]) && rule[0].length > best[0].length) best = rule;
+  for (const rule of PSTACK_CLAUDE_COPIES) if (pluginPath.startsWith(rule[0]) && rule[0].length > best[0].length) best = rule;
   return best[1];
 }
 
@@ -76,7 +73,7 @@ export function parseLog(text) {
 }
 
 // pstack-claude `tools/upstream.json` pins a cursor sha for each component, and its sync
-// tool moves a pin when it translates cursor. Returns the cursor shas that `after` moved to.
+// tool moves a pin when it translates cursor.
 export function movedPins(before, after) {
   const old = before?.components ?? {};
   const moved = Object.entries(after?.components ?? {}).filter(([name, component]) => component.sha && component.sha !== old[name]?.sha);
@@ -94,7 +91,6 @@ export function forkReasons(forks) {
 
 // Maps an upstream file to the pdstack files it feeds: through a pin first, then through
 // the pstack-claude path rule, then through the folder of a pin of the same source.
-// `copied` is true when pdstack copies the file; a pin folder is only a guess.
 export function createMapper(provenance, localExists) {
   const { pins, renames } = provenance;
   const byUpstream = new Map();
@@ -156,7 +152,6 @@ export function buildFeedReport({ source, from, to, folders, commits, map, syncs
   return { source, from, to, folders, changes };
 }
 
-// A local path that has no pin, does not exist, is not copied, and is not new upstream is only a guess: show "-".
 function fileRow(file, local) {
   if (local?.pin) return `| ${file.change} | \`${file.path}\` | \`${local.path}\` | ${local.pin.hide ? `${local.pin.status}, hide` : local.pin.status} |`;
   if (local?.exists) return `| ${file.change} | \`${file.path}\` | \`${local.path}\` | pdstack file, no pin |`;
@@ -221,7 +216,6 @@ function readJson(dir, rev, path) {
   }
 }
 
-// The pstack-claude commits up to `to` that move a cursor pin, oldest first.
 function pstackClaudeSyncs(dir, to, reviewedAt) {
   const syncs = [];
   const log = git(dir, ["log", "--reverse", "--format=%H%x1f%s", to, "--", "tools/upstream.json"]);

@@ -28,8 +28,7 @@ export class CommandExit extends Error {
  * @property {string} key result key, for example "maxQueryErrors"
  * @property {string} flags for example "--max-query-errors <count>"
  * @property {string} [description]
- * @property {(value: string, previous: unknown) => unknown} [parse] gets the
- *   value so far as `previous`, so a parser can collect a repeated option
+ * @property {(value: string, previous: unknown) => unknown} [parse]
  * @property {unknown} [default]
  * @property {boolean} [required]
  * @property {string} [conflicts] key of an option this one cannot be used with

@@ -19,7 +19,6 @@ const TAKEN_IDS = new Set([
   "activity", "now", "knowledge", "automation", "batches-panel",
 ]);
 const SKILL_NAME = /^[a-zA-Z0-9_-]+$/;
-// A skill's agents/openai.yaml is Codex metadata (hides a principle leaf from Codex), which Infinitary does not read.
 const CODEX_METADATA = /(^|\/)agents\/openai\.yaml$/;
 const isString = (value) => typeof value === "string";
 const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);

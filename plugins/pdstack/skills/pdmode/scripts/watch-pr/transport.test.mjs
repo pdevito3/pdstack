@@ -652,8 +652,6 @@ it(
   }
 );
 
-// The two cases below run against the port before the check-suite chain too,
-// where the first read READY and the second failing-checks.
 it(
   "keeps waiting while an Actions suite is between two of its jobs",
   { skip },

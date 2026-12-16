@@ -32,7 +32,6 @@ export function decodeSheet(bytes) {
   } catch {
     return null;
   }
-  // A CR ends a line only before an LF, so a lone CR at the end of the file stays in the line.
   const lines = text.split(/\r?\n/);
   while (lines.length > 1 && lines.at(-1) === "") lines.pop();
   lines[0] = lines[0].replace(/^﻿/, "");

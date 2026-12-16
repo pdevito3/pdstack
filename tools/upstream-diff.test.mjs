@@ -76,7 +76,6 @@ function fixture() {
     "plugins/pstack/skills/poteto-mode/SKILL.md": "mode v2 pstack:deslop\n",
     "tools/upstream.json": upstreamJson(c.mode),
   });
-  // Edits tools/upstream.json without moving a pin, so it is no sync.
   p.own = commit(pc, "Tighten deslop and drop bro (#2)", {
     "plugins/pstack/skills/deslop/SKILL.md": "deslop v2\n",
     "plugins/pstack/skills/bro/SKILL.md": null,

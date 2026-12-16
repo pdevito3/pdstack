@@ -2,7 +2,6 @@
 // so the ported tests keep upstream's assertions line for line.
 import assert from "node:assert/strict";
 
-// An asymmetric matcher stands in for a value it matches.
 class Asymmetric {
   constructor(sample) {
     this.sample = sample;
@@ -15,7 +14,6 @@ class StringContaining extends Asymmetric {
   }
 }
 
-// Each expected item equals some item of the array, as toEqual compares.
 class ArrayContaining extends Asymmetric {
   matches(value) {
     return (
@@ -27,7 +25,6 @@ class ArrayContaining extends Asymmetric {
   }
 }
 
-// Each expected property equals the object's, as toEqual compares.
 class ObjectContaining extends Asymmetric {
   matches(value) {
     return (

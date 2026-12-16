@@ -39,7 +39,6 @@ const context = {
 
 const numbers = (stack) => stack.map((pr) => Number(pr.number));
 
-// The fake gh is a shebang script on PATH, which Windows cannot spawn.
 const skip =
   process.platform === "win32" ? "needs a shebang script as gh" : false;
 
