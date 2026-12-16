@@ -15,7 +15,7 @@ Need a concise, actionable summary of feedback on the active pull request.
 Run every PR operation through `forge`, which means `node <plugin>/scripts/forge/forge.mjs`, the pdstack forge CLI, with `<plugin>` two folders above this skill's folder.
 
 1. Resolve the active PR for the current branch with `forge pr view`.
-2. Fetch discussion comments with `forge pr comments <pr>` and review threads with `forge pr threads <pr>`. Add `--full` to read each body whole. Neither shows a review's summary body or the later replies in a thread; say so in the summary when `forge pr view` reports a review decision.
+2. Fetch discussion comments with `forge pr comments <pr> --full`, review summary bodies with `forge pr reviews <pr> --full`, and review threads with every reply with `forge pr threads <pr> --full`.
 3. Group feedback by severity and actionability.
 4. Return a concise action list.
 
