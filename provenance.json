@@ -35,7 +35,10 @@
     "On Codex, read the [platform mapping](../pdmode/references/codex-tools.md), including its per-skill notes, before following this skill.\n\n",
     "On GitHub Copilot, read the [platform mapping](../pdmode/references/copilot-tools.md), including its per-skill notes, before following this skill.\n\n",
     "On Muse, read the [platform mapping](../pdmode/references/muse-tools.md), including its per-skill notes, before following this skill.\n\n",
-    "On Antigravity, read the [platform mapping](../pdmode/references/agy-tools.md), including its per-skill notes, before following this skill.\n\n"
+    "On Antigravity, read the [platform mapping](../pdmode/references/agy-tools.md), including its per-skill notes, before following this skill.\n\n",
+    "On Vibe, read the [platform mapping](../pdmode/references/vibe-tools.md), including its per-skill notes, before following this skill.\n\n",
+    "On Freehand, read the [platform mapping](../pdmode/references/freehand-tools.md), including its per-skill notes, before following this skill. If the relative link is missing, find `pdmode` in the skill catalog and open `references/freehand-tools.md` from its directory.\n\n",
+    "On OpenCode 2, read the [platform mapping](../pdmode/references/opencode-tools.md), including its per-skill notes, before following this skill.\n\n"
   ],
   "pins": {
     "plugins/pdstack/agents/comment-sicko.md": {
@@ -167,7 +170,7 @@
       "path": "plugins/pstack/skills/automate-me/SKILL.md",
       "sha": "e66f85fa5df4d2b3348f15956e2140cf9db06f4d",
       "status": "modified",
-      "why": "Reads writing-for-agents in place of plugin-dev:skill-development. Drops the Codex, Pi, Copilot, and Muse mapping text. The Codex adapter gives the Codex pointer through its codex-mapping hook, and pdstack ships no other adapter."
+      "why": "Reads writing-for-agents in place of plugin-dev:skill-development. Drops the Codex, Pi, Copilot, Muse, and Freehand mapping text. The Codex adapter gives the Codex pointer through its codex-mapping hook, and pdstack ships no other adapter."
     },
     "plugins/pdstack/skills/babysit/SKILL.md": {
       "source": "michael-denyer/pstack-claude",
@@ -200,7 +203,7 @@
     "plugins/pdstack/skills/create-formal-verification-skill/SKILL.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/create-formal-verification-skill/SKILL.md",
-      "sha": "e66f85fa5df4d2b3348f15956e2140cf9db06f4d",
+      "sha": "8c69e65aa1201df040c265fce32e8c39ae4be9e2",
       "status": "renamed",
       "hide": true
     },
@@ -225,7 +228,7 @@
     "plugins/pdstack/skills/create-verification-skill/SKILL.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/create-verification-skill/SKILL.md",
-      "sha": "e66f85fa5df4d2b3348f15956e2140cf9db06f4d",
+      "sha": "8c69e65aa1201df040c265fce32e8c39ae4be9e2",
       "status": "renamed",
       "hide": true
     },
@@ -321,14 +324,14 @@
     "plugins/pdstack/skills/maintain-formal-verification-skill/SKILL.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/maintain-formal-verification-skill/SKILL.md",
-      "sha": "e66f85fa5df4d2b3348f15956e2140cf9db06f4d",
+      "sha": "8c69e65aa1201df040c265fce32e8c39ae4be9e2",
       "status": "renamed",
       "hide": true
     },
     "plugins/pdstack/skills/maintain-verification-skill/SKILL.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/maintain-verification-skill/SKILL.md",
-      "sha": "e66f85fa5df4d2b3348f15956e2140cf9db06f4d",
+      "sha": "8c69e65aa1201df040c265fce32e8c39ae4be9e2",
       "status": "renamed",
       "hide": true
     },
@@ -922,7 +925,7 @@
     "plugins/pdstack/skills/recall/SKILL.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/recall/SKILL.md",
-      "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
+      "sha": "3e065744513c60b121a44395bf187a845c99727b",
       "status": "renamed",
       "hide": true
     },
@@ -978,7 +981,7 @@
       "path": "plugins/pstack/skills/setup-pstack/SKILL.md",
       "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
       "status": "modified",
-      "why": "Spec sections 9 and 10. Removes step 4 (the session hook) and the `session hook` line and its mentions in the sheet header, step 7, step 8, and Other runtimes. Step 4 now adds model families: CLI detection on PATH, `family <name>: <command>` lines, `<family>:<model>` role values, one test call for each model through `scripts/run-external.mjs`, the offer to put a new family in the cross-family roles, and the Claude-only gap statement in step 8. Step 6 runs the Node `check-sheet.mjs` after the write. New step 11 detects stack packs, asks for the worktree home, writes `.agents/pdstack.json` with only the keys that differ from the defaults, and validates it with `check-config.mjs`. New step 12 makes `docs/agents/issue-tracker.md` and `docs/agents/domain.md` when absent, which replaces setup-matt-pocock-skills. The description names the new jobs. Keeps one user sheet with the project `CLAUDE.md` include as the project-scope option, with no project sheet, no sheet-scope question, and no replace line. Keeps a short inline Other runtimes table in place of `references/runtimes.md`, which pdstack does not copy. The different-family roles list has no orchestrate verifier, because pdstack has no Orchestrate playbook. Drops the Codex pointer paragraph, which the Codex adapter gives through its codex-mapping hook, adds a Codex row to Other runtimes, the `claude` CLI to step 4 on Codex, and a Codex section from `references/runtimes.md` without its session hook step and with step 4 and step 8 notes for the `claude` family and its sandbox escalation, drops the Pi, Copilot, Muse, and Antigravity mapping text and the opencode, Gemini CLI, and Prime Agent rows of Other runtimes, because pdstack ships only the Claude Code and Codex adapters, and the sheet header keeps `session` as the parent session's effort. The sheet and the default panel have no `fable`. On Codex, step 7 runs `codex-sheet-pointer.mjs`, which sets `developer_instructions` in `<codex-home>/config.toml` to name the sheet, in place of pasting the model rows into `<codex-home>/AGENTS.md`, because that file is often shared with Claude Code and other harnesses. The step 3 note says that the effort helper gives the model's default level when the turn records no effort."
+      "why": "Spec sections 9 and 10. Removes step 4 (the session hook) and the `session hook` line and its mentions in the sheet header, step 7, step 8, and Other runtimes. Step 4 now adds model families: CLI detection on PATH, `family <name>: <command>` lines, `<family>:<model>` role values, one test call for each model through `scripts/run-external.mjs`, the offer to put a new family in the cross-family roles, and the Claude-only gap statement in step 8. Step 6 runs the Node `check-sheet.mjs` after the write. New step 11 detects stack packs, asks for the worktree home, writes `.agents/pdstack.json` with only the keys that differ from the defaults, and validates it with `check-config.mjs`. New step 12 makes `docs/agents/issue-tracker.md` and `docs/agents/domain.md` when absent, which replaces setup-matt-pocock-skills. The description names the new jobs. Keeps one user sheet with the project `CLAUDE.md` include as the project-scope option, with no project sheet, no sheet-scope question, and no replace line. Keeps a short inline Other runtimes table in place of `references/runtimes.md`, which pdstack does not copy. The different-family roles list has no orchestrate verifier, because pdstack has no Orchestrate playbook. Drops the Codex pointer paragraph, which the Codex adapter gives through its codex-mapping hook, adds a Codex row to Other runtimes, the `claude` CLI to step 4 on Codex, and a Codex section from `references/runtimes.md` without its session hook step and with step 4 and step 8 notes for the `claude` family and its sandbox escalation, drops the Pi, Copilot, Muse, Antigravity, Vibe, Freehand, and OpenCode 2 mapping text and the opencode, Gemini CLI, and Prime Agent rows of Other runtimes, because pdstack ships only the Claude Code and Codex adapters, and the sheet header keeps `session` as the parent session's effort. The sheet and the default panel have no `fable`. On Codex, step 7 runs `codex-sheet-pointer.mjs`, which sets `developer_instructions` in `<codex-home>/config.toml` to name the sheet, in place of pasting the model rows into `<codex-home>/AGENTS.md`, because that file is often shared with Claude Code and other harnesses. The step 3 note says that the effort helper gives the model's default level when the turn records no effort."
     },
     "plugins/pdstack/skills/setup-pdstack/templates/domain.md": {
       "source": "mattpocock/skills",
@@ -3472,7 +3475,7 @@
     "plugins/pdstack/skills/swarm/SKILL.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/swarm/SKILL.md",
-      "sha": "e66f85fa5df4d2b3348f15956e2140cf9db06f4d",
+      "sha": "d23d4f525e363c2fc8768a58f3c9c06a0fa8fbdb",
       "status": "renamed",
       "hide": true
     },
@@ -3554,7 +3557,7 @@
     "plugins/pdstack/skills/why/SKILL.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/why/SKILL.md",
-      "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
+      "sha": "3e065744513c60b121a44395bf187a845c99727b",
       "status": "renamed",
       "hide": true
     },
