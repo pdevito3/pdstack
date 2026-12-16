@@ -510,3 +510,36 @@ test("serve gives no API to a folder that holds only a spec.json", async (t) => 
   assert.equal((await fetch(`${base}/other/api/send`, { method: "POST", headers: JSON_TYPE, body: JSON.stringify({ kind: "chat", text: "x" }) })).status, 404);
   assert.equal(existsSync(join(root, "other", "inbox.jsonl")), false);
 });
+
+test("a second wait on the same page is refused while the first runs, and takes over a dead one's lock", async (t) => {
+  const { dir } = rendered();
+  const first = spawn(process.execPath, [script, "wait", dir], { stdio: ["ignore", "pipe", "pipe"] });
+  t.after(() => first.kill());
+  while (!existsSync(join(dir, "wait.lock"))) await new Promise((done) => setTimeout(done, 20));
+  const second = run(["wait", dir]);
+  assert.equal(second.status, 2);
+  assert.match(second.stderr, new RegExp(`another wait \\(pid ${first.pid}\\)`));
+  first.kill("SIGTERM");
+  await once(first, "exit");
+  assert.equal(existsSync(join(dir, "wait.lock")), false);
+
+  const dead = spawnSync(process.execPath, ["-e", "process.stdout.write(String(process.pid))"], { encoding: "utf8" }).stdout;
+  writeFileSync(join(dir, "wait.lock"), `${dead}\n`);
+  writeFileSync(join(dir, "inbox.jsonl"), line(user("2026-12-15T10:00:00Z", "hello")));
+  const takeover = run(["wait", dir]);
+  assert.equal(takeover.status, 0, takeover.stderr);
+  assert.match(takeover.stdout, /hello/);
+  assert.equal(existsSync(join(dir, "wait.lock")), false);
+});
+
+test("render clears the thread when a reused folder gets a new decision, and keeps it for the same one", () => {
+  const { root, dir } = rendered();
+  const fill = () => { for (const name of ["inbox.jsonl", "outbox.jsonl", "seen"]) writeFileSync(join(dir, name), "x\n"); };
+  const specFile = join(root, "input.json");
+  fill();
+  assert.equal(run([specFile, dir]).status, 0);
+  assert.equal(readFileSync(join(dir, "inbox.jsonl"), "utf8"), "x\n");
+  writeFileSync(specFile, JSON.stringify({ ...spec(), title: "Cache size" }));
+  assert.equal(run([specFile, dir]).status, 0);
+  for (const name of ["inbox.jsonl", "outbox.jsonl", "seen"]) assert.equal(existsSync(join(dir, name)), false, name);
+});

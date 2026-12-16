@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import { randomUUID } from "node:crypto";
+import os from "node:os";
 import {
-  appendFileSync, closeSync, createReadStream, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, statSync,
+  appendFileSync, closeSync, createReadStream, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync,
   writeFileSync,
 } from "node:fs";
 import { createServer } from "node:http";
@@ -415,6 +416,7 @@ const contentType = (file) => TYPES[extname(file).toLowerCase()] ?? "application
 const SEND_LIMIT = 64 * 1024;
 const readText = (file) => { try { return readFileSync(file, "utf8"); } catch (error) { if (error.code === "ENOENT") return ""; throw error; } };
 const MARKER = ".decision-page.json";
+const THREAD_FILES = ["inbox.jsonl", "outbox.jsonl", "seen"];
 const isDecision = (dir) => existsSync(join(dir, MARKER));
 const statOf = (file) => { try { return statSync(file); } catch { return null; } };
 const seenOf = (dir) => Number.parseInt(readText(join(dir, "seen")), 10) || 0;
@@ -545,9 +547,40 @@ function serve(args) {
   return undefined;
 }
 
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code === "EPERM";
+  }
+};
+
+function takeLock(file) {
+  for (;;) {
+    try {
+      writeFileSync(file, `${process.pid}\n`, { flag: "wx" });
+      return null;
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+    }
+    const holder = Number.parseInt(readText(file), 10);
+    if (Number.isInteger(holder) && holder > 0 && alive(holder)) return holder;
+    rmSync(file, { force: true });
+  }
+}
+
 async function wait(args) {
   const dir = decisionDir(args[0]);
   if (!dir) return 2;
+  const lock = join(dir, "wait.lock");
+  const holder = takeLock(lock);
+  if (holder !== null) {
+    console.error(`decision-page: another wait (pid ${holder}) already listens on ${dir}; stop it first`);
+    return 2;
+  }
+  process.on("exit", () => { if (readText(lock).trim() === String(process.pid)) rmSync(lock, { force: true }); });
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => process.exit(128 + os.constants.signals[signal]));
   for (;;) {
     const { messages, seen } = unseen(readText(join(dir, "inbox.jsonl")), seenOf(dir));
     if (messages.length > 0) {
@@ -569,6 +602,14 @@ function reply(args) {
   }
   appendLine(join(dir, "outbox.jsonl"), { id: randomUUID(), at: new Date().toISOString(), from: "agent", kind: "chat", text });
   return 0;
+}
+
+function previousTitle(marker) {
+  try {
+    return JSON.parse(readFileSync(marker, "utf8")).title;
+  } catch {
+    return undefined;
+  }
 }
 
 function render(argv) {
@@ -594,6 +635,7 @@ function render(argv) {
   const file = join(resolve(outDir), "index.html");
   try {
     mkdirSync(outDir, { recursive: true });
+    if (previousTitle(join(outDir, MARKER)) !== spec.title) for (const name of THREAD_FILES) rmSync(join(outDir, name), { force: true });
     writeFileSync(file, renderPage(spec));
     writeFileSync(join(outDir, MARKER), raw);
   } catch (error) {
