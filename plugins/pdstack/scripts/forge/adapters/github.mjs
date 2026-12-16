@@ -120,6 +120,34 @@ const logins = (users) => (users ?? []).map((u) => u.login);
 const repoPath = "repos/{owner}/{repo}";
 const repoFields = ["-F", "owner={owner}", "-F", "name={repo}"];
 
+const WATCH_PR = new URL("../../../skills/pdmode/scripts/watch-pr/", import.meta.url);
+
+// The watcher takes --pr, and --repo as a bare name beside --owner. Every forge verb takes the PR
+// first and --repo as owner/name, so forge pr watch accepts both forms.
+export function watchArgv(argv) {
+  const out = [];
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    const repo = arg === "--repo" ? argv[i + 1] : arg.startsWith("--repo=") ? arg.slice("--repo=".length) : undefined;
+    const parts = repo?.split("/");
+    if (i === 0 && /^\d+$/.test(arg)) out.push("--pr", arg);
+    else if (parts?.length === 2) {
+      out.push("--owner", parts[0], "--repo", parts[1]);
+      if (arg === "--repo") i++;
+    } else out.push(arg);
+  }
+  return out;
+}
+
+// forge pr landing <number> inspects, and inspect reads the repository from the forge config when
+// --repo is absent. cancel-pending reads it from the record.
+export function landingArgv(argv, config) {
+  const args = /^\d+$/.test(argv[0] ?? "") ? ["inspect", "--pr", ...argv] : [...argv];
+  const named = args.some((a) => a === "--repo" || a.startsWith("--repo="));
+  if (args[0] === "inspect" && !named && config.owner) args.push("--repo", `${config.owner}/${config.repo}`);
+  return args;
+}
+
 const THREADS_QUERY = `query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
   repository(owner: $owner, name: $name) { pullRequest(number: $number) {
     reviewThreads(first: 100, after: $endCursor) {
@@ -458,6 +486,16 @@ export function createGithubAdapter(config) {
         gh(["api", "--method", "POST", `${repoPath}/${path}`, "-F", `sub_issue_id=${issueId(add)}`], { number });
       }
       return { subIssues: current() };
+    },
+
+    async prWatch({ argv }) {
+      const { main } = await import(new URL("cli.mjs", WATCH_PR));
+      return { exitCode: await main(watchArgv(argv)) };
+    },
+
+    async prLanding({ argv }) {
+      const { main } = await import(new URL("shipping-cli.mjs", WATCH_PR));
+      return { exitCode: await main(landingArgv(argv, config)) };
     },
 
     // Not gh repo view: with no argument it ignores GH_REPO, so --repo would not show.

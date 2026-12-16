@@ -19,7 +19,8 @@ import { encode, renderLines, renderOutput, truncate } from "./output.mjs";
  * @typedef {{ branch: string, enforced: "yes" | "no" | "unknown", requiredChecks: string[], strict: boolean | null,
  *   reviews: number | null, mergeQueue: boolean | null, unread: string[] }} RepoRules
  * @typedef {{ name: string, capabilities: Capabilities } & Record<string, (args: object) => unknown>} Adapter
- *   One method per verb, named by methodName: "pr view" is prView.
+ *   One method per verb, named by methodName: "pr view" is prView. A passthrough verb's method takes
+ *   { argv }, the verb's own arguments unparsed, writes its own output, and returns { exitCode }.
  */
 
 export class ForgeError extends Error {
@@ -263,14 +264,12 @@ export const VERBS = {
     unimplemented: ["Lands in a later release (plan F3)", "Until then run node <plugin>/skills/pdmode/scripts/pr-evidence.mjs <file>..."],
   },
   "pr watch": {
-    summary: "wait until a PR's checks and reviews settle",
-    positionals: [num("number")],
-    unimplemented: ["Lands in a later release (plan F5)", "Until then run node <plugin>/skills/pdmode/scripts/watch-pr/watch-pr <pr>"],
+    summary: "wait until a PR's checks and reviews settle: forge pr watch <number> [watcher flags], see forge pr watch --help",
+    passthrough: true,
   },
   "pr landing": {
-    summary: "inspect and cancel a PR's pending merge requests before a restack",
-    positionals: [num("number")],
-    unimplemented: ["Lands in a later release (plan F5)", "Until then run node <plugin>/skills/pdmode/scripts/watch-pr/ship-pr inspect --pr <pr>"],
+    summary: "inspect and cancel a PR's pending merge requests before a restack: forge pr landing <number>, or cancel-pending --record <file>",
+    passthrough: true,
   },
   "issue create": {
     summary: "open an issue",
@@ -456,6 +455,7 @@ export function parseCommand(argv) {
   const verb = `${group} ${name}`;
   const entry = VERBS[verb];
   if (!entry) throw new ForgeError("USAGE", `unknown verb: ${verb}`, [`forge ${group} --help`]);
+  if (entry.passthrough) return { verb, args: { argv: rest }, output: { json: false, full: false } };
   let parsed;
   try {
     parsed = parseArgs({ args: rest, options: { ...GLOBAL_OPTIONS, ...entry.options }, allowPositionals: true, strict: true });

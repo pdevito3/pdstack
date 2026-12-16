@@ -75,8 +75,24 @@ async function main(argv) {
   const command = parseCommand(argv);
   if (command.help) return command.help;
   const adapter = openForge(withRepo(config(), command.repo));
+  if (VERBS[command.verb].passthrough) {
+    process.exitCode = (await invoke(adapter, command.verb, command.args)).exitCode;
+    return null;
+  }
   const args = readBody(command.args);
   return render(command.verb, await invoke(adapter, command.verb, args), args, command.output);
+}
+
+// The watch-pr and ship-pr scripts run their verb on the forge that hosts the checkout. Errors go to
+// stderr, because stdout carries the verb's JSON.
+export async function runPassthrough(verb, argv) {
+  try {
+    return (await invoke(openForge(config()), verb, { argv })).exitCode;
+  } catch (caught) {
+    if (!(caught instanceof ForgeError)) throw caught;
+    process.stderr.write(`${renderError(caught)}\n`);
+    return exitCodeFor(caught);
+  }
 }
 
 // node may set argv[1] to a non-file (`node -e ... arg`), and realpathSync throws on it.
@@ -91,7 +107,8 @@ function invokedDirectly() {
 
 if (invokedDirectly()) {
   try {
-    process.stdout.write(`${await main(process.argv.slice(2))}\n`);
+    const output = await main(process.argv.slice(2));
+    if (output !== null) process.stdout.write(`${output}\n`);
   } catch (caught) {
     const error = caught instanceof ForgeError ? caught : new ForgeError("INTERNAL", caught.message, ["forge --help"]);
     process.stdout.write(`${renderError(error, { json: process.argv.includes("--json") })}\n`);

@@ -745,3 +745,37 @@ describe("forge CLI on GitHub", { skip }, () => {
     assert.match(out, /code: USAGE\nhelp\[2\]:\n {2}Put --repo and --json after the verb, as in forge pr list --repo <owner\/name>/);
   });
 });
+
+describe("passthrough verbs", { skip }, () => {
+  const landing = {
+    data: {
+      repository: {
+        pullRequest: {
+          id: "PR_1", state: "OPEN", headRefOid: HEAD, baseRefName: "main", baseRefOid: "b0",
+          baseRef: { target: { oid: "b1" } }, autoMergeRequest: null, mergeQueueEntry: null, mergeCommit: null,
+        },
+      },
+    },
+  };
+
+  test("pr landing <number> inspects the PR in the checkout's repository and prints the watcher's record", () => {
+    const { out, status, argv } = forge(["pr", "landing", "7"], [{ when: "^api graphql", stdout: landing }]);
+    assert.equal(status, 0);
+    assert.match(argv[0], /owner=acme -f repo=widgets -F pr=7$/);
+    const result = JSON.parse(out);
+    assert.equal(result.kind, "inspected");
+    assert.deepEqual(result.record.revision.context, { owner: "acme", repo: "widgets", number: 7 });
+  });
+
+  test("pr landing exits 1 when the forge read fails, as ship-pr does", () => {
+    const { out, status } = forge(["pr", "landing", "7"], [{ when: ".", stderr: "HTTP 502", status: 1 }]);
+    assert.equal(status, 1);
+    assert.equal(JSON.parse(out).kind, "unavailable");
+  });
+
+  test("pr watch passes the watcher's own exit code through", () => {
+    const { status, calls } = forge(["pr", "watch", "7", "--stack-prs", "7"]);
+    assert.equal(status, 64);
+    assert.deepEqual(calls, []);
+  });
+});
