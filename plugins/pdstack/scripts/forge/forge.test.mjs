@@ -447,6 +447,89 @@ describe("forge CLI on GitHub", { skip }, () => {
     assert.match(forge(["repo", "whoami"], [{ when: "^api user$", stdout: { login: "me" } }]).out, /login: me/);
   });
 
+  describe("repo rules", () => {
+    const BRANCH = "^api repos/\\{owner\\}/\\{repo\\}/branches/main$";
+    const branch = (protection) => ({ when: BRANCH, stdout: { name: "main", protection } });
+    const legacyOff = branch({ enabled: false, required_status_checks: { enforcement_level: "off", contexts: [] } });
+    const rulesets = (rules) => ({ when: "^api --paginate --slurp repos/\\{owner\\}/\\{repo\\}/rules/branches/main\\?per_page=100$", stdout: [rules] });
+    const queue = (on) => ({ when: "^api graphql [\\s\\S]*mergeQueue", stdout: { data: { repository: { mergeQueue: on ? { url: "https://x/queue" } : null } } } });
+    const defaultMain = { when: "^api repos/\\{owner\\}/\\{repo\\}$", stdout: { default_branch: "main" } };
+    const checks = (strict, ...names) => ({ type: "required_status_checks", parameters: { strict_required_status_checks_policy: strict, required_status_checks: names.map((context) => ({ context })) } });
+    const reviews = (count) => ({ type: "pull_request", parameters: { required_approving_review_count: count } });
+    const json = (rules, argv = []) => {
+      const { out, status } = forge(["repo", "rules", ...argv, "--json"], rules);
+      assert.equal(status, 0, out);
+      return JSON.parse(out);
+    };
+
+    test("with branch protection and rulesets, it merges both into one enforced answer", () => {
+      const rules = [
+        defaultMain,
+        branch({ enabled: true, required_status_checks: { enforcement_level: "everyone", contexts: ["ci"] } }),
+        { when: "/branches/main/protection$", stdout: { required_status_checks: { strict: true, contexts: ["ci"] }, required_pull_request_reviews: { required_approving_review_count: 2 } } },
+        rulesets([checks(false, "lint", "ci"), reviews(1), { type: "merge_queue", parameters: {} }]),
+        queue(true),
+      ];
+      assert.deepEqual(json(rules), { branch: "main", enforced: "yes", requiredChecks: ["ci", "lint"], strict: true, reviews: 2, mergeQueue: true, unread: [] });
+      const { out } = forge(["repo", "rules"], rules);
+      assert.match(out, /^branch: main\nenforced: yes\nrequiredChecks\[2\]: ci,lint\nstrict: yes\nreviews: 2\nmergeQueue: on\nhelp\[2\]:\n {2}.*forge pr auto <number> --squash --head <verified-head>/);
+    });
+
+    test("with rulesets only, the rulesets decide", () => {
+      const rules = [legacyOff, rulesets([checks(true, "build"), reviews(1)]), queue(false)];
+      assert.deepEqual(json(rules, ["main"]), { branch: "main", enforced: "yes", requiredChecks: ["build"], strict: true, reviews: 1, mergeQueue: false, unread: [] });
+    });
+
+    test("with no rules, enforced is no and help says to merge directly", () => {
+      const rules = [defaultMain, legacyOff, rulesets([]), queue(false)];
+      assert.deepEqual(json(rules), { branch: "main", enforced: "no", requiredChecks: [], strict: false, reviews: 0, mergeQueue: false, unread: [] });
+      assert.match(forge(["repo", "rules"], rules).out, /enforced: no\n[\s\S]*merge directly with forge pr merge <number> --squash --head <verified-head>/);
+    });
+
+    test("when the plan refuses rulesets with 403, enforced is unknown, exit 0, and help says to merge directly", () => {
+      const refused = { when: "rules/branches/main", status: 1, stderr: "gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)\n" };
+      const rules = [defaultMain, legacyOff, refused, queue(false)];
+      assert.deepEqual(json(rules), { branch: "main", enforced: "unknown", requiredChecks: [], strict: null, reviews: null, mergeQueue: false, unread: ["rulesets: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)"] });
+      const { out, status } = forge(["repo", "rules"], rules);
+      assert.equal(status, 0);
+      assert.match(out, /enforced: unknown\n[\s\S]*strict: unknown\nreviews: unknown\n[\s\S]*unread\[1\]:[\s\S]*help\[1\]:\n {2}.*merge directly with forge pr merge <number> --squash --head <verified-head>/);
+    });
+
+    test("without admin, legacy required checks still show, and only strict and reviews are unknown", () => {
+      const rules = [
+        branch({ enabled: true, required_status_checks: { enforcement_level: "non_admins", contexts: ["build"] } }),
+        { when: "/branches/main/protection$", status: 1, stderr: "gh: Not Found (HTTP 404)\n" },
+        rulesets([]),
+        queue(false),
+      ];
+      const got = json(rules, ["main"]);
+      assert.deepEqual([got.enforced, got.requiredChecks, got.strict, got.reviews], ["yes", ["build"], null, null]);
+      assert.match(got.unread[0], /needs admin/);
+    });
+
+    test("a 404 that says the branch is not protected is a read, not a refusal", () => {
+      const rules = [branch({ enabled: true, required_status_checks: { enforcement_level: "off", contexts: [] } }), { when: "/branches/main/protection$", status: 1, stderr: "gh: Branch not protected (HTTP 404)\n" }, rulesets([]), queue(false)];
+      assert.deepEqual(json(rules, ["main"]), { branch: "main", enforced: "no", requiredChecks: [], strict: false, reviews: 0, mergeQueue: false, unread: [] });
+    });
+
+    test("a rate limit is an error, not an unknown answer", () => {
+      const { out, status } = forge(["repo", "rules", "main"], [legacyOff, { when: "rules/branches", status: 1, stderr: "gh: API rate limit exceeded for user. (HTTP 403)\n" }, queue(false)]);
+      assert.equal(status, 1);
+      assert.match(out, /code: RATE_LIMITED/);
+    });
+
+    test("a missing branch is NOT_FOUND, exit 1", () => {
+      const { out, status } = forge(["repo", "rules", "nope"], [{ when: "branches/nope$", status: 1, stderr: "gh: Branch not found (HTTP 404)\n" }]);
+      assert.equal(status, 1);
+      assert.match(out, /error: branch nope does not exist\ncode: NOT_FOUND\nhelp\[2\]:\n {2}forge repo default-branch/);
+    });
+
+    test("a branch name with a slash reaches gh encoded", () => {
+      const { argv } = forge(["repo", "rules", "feat/x", "--json"], [{ when: "branches/feat%2Fx$", stdout: { protection: { enabled: false } } }, { when: "rules/branches/feat%2Fx", stdout: [[]] }, queue(false)]);
+      assert.ok(argv.some((a) => a.includes("-f branch=feat/x")), argv.join("\n"));
+    });
+  });
+
   test("--repo points every call at another repository", () => {
     const { calls } = forge(["pr", "view", "1", "--repo", "other/thing"], [{ when: "^pr view", stdout: PR }, ROLE]);
     assert.equal(calls[0].repo, "github.com/other/thing");

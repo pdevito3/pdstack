@@ -1,7 +1,7 @@
 // The stderr patterns and the check buckets follow gh-axi (MIT, (c) 2026 Kun
 // Chen, src/errors.ts and src/commands/pr.ts). See NOTICE.md.
 import { spawnSync } from "node:child_process";
-import { ForgeError, validate } from "../core.mjs";
+import { ForgeError, repoRules, validate } from "../core.mjs";
 
 const CAPABILITIES = {
   threadReply: true,
@@ -10,6 +10,7 @@ const CAPABILITIES = {
   artifacts: false,
   subIssues: true,
   ciLogs: true,
+  repoRules: true,
 };
 
 const STDERR_PATTERNS = [
@@ -131,6 +132,38 @@ const STATE_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
 const REPLY_MUTATION = `mutation($thread: ID!, $body: String!) {
   addPullRequestReviewThreadReply(input: { pullRequestReviewThreadId: $thread, body: $body }) { comment { url } } }`;
 const RESOLVE_MUTATION = `mutation($thread: ID!) { resolveReviewThread(input: { threadId: $thread }) { thread { isResolved } } }`;
+const MERGE_QUEUE_QUERY = `query($owner: String!, $name: String!, $branch: String!) {
+  repository(owner: $owner, name: $name) { mergeQueue(branch: $branch) { url } } }`;
+
+// Legacy branch protection and rulesets can each require checks and reviews;
+// a source that refused to be read makes what it holds unknown (null).
+/** @returns {import("../core.mjs").RuleFacts} */
+function ruleFacts(branch, { legacy, protection, rulesets, mergeQueue }) {
+  const rules = (rulesets.body ?? []).flat();
+  const params = (type) => rules.filter((r) => r.type === type).map((r) => r.parameters);
+  const statusRules = params("required_status_checks");
+  const legacyChecks = legacy.required_status_checks?.enforcement_level === "off" ? [] : (legacy.required_status_checks?.contexts ?? []);
+  const strict = [
+    protection.refused ? (legacyChecks.length ? null : false) : Boolean(protection.body.required_status_checks?.strict),
+    rulesets.refused ? null : statusRules.some((p) => p.strict_required_status_checks_policy),
+  ];
+  const reviews = [
+    protection.refused ? null : (protection.body.required_pull_request_reviews?.required_approving_review_count ?? 0),
+    rulesets.refused ? null : Math.max(0, ...params("pull_request").map((p) => p.required_approving_review_count)),
+  ];
+  return {
+    branch,
+    requiredChecks: [...new Set([...legacyChecks, ...statusRules.flatMap((p) => p.required_status_checks.map((c) => c.context))])],
+    checksComplete: !rulesets.refused,
+    strict: strict.includes(true) ? true : strict.includes(null) ? null : false,
+    reviews: reviews.includes(null) ? null : Math.max(...reviews),
+    mergeQueue,
+    unread: [
+      ...(protection.refused ? [`branch protection is on but needs admin access to read its up-to-date rule and review count: ${protection.refused}`] : []),
+      ...(rulesets.refused ? [`rulesets: ${rulesets.refused}`] : []),
+    ],
+  };
+}
 
 /**
  * @param {import("../core.mjs").ForgeConfig} config
@@ -168,6 +201,37 @@ export function createGithubAdapter(config) {
   }
 
   const whoami = () => json(["api", "user"]).login;
+  const defaultBranch = () => json(["api", repoPath]).default_branch;
+
+  // A plan without the feature answers 403, and branch protection answers 404
+  // to anyone without admin, so those are a refusal to read, not a failure.
+  function readOrRefusal(args) {
+    const result = spawn(args);
+    if (result.status === 0) return { body: JSON.parse(result.stdout) };
+    const error = ghError(result.stderr);
+    if (!["FORBIDDEN", "NOT_FOUND"].includes(error.code)) throw error;
+    return /Branch not protected/i.test(error.message) ? { body: {} } : { refused: error.message.replace(/^gh: /, "") };
+  }
+
+  // The branch endpoint shows legacy required checks to anyone who can read
+  // the repository; strict and the review count need the admin-only
+  // protection endpoint.
+  function readRules(branch) {
+    const at = `${repoPath}/branches/${encodeURIComponent(branch)}`;
+    const found = spawn(["api", at]);
+    if (found.status !== 0 && /Branch not found/i.test(found.stderr)) {
+      throw new ForgeError("NOT_FOUND", `branch ${branch} does not exist`, ["forge repo default-branch", "Pass --repo <owner/name> when it lives in another repository"]);
+    }
+    if (found.status !== 0) throw ghError(found.stderr);
+    const legacy = JSON.parse(found.stdout).protection ?? {};
+    return {
+      legacy,
+      protection: legacy.enabled ? readOrRefusal(["api", `${at}/protection`]) : { body: {} },
+      rulesets: readOrRefusal(["api", "--paginate", "--slurp", `${repoPath}/rules/branches/${encodeURIComponent(branch)}?per_page=100`]),
+      mergeQueue: graphql(MERGE_QUEUE_QUERY, [...repoFields, "-f", `branch=${branch}`], {}).data.repository.mergeQueue !== null,
+    };
+  }
+
   const issueComments = (number) => pages(`issues/${number}/comments?per_page=100`, number).map(comment);
 
   function guardedMerge(number, args, auto) {
@@ -404,9 +468,11 @@ export function createGithubAdapter(config) {
       };
     },
 
-    repoDefaultBranch() {
-      return json(["api", repoPath]).default_branch;
+    repoRules({ branch = defaultBranch() }) {
+      return repoRules(ruleFacts(branch, readRules(branch)));
     },
+
+    repoDefaultBranch: defaultBranch,
 
     repoWhoami: whoami,
   };

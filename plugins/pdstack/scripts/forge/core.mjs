@@ -4,7 +4,7 @@ import { encode, renderLines, renderOutput, truncate } from "./output.mjs";
 /**
  * @typedef {"github" | "forgejo"} ForgeType
  * @typedef {{ type: ForgeType, host: string, owner?: string, repo?: string, pinned?: { owner: string, repo: string, host?: string } }} ForgeConfig
- * @typedef {"threadReply" | "threadResolve" | "autoMergeHeadGuard" | "artifacts" | "subIssues" | "ciLogs"} Capability
+ * @typedef {"threadReply" | "threadResolve" | "autoMergeHeadGuard" | "artifacts" | "subIssues" | "ciLogs" | "repoRules"} Capability
  * @typedef {Record<Capability, boolean>} Capabilities
  * @typedef {"pass" | "fail" | "pending" | "skip" | "cancel"} CheckBucket
  * @typedef {{ name: string, workflow: string, bucket: CheckBucket, link: string }} Check
@@ -14,6 +14,12 @@ import { encode, renderLines, renderOutput, truncate } from "./output.mjs";
  *   mergeable: "yes" | "no" | "unknown", mergeState: string, review: string, checks: Check[],
  *   labels: string[], body: string, mergedAt: string | null, mergeCommit: string | null, authorRole: string | null }} PullRequest
  * @typedef {{ published: "artifact" | "body", where: string, head: string }} EvidenceResult
+ * @typedef {{ branch: string, requiredChecks: string[], checksComplete: boolean, strict: boolean | null, reviews: number | null,
+ *   mergeQueue: boolean | null, unread: string[] }} RuleFacts
+ *   What an adapter read about the rules on one branch. null is unknown; checksComplete is false when a
+ *   source of required checks could not be read, and unread names each source that refused.
+ * @typedef {{ branch: string, enforced: "yes" | "no" | "unknown", requiredChecks: string[], strict: boolean | null,
+ *   reviews: number | null, mergeQueue: boolean | null, unread: string[] }} RepoRules
  * @typedef {{ name: string, capabilities: Capabilities } & Record<string, (args: object) => unknown>} Adapter
  *   One method per verb, named by methodName: "pr view" is prView.
  */
@@ -34,7 +40,7 @@ const ROW_BODY_LIMIT = 120;
 const SHA = /^[0-9a-f]{40}$/i;
 
 const num = (name, optional = false) => ({ name, kind: "number", optional });
-const str = (name) => ({ name, kind: "string" });
+const str = (name, optional = false) => ({ name, kind: "string", optional });
 const files = { name: "files", kind: "string", variadic: true };
 
 const text = { type: "string" };
@@ -345,6 +351,31 @@ export const VERBS = {
     summary: "the repository every verb acts on, as the forge CLI resolves it, and the origin remote",
     render: (target) => ({ blocks: [encode(textFieldsShowingDifferentOrigin(target))], hints: [pinHint(target)] }),
   },
+  "repo rules": {
+    summary: "whether a branch's rules require checks before merge (default: the default branch), with the checks, up-to-date rule, review count, and merge queue",
+    positionals: [str("branch", true)],
+    needs: () => ["repoRules"],
+    render(rules) {
+      const known = (value, show) => (value === null ? "unknown" : show(value));
+      const view = {
+        branch: rules.branch,
+        enforced: rules.enforced,
+        requiredChecks: rules.requiredChecks,
+        strict: known(rules.strict, (v) => (v ? "yes" : "no")),
+        reviews: known(rules.reviews, (v) => v),
+        mergeQueue: known(rules.mergeQueue, (v) => (v ? "on" : "off")),
+        ...(rules.unread.length ? { unread: rules.unread } : {}),
+      };
+      const merge = "forge pr merge <number> --squash --head <verified-head>";
+      const hints = {
+        yes: ["The rules hold a merge until the required checks pass, so forge pr auto <number> --squash --head <verified-head> waits for them"],
+        no: [`No rule requires checks before merge: wait for forge pr checks <number> to pass, then merge directly with ${merge}`],
+        unknown: [`The rules could not be read, so treat them as not enforced: wait for forge pr checks <number> to pass, then merge directly with ${merge}`],
+      }[rules.enforced];
+      if (rules.mergeQueue) hints.push("A merge queue is on, so a merge joins the queue: read the PR back with forge pr view <number>");
+      return { blocks: [encode(view)], hints };
+    },
+  },
   "repo default-branch": {
     summary: "the repository's default branch",
     render: (branch) => ({ blocks: [encode({ defaultBranch: branch })], hints: [] }),
@@ -359,6 +390,12 @@ const sameRepo = (a, b) => a?.toLowerCase() === b?.toLowerCase();
 
 export function textFieldsShowingDifferentOrigin({ repo, origin, defaultBranch }) {
   return { repo, ...(sameRepo(repo, origin) ? {} : { origin: origin ?? "none" }), defaultBranch };
+}
+
+/** @param {RuleFacts} facts @returns {RepoRules} */
+export function repoRules({ branch, requiredChecks, checksComplete, strict, reviews, mergeQueue, unread }) {
+  const enforced = requiredChecks.length ? "yes" : checksComplete ? "no" : "unknown";
+  return { branch, enforced, requiredChecks, strict, reviews, mergeQueue, unread };
 }
 
 export const pinHint = ({ repo }) => `Every verb acts on ${repo}. Pass --repo <owner/name> to act on another repository`;
@@ -492,6 +529,7 @@ const FALLBACKS = {
   autoMergeHeadGuard: "Wait for checks with forge pr checks <number>, then merge with forge pr merge <number> --squash --head <sha>",
   subIssues: "Link the issues with forge issue depend <number> --blocked-by <number>",
   ciLogs: "Open the check's link from forge pr checks <number> --full",
+  repoRules: "Treat the rules as not enforced: wait for forge pr checks <number> to pass, then merge directly with forge pr merge <number> --squash --head <verified-head>",
 };
 
 export function render(verb, data, args, output) {

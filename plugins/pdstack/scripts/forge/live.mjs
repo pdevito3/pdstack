@@ -60,6 +60,17 @@ try {
   assert.equal(forgeJson().forge.repo, `github.com/${repository}`);
   pass("repo default-branch, repo whoami, repo view, and the home view's target");
 
+  const rules = forgeJson("repo", "rules");
+  assert.equal(rules.branch, base);
+  assert.deepEqual(rules.requiredChecks, []);
+  assert.ok(["no", "unknown"].includes(rules.enforced), rules.enforced);
+  assert.equal(rules.enforced === "unknown", rules.unread.length > 0);
+  const rulesText = forge("repo", "rules");
+  assert.equal(rulesText.status, 0);
+  assert.match(rulesText.out, /merge directly with forge pr merge <number> --squash --head <verified-head>/);
+  console.log(rulesText.out.trimEnd());
+  pass(`repo rules on a fixture with no rules says enforced: ${rules.enforced}, and help says to merge directly`);
+
   const baseSha = api(`${path}/git/ref/heads/${base}`).object.sha;
   api(`${path}/git/refs`, "-X", "POST", "-f", `ref=refs/heads/${branch}`, "-f", `sha=${baseSha}`);
   const first = put(branch, file, "first\nsecond\nthird\n", "Add fixture");

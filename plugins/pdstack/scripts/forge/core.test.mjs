@@ -108,7 +108,7 @@ test("--help marks required flags as required, and optional ones in brackets", (
 });
 
 const adapter = (capabilities, methods) => ({ name: "testforge", capabilities, ...methods });
-const none = { threadReply: false, threadResolve: false, autoMergeHeadGuard: false, artifacts: false, subIssues: false, ciLogs: false };
+const none = { threadReply: false, threadResolve: false, autoMergeHeadGuard: false, artifacts: false, subIssues: false, ciLogs: false, repoRules: false };
 
 test("invoke refuses a verb the adapter lacks the capability for, and names the fallback", async () => {
   const forge = adapter({ ...none, threadReply: true }, { prReply: () => assert.fail("must not run") });
@@ -117,6 +117,12 @@ test("invoke refuses a verb the adapter lacks the capability for, and names the 
   assert.equal(exitCodeFor(error), 1);
   assert.match(error.message, /testforge cannot pr reply: no threadResolve/);
   assert.match(error.hints[0], /PR comment/);
+});
+
+test("a forge without repoRules refuses repo rules and says to merge directly", async () => {
+  const error = await invoke(adapter(none, { repoRules: () => assert.fail("must not run") }), "repo rules", {}).catch((e) => e);
+  assert.equal(error.code, "UNSUPPORTED");
+  assert.match(error.hints[0], /merge directly with forge pr merge <number> --squash --head <verified-head>/);
 });
 
 test("invoke refuses a verb the adapter does not implement, with the interim command", async () => {
