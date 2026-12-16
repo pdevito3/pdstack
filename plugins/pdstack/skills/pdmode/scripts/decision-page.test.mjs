@@ -596,7 +596,8 @@ test("a wait that lost its lock exits 2 before delivering, and leaves the messag
   let stderr = "";
   waiter.stdout.on("data", (chunk) => { stdout += chunk; });
   waiter.stderr.on("data", (chunk) => { stderr += chunk; });
-  while (!existsSync(lock)) await new Promise((done) => setTimeout(done, 20));
+  const owns = () => existsSync(lock) && readFileSync(lock, "utf8") === `${waiter.pid}\n` && !existsSync(`${lock}.${waiter.pid}`);
+  while (!owns()) await new Promise((done) => setTimeout(done, 20));
   writeFileSync(lock, `${process.pid}\n`);
   writeFileSync(join(dir, "inbox.jsonl"), line(user("2026-12-15T10:00:00Z", "hello")));
   const [code] = await once(waiter, "exit");
