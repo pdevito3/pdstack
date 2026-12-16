@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Lints skill frontmatter, pdstack: references, forge commands in prose, and the manifest versions.
+// Lints skill frontmatter, pdstack: references, and the manifest versions.
 // Usage: node tools/lint-skills.mjs
 import { resolve } from "node:path";
 import { checkVersions, lintForgeProse, lintSkills } from "./lib/skills.mjs";

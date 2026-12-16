@@ -91,13 +91,12 @@ const FORGE_COMMANDS = [
   [/(?<![\w./-])glab(?=[ `/])/, "glab"],
   [/(?<![\w./-])origin pr(?=\s)/, "origin pr"],
 ];
-// GitLab has no forge adapter yet, so its tracker template still names glab.
-const FORGE_EXEMPT = new Set(["plugins/pdstack/skills/setup-pdstack/templates/issue-tracker-gitlab.md"]);
+const TRACKERS_WITHOUT_FORGE_ADAPTER = new Set(["plugins/pdstack/skills/setup-pdstack/templates/issue-tracker-gitlab.md"]);
 
 function proseFiles(repoRoot) {
   const under = (dir) => listFiles(join(repoRoot, dir)).filter((rel) => rel.endsWith(".md")).map((rel) => `${dir}/${rel}`);
   return [...under("plugins/pdstack"), ...under(".agents/skills"), ...under("docs/agents")].filter(
-    (path) => !path.startsWith("plugins/pdstack/scripts/forge/") && !FORGE_EXEMPT.has(path),
+    (path) => !path.startsWith("plugins/pdstack/scripts/forge/") && !TRACKERS_WITHOUT_FORGE_ADAPTER.has(path),
   );
 }
 
