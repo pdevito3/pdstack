@@ -86,6 +86,36 @@ describe("after-merge", () => {
     assert.equal(reminder({ tool_name: "Read", tool_input: { file_path: "gh pr merge" } }), null);
   });
 
+  test("names the PR after a forge pr merge or forge pr auto", () => {
+    const pr = (command, response) => {
+      const text = reminder({ ...bash(command), tool_response: response });
+      return text && /post-merge-cleanup\.mjs" (\S+)`/.exec(text)[1];
+    };
+    assert.equal(pr("forge pr merge 58 --squash --head abc"), "58");
+    assert.equal(pr('node "/p/scripts/forge/forge.mjs" pr merge 58 --squash --head abc'), "58");
+    assert.equal(pr("node plugins/pdstack/scripts/forge/forge pr auto 58 --squash --head abc"), "58");
+    assert.equal(pr("cd x && forge pr merge 58", { stdout: "merge:\n  number: 58\n  status: merged\n", stderr: "" }), "58");
+    assert.equal(pr("forge pr merge 58", "merge:\n  status: merged\n"), "58");
+  });
+
+  test("still reminds when another command in the same call printed a forge error", () => {
+    const notFound = "merge:\n  status: merged\nerror: #99 does not exist in this repository\ncode: NOT_FOUND\n";
+    assert.match(reminder({ ...bash("forge pr merge 58 --squash --head abc; forge pr view 99"), tool_response: notFound }), /post-merge-cleanup\.mjs" 58`/);
+  });
+
+  test("stays quiet after a help request or a merge forge refused", () => {
+    assert.equal(reminder(bash("gh pr merge --help")), null);
+    assert.equal(reminder(bash("forge pr merge -h")), null);
+    assert.equal(reminder(bash("node forge.mjs pr merge 58 --help")), null);
+    const refused = "error: the PR head is no longer the SHA you passed with --head, so the forge refused the merge\ncode: HEAD_MOVED\nhelp[1]:\n  forge pr view 58\n";
+    assert.equal(reminder({ ...bash("forge pr merge 58 --squash --head abc"), tool_response: { stdout: refused, stderr: "" } }), null);
+    assert.equal(reminder({ ...bash("forge pr merge 58 --squash --head abc"), tool_response: refused }), null);
+    assert.equal(reminder({ ...bash("forge pr merge 58 --squash --head abc --json"), tool_response: { stdout: '{\n  "error": "the head moved",\n  "code": "HEAD_MOVED",\n  "help": []\n}', stderr: "" } }), null);
+    assert.equal(reminder(bash("forge pr view 58")), null);
+    assert.equal(reminder(bash("echo forge pr merge 58")), null);
+    assert.equal(reminder(bash("node other.mjs pr merge 58")), null);
+  });
+
   test("prints PostToolUse context that points at a script that exists", () => {
     const result = hook("after-merge.mjs", bash("gh pr merge 58"));
     assert.equal(result.status, 0, result.stderr);

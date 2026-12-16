@@ -120,6 +120,31 @@ const logins = (users) => (users ?? []).map((u) => u.login);
 const repoPath = "repos/{owner}/{repo}";
 const repoFields = ["-F", "owner={owner}", "-F", "name={repo}"];
 
+const WATCH_PR = new URL("../../../skills/pdmode/scripts/watch-pr/", import.meta.url);
+
+export function watchArgv(argv) {
+  const out = [];
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    const repo = arg === "--repo" ? argv[i + 1] : arg.startsWith("--repo=") ? arg.slice("--repo=".length) : undefined;
+    const parts = repo?.split("/");
+    if (i === 0 && /^\d+$/.test(arg)) out.push("--pr", arg);
+    else if (parts?.length === 3) throw new ForgeError("USAGE", `forge pr watch takes --repo owner/name, got ${repo}`, ["Run forge pr watch from a checkout on that host, with --repo owner/name"]);
+    else if (parts?.length === 2) {
+      out.push("--owner", parts[0], "--repo", parts[1]);
+      if (arg === "--repo") i++;
+    } else out.push(arg);
+  }
+  return out;
+}
+
+export function landingArgv(argv, currentRepo) {
+  const args = /^\d+$/.test(argv[0] ?? "") ? ["inspect", "--pr", ...argv] : [...argv];
+  const named = args.some((a) => a === "--repo" || a.startsWith("--repo="));
+  if (args[0] === "inspect" && !named) args.push("--repo", currentRepo());
+  return args;
+}
+
 const THREADS_QUERY = `query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
   repository(owner: $owner, name: $name) { pullRequest(number: $number) {
     reviewThreads(first: 100, after: $endCursor) {
@@ -176,8 +201,11 @@ export function createGithubAdapter(config) {
   const env = { ...process.env, GH_PROMPT_DISABLED: "1", GH_HOST: host };
   if (pinned) env.GH_REPO = `${host}/${pinned.owner}/${pinned.repo}`;
 
+  function passHost() {
+    Object.assign(process.env, { GH_PROMPT_DISABLED: env.GH_PROMPT_DISABLED, GH_HOST: env.GH_HOST });
+  }
   function spawn(args, input) {
-    const result = spawnSync("gh", args, { env, input, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+    const result = spawnSync("gh", args, { cwd: config.cwd, env, input, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
     if (result.error?.code === "ENOENT") throw new ForgeError("FORGE_CLI_MISSING", "gh is not installed", ["Install the GitHub CLI from https://cli.github.com"]);
     if (result.error) throw result.error;
     return result;
@@ -458,6 +486,19 @@ export function createGithubAdapter(config) {
         gh(["api", "--method", "POST", `${repoPath}/${path}`, "-F", `sub_issue_id=${issueId(add)}`], { number });
       }
       return { subIssues: current() };
+    },
+
+    async prWatch({ argv }) {
+      passHost();
+      const { main } = await import(new URL("cli.mjs", WATCH_PR));
+      return { exitCode: await main(watchArgv(argv)) };
+    },
+
+    async prLanding({ argv }) {
+      passHost();
+      const { main } = await import(new URL("shipping-cli.mjs", WATCH_PR));
+      const currentRepo = () => json(["repo", "view", "--json", "nameWithOwner"]).nameWithOwner;
+      return { exitCode: await main(landingArgv(argv, currentRepo)) };
     },
 
     // Not gh repo view: with no argument it ignores GH_REPO, so --repo would not show.

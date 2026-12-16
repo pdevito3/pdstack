@@ -28,6 +28,9 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
 
+import { loadForge } from "../../../scripts/forge/config.mjs";
+import { invoke, openForge } from "../../../scripts/forge/forge.mjs";
+
 import { candidates, rethrowUnlessRemoved } from "../../reflect/scripts/find-transcript.mjs";
 
 const known = (value) => ({ known: true, value });
@@ -44,9 +47,6 @@ const bind = (fact, next) => (fact.known ? next(fact.value) : UNKNOWN);
 const DAY = 86400;
 const RECENT_DAYS = 4;
 const HEADER = ["SIZE", "AGE", "MERGED", "DIRTY", "REMOTE", "PR", "LAST_CHAT", "BUCKET", "LOCKED", "WORKTREE"];
-// Merged and closed PRs drop out of gh's default open-only listing.
-const GH_PR_LIST = ["pr", "list", "--author", "@me", "--state", "all", "--limit", "1000",
-  "--json", "number,state,headRefName,headRefOid"];
 // An ignored path under one of these names is a rebuildable build or cache
 // artifact. Any other ignored path, such as `.env`, may exist nowhere else.
 export const DISPOSABLE = new Set([
@@ -76,8 +76,10 @@ function git(cwd, ...args) {
     .replace(/\n+$/, "");
 }
 
-const runGh = (args, cwd) =>
-  execFileSync("gh", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+async function listPrs(repo) {
+  const { prs } = await invoke(openForge({ ...loadForge(repo), cwd: repo }), "pr list", { author: "@me", state: "all", limit: "1000" });
+  return prs.map((pr) => ({ number: pr.number, state: pr.state.toUpperCase(), headRefName: pr.head.ref, headRefOid: pr.head.sha }));
+}
 
 // `--porcelain -z` output: NUL-separated fields, one record per worktree, the
 // primary worktree first.
@@ -529,11 +531,11 @@ function auditWorktree({ path, locked }, { repo, trunk, fetched, advertised, prs
 
 // Discovery failures keep the table printing, but leave their facts unknown so
 // no row they touch can reach `safe`.
-export function audit({
+export async function audit({
   repo,
   transcripts,
   opencodeApi = transcripts === undefined ? runOpenCodeApi : undefined,
-  gh = runGh,
+  prList = listPrs,
   warn = (line) => console.error(line),
   now = Math.floor(Date.now() / 1000),
 }) {
@@ -552,11 +554,10 @@ export function audit({
     () => git(repo, "fetch", "origin", `+refs/heads/${trunk}:refs/remotes/origin/${trunk}`),
     `could not fetch origin/${trunk}; merged column may be stale`,
   );
-  const prs = discover(() => {
-    const list = JSON.parse(gh(GH_PR_LIST, repo));
-    if (!Array.isArray(list)) throw new Error("gh returned JSON that is not an array");
-    return list;
-  }, "gh pr list failed; PR column will be empty");
+  const prs = await prList(repo).then(known, (error) => {
+    warn(`warn: forge pr list failed; PR column will be empty: ${error.message}`);
+    return UNKNOWN;
+  });
 
   const [primary, ...worktrees] = parseWorktrees(git(repo, "worktree", "list", "--porcelain", "-z"));
   const live = worktrees.filter((worktree) => !worktree.prunable).map((worktree) => worktree.path);
@@ -605,7 +606,7 @@ export function audit({
   return [HEADER, ...rows].map((row) => `${row.join("\t")}\n`).join("");
 }
 
-function main(argv) {
+async function main(argv) {
   const [repoArg, ...transcriptsArgs] = argv;
   const repo = probe(() => git(repoArg || process.cwd(), "rev-parse", "--show-toplevel"));
   if (!repo.known) {
@@ -613,7 +614,7 @@ function main(argv) {
     return 1;
   }
   const transcripts = transcriptsArgs.length ? transcriptsArgs : undefined;
-  process.stdout.write(audit({ repo: repo.value, transcripts }));
+  process.stdout.write(await audit({ repo: repo.value, transcripts }));
   return 0;
 }
 
@@ -628,5 +629,5 @@ function invokedDirectly() {
 }
 
 if (invokedDirectly()) {
-  process.exitCode = main(process.argv.slice(2));
+  process.exitCode = await main(process.argv.slice(2));
 }

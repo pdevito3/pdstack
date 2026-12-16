@@ -1,5 +1,5 @@
 #!/usr/bin/env node
 // Runs as CommonJS or ESM alike, since an extensionless file has no type.
-import("./shipping-cli.mjs").then(async ({ main }) => {
-  process.exitCode = await main(process.argv.slice(2));
+import("../../../../scripts/forge/forge.mjs").then(async ({ runPassthrough }) => {
+  process.exitCode = await runPassthrough("pr landing", process.argv.slice(2));
 });

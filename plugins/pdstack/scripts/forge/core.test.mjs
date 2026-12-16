@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createGithubAdapter } from "./adapters/github.mjs";
+import { createGithubAdapter, landingArgv, watchArgv } from "./adapters/github.mjs";
 import { ForgeError, VERBS, exitCodeFor, invoke, methodName, parseCommand, render, rootHelp, summarizeChecks, withRepo } from "./core.mjs";
 
 function usageError(argv) {
@@ -193,4 +193,23 @@ test("the GitHub adapter has a method for every verb not marked unimplemented", 
 
 test("--json prints the adapter data unchanged", () => {
   assert.equal(render("repo whoami", "me", {}, { json: true, full: false }), '"me"');
+});
+
+test("forge pr watch takes the PR first and --repo as owner/name, and the watcher's own flags as they are", () => {
+  assert.deepEqual(watchArgv(["7", "--repo", "octo/gadgets", "--status-only"]), ["--pr", "7", "--owner", "octo", "--repo", "gadgets", "--status-only"]);
+  assert.deepEqual(watchArgv(["--repo=octo/gadgets"]), ["--owner", "octo", "--repo", "gadgets"]);
+  assert.throws(() => watchArgv(["7", "--repo", "ghe.example.com/octo/gadgets"]), (e) => e.code === "USAGE" && /owner\/name/.test(e.message));
+  assert.deepEqual(watchArgv(["--pr", "7", "--owner", "octo", "--repo", "gadgets"]), ["--pr", "7", "--owner", "octo", "--repo", "gadgets"]);
+  assert.deepEqual(watchArgv(["7", "--status-only"]), ["--pr", "7", "--status-only"]);
+  assert.deepEqual(watchArgv(["--stack", "--interval", "30"]), ["--stack", "--interval", "30"]);
+});
+
+test("forge pr landing <number> inspects, and asks the forge CLI for the repository only when --repo is absent", () => {
+  const asked = [];
+  const currentRepo = () => (asked.push(true), "upstream/widgets");
+  assert.deepEqual(landingArgv(["7"], currentRepo), ["inspect", "--pr", "7", "--repo", "upstream/widgets"]);
+  assert.equal(asked.length, 1);
+  assert.deepEqual(landingArgv(["inspect", "--repo", "o/r", "--pr", "7"], currentRepo), ["inspect", "--repo", "o/r", "--pr", "7"]);
+  assert.deepEqual(landingArgv(["cancel-pending", "--record", "r.json"], currentRepo), ["cancel-pending", "--record", "r.json"]);
+  assert.equal(asked.length, 1);
 });

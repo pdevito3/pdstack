@@ -78,6 +78,12 @@ export function renderOutput(blocks, hints = []) {
   return [...blocks, renderHelp(hints)].filter(Boolean).join("\n");
 }
 
+// True when text holds an error that renderError printed, in either form, so a reader of forge's
+// output can tell a failed verb.
+export function isErrorOutput(text) {
+  return /^error: .*\ncode: [A-Z_]+$/m.test(text) || /^ {2}"error": .*,\n {2}"code": "[A-Z_]+",$/m.test(text);
+}
+
 export function renderError(error, { json = false } = {}) {
   if (json) return JSON.stringify({ error: error.message, code: error.code, help: error.hints ?? [] }, null, 2);
   return renderOutput([encode({ error: error.message, code: error.code })], error.hints ?? []);
