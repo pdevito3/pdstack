@@ -174,7 +174,7 @@ async function live17(server) {
     assert.equal(status, 1);
     assert.match(out, /forgejo cannot pr watch/);
   });
-  await check("v17 forge pr evidence uploads an image and writes the marked body section once, across two runs", async () => {
+  await check("v17 forge pr evidence uploads an image and writes the marked body section once, across two runs, and keeps only the linked upload", async () => {
     writeFileSync(join(s.root, "report.md"), "Ran the live suite.\n");
     writeFileSync(join(s.root, "shot.png"), Buffer.from("89504e470d0a1a0a0000000d49484452", "hex"));
     for (let run = 0; run < 2; run++) assert.equal(s.json(tree, "pr", "evidence", String(number), join(s.root, "report.md"), join(s.root, "shot.png")).published, "body");
@@ -184,6 +184,8 @@ async function live17(server) {
     assert.match(body, /!\[shot\.png\]\(http:\/\/localhost:3017\/attachments\/[\w-]+\)/);
     const image = await fetch(/\((http:\/\/localhost:3017\/attachments\/[\w-]+)\)/.exec(body)[1]);
     assert.equal(image.status, 200);
+    const assets = await s.api("GET", `/repos/${USER}/live/issues/${number}/assets`);
+    assert.deepEqual(assets.map((a) => a.browser_download_url), [/\((http:\/\/localhost:3017\/attachments\/[\w-]+)\)/.exec(body)[1]]);
   });
   let mergeCommit;
   await check("v17 forge pr merge with the right head merges, and a repeat is already merged", () => {

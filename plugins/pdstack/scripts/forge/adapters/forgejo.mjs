@@ -63,6 +63,8 @@ function reviewDecision(reviews) {
   return states.includes("REQUEST_CHANGES") ? "changes_requested" : states.includes("APPROVED") ? "approved" : "none";
 }
 
+const ATTACHMENT = /\/attachments\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/g;
+
 const ACTIONS_JOB = /\/actions\/runs\/(\d+)\/jobs\/(\d+)/;
 
 /** An Actions job's context is "<workflow> / <job> (<event>)". */
@@ -325,6 +327,21 @@ export function createForgejoAdapter(config) {
     return found;
   }
 
+  async function deleteReplacedAssets(number, replaced, body) {
+    const linked = (text) => new Set([...text.matchAll(ATTACHMENT)].map((m) => m[1]));
+    const kept = linked(body);
+    const stale = [...linked(replaced)].filter((uuid) => !kept.has(uuid));
+    if (!stale.length) return;
+    const assets = await get(`${repoPath()}/issues/${number}/assets`, { what: pullWhat(number) });
+    for (const asset of assets.filter((a) => stale.includes(a.uuid))) {
+      try {
+        await request("DELETE", `${repoPath()}/issues/${number}/assets/${asset.id}`, { what: `attachment ${asset.name} of #${number}` });
+      } catch (error) {
+        if (error.code !== "NOT_FOUND") throw error;
+      }
+    }
+  }
+
   async function mergeWithRetry(number, body) {
     for (let attempt = 1; ; attempt++) {
       try {
@@ -539,13 +556,14 @@ export function createForgejoAdapter(config) {
         }
       }
       const section = evidenceSection({ head: pr.head.sha, reports: inputs.filter((i) => i.kind === "report").map((i) => i.data.toString("utf8")), uploads });
-      let body;
+      let body, replaced;
       try {
-        body = withEvidenceSection(pr.body, section);
+        ({ body, replaced } = withEvidenceSection(pr.body, section));
       } catch (error) {
         throw new ForgeError("VALIDATION", error.message, [`Fix the markers in the body with forge pr edit ${number} --body-file <file>`]);
       }
       await request("PATCH", `${repoPath()}/pulls/${number}`, { body: { body }, what: pullWhat(number) });
+      await deleteReplacedAssets(number, replaced, body);
       return { published: "body", where: pr.html_url, head: pr.head.sha };
     },
 
