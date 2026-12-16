@@ -14,9 +14,9 @@ Issues and specs for this repo live as GitHub issues. Run every operation throug
 - **Apply / remove labels**: `forge issue edit <number> --add-label "..."` / `--remove-label "..."`
 - **Close**: post the explanation with `forge issue comment <number> --body-file <file>`, then `forge issue close <number>`. On an already-closed issue, a closing comment passed to `forge issue close --comment` is dropped.
 
-`forge` reads the repo from `git remote`. Run `forge` with no arguments to see the forge and repository it targets.
+`forge` acts on the repository that GitHub's CLI picks for this checkout, which in a fork can be the upstream parent, not the fork. `forge repo view` prints that repository, and also prints `origin:` when the `origin` remote is a different one.
 
-File issues only into the user's own repo. Never file into `mattpocock/skills` (the repo these skills come from) unless the user owns it. `forge` targets the `origin` remote, which in a fork is the fork, not its upstream parent. Before the first `forge issue create` of a session, check the repository `forge` prints with no arguments, and confirm it with the user if it is not their repo. Pass `--repo <owner/name>` to target another one.
+File issues only into the user's own repo. Never file into `mattpocock/skills` (the repo these skills come from) unless the user owns it. Before the first `forge issue create` of a session, read the target with `forge repo view`. If it is not the user's repo, confirm the destination with the user, and pass `--repo <owner/name>` on every `forge` call.
 
 ## Pull requests as a triage surface
 
