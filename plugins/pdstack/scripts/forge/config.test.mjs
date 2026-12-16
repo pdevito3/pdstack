@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { after, describe, test } from "node:test";
 import { loadForge, resolveForge } from "./config.mjs";
 
@@ -55,10 +55,45 @@ describe("resolveForge", () => {
       [forgejo, undefined, ["https://git.example.com/team/app.git"]],
       { type: "forgejo", host: "git.example.com", owner: "team", repo: "app" },
     ],
+    "detects the type from the server an scp-like ssh alias names": [
+      [undefined, undefined, ["git@github-alias:o/r.git"], { "github-alias": "github.com" }],
+      { type: "github", host: "github.com", owner: "o", repo: "r" },
+    ],
+    "detects forgejo from an ssh:// alias for codeberg.org": [
+      [undefined, undefined, ["ssh://git@cb:2222/o/r.git"], { cb: "Codeberg.org" }],
+      { type: "forgejo", host: "codeberg.org", owner: "o", repo: "r" },
+    ],
+    "maps ssh.github.com to github.com, as gh does": [[undefined, undefined, ["git@gh-443:o/r.git"], { "gh-443": "ssh.github.com" }], { type: "github", host: "github.com", owner: "o", repo: "r" }],
+    "maps any github.com subdomain over ssh to github.com": [[undefined, undefined, ["git@eu.github.com:o/r.git"]], { type: "github", host: "github.com", owner: "o", repo: "r" }],
+    "keeps the alias when ssh names no server for it": [[undefined, undefined, ["git@github-alias:o/r.git"], {}], { type: "github", host: "github-alias", owner: "o", repo: "r" }],
+    "never maps an https host through the ssh config": [
+      [undefined, undefined, ["https://github-alias/o/r.git"], { "github-alias": "codeberg.org" }],
+      { type: "github", host: "github-alias", owner: "o", repo: "r" },
+    ],
+    "ignores a user key with no host that would retype github.com": [
+      [undefined, { forge: { type: "forgejo" } }, ["https://github.com/o/r.git"]],
+      { type: "github", host: "github.com", owner: "o", repo: "r" },
+    ],
+    "ignores a user key with no host that would retype an alias for codeberg.org": [
+      [undefined, { forge: { type: "github" } }, ["git@cb:o/r.git"], { cb: "codeberg.org" }],
+      { type: "forgejo", host: "codeberg.org", owner: "o", repo: "r" },
+    ],
+    "keeps a user key with no host that agrees with github.com": [[undefined, github, ["https://github.com/o/r.git"]], { type: "github", host: "github.com", owner: "o", repo: "r" }],
+    "applies a user key with no host to an unknown host": [
+      [undefined, { forge: { type: "forgejo" } }, ["https://git.corp.example/o/r.git"]],
+      { type: "forgejo", host: "git.corp.example", owner: "o", repo: "r" },
+    ],
+    "applies a user key with no host when there is no remote": [[undefined, { forge: { type: "forgejo" } }, []], { type: "forgejo", host: "codeberg.org" }],
   };
   for (const [name, [args, expected]] of Object.entries(cases)) {
     test(name, () => assert.deepEqual(resolveForge(...args), expected));
   }
+
+  test("refuses a project key with no host that would retype github.com, and names the fix", () => {
+    assert.throws(() => resolveForge({ forge: { type: "forgejo" } }, forgejo, ["git@github.com:o/r.git"]), {
+      message: ".agents/pdstack.json: forge.type forgejo has no host, and origin is on github.com, a github host. Add forge.host with the forgejo server, or remove the forge key",
+    });
+  });
 
   const remotes = {
     "https with .git": ["https://github.com/o/r.git", "github.com"],
@@ -94,12 +129,68 @@ function home(name, config) {
   return path;
 }
 
+// A fake ssh on PATH answers `ssh -G` from FAKE_SSH_HOSTS and logs each call,
+// so no test reads the user's ssh config. Windows cannot run it as `ssh`.
+const sshBin = join(dir, "bin");
+const sshCalls = join(dir, "ssh-calls");
+mkdirSync(sshBin);
+writeFileSync(
+  join(sshBin, "ssh"),
+  `#!${process.execPath}
+const { appendFileSync } = require("node:fs");
+appendFileSync(${JSON.stringify(sshCalls)}, process.argv.slice(2).join(" ") + "\\n");
+const hosts = JSON.parse(process.env.FAKE_SSH_HOSTS || "{}");
+const host = process.argv.at(-1);
+if (hosts[host] === null) process.exit(255);
+console.log("user git\\nhostname " + (hosts[host] ?? host) + "\\nport 22");
+`,
+);
+chmodSync(join(sshBin, "ssh"), 0o755);
+const windows = process.platform === "win32" ? "needs a shebang script as ssh" : false;
+
 describe("config.mjs --print", () => {
-  const run = (cwd, homeDir, args = ["--print"]) => {
-    const r = spawnSync(process.execPath, [script, ...args], { cwd, encoding: "utf8", env: { ...process.env, HOME: homeDir, USERPROFILE: homeDir } });
+  const run = (cwd, homeDir, args = ["--print"], sshHosts = {}) => {
+    writeFileSync(sshCalls, "");
+    const PATH = windows ? process.env.PATH : `${sshBin}${delimiter}${process.env.PATH}`;
+    const env = { ...process.env, HOME: homeDir, USERPROFILE: homeDir, PATH, FAKE_SSH_HOSTS: JSON.stringify(sshHosts) };
+    const r = spawnSync(process.execPath, [script, ...args], { cwd, encoding: "utf8", env });
     return { status: r.status, out: r.stdout, err: r.stderr };
   };
+  const sshLog = () => readFileSync(sshCalls, "utf8");
   const emptyHome = home("home-empty");
+
+  test("resolves an ssh Host alias for github.com through ssh -G", { skip: windows }, () => {
+    const r = run(repo("alias", "git@github-alias:pdevito3/pdstack.git"), emptyHome, ["--print"], { "github-alias": "github.com" });
+    assert.deepEqual(r, { status: 0, out: "github github.com pdevito3/pdstack\n", err: "" });
+    assert.equal(sshLog(), "-G -- github-alias\n");
+  });
+
+  test("detects forgejo from an ssh:// alias for codeberg.org", { skip: windows }, () => {
+    const r = run(repo("alias-codeberg", "ssh://git@cb/alice/notes.git"), emptyHome, ["--print"], { cb: "codeberg.org" });
+    assert.equal(r.out, "forgejo codeberg.org alice/notes\n");
+  });
+
+  test("keeps the alias host when ssh -G fails", { skip: windows }, () => {
+    const r = run(repo("alias-fails", "git@github-alias:o/r.git"), emptyHome, ["--print"], { "github-alias": null });
+    assert.deepEqual([r.status, r.out], [0, "github github-alias o/r\n"]);
+  });
+
+  test("never passes an https remote to ssh, even when its host has an ssh Host block", { skip: windows }, () => {
+    const r = run(repo("https-aliased", "https://github-alias/o/r.git"), emptyHome, ["--print"], { "github-alias": "codeberg.org" });
+    assert.deepEqual(r, { status: 0, out: "github github-alias o/r\n", err: "" });
+    assert.equal(sshLog(), "");
+  });
+
+  test("ignores a user forge key with no host on a github.com remote", () => {
+    const r = run(repo("user-no-host", "https://github.com/o/r.git"), home("home-no-host", { forge: { type: "forgejo" } }));
+    assert.deepEqual([r.status, r.out], [0, "github github.com o/r\n"]);
+  });
+
+  test("exits 1 on a project forge key with no host on a github.com remote, and names the fix", () => {
+    const r = run(repo("project-no-host", "https://github.com/o/r.git", { forge: { type: "forgejo" } }), emptyHome);
+    assert.equal(r.status, 1);
+    assert.match(r.err, /^error: \.agents\/pdstack\.json: forge\.type forgejo has no host.*Add forge\.host/);
+  });
 
   test("detects forgejo from a Codeberg remote", () => {
     assert.deepEqual(run(repo("codeberg", "git@codeberg.org:alice/notes.git"), emptyHome), { status: 0, out: "forgejo codeberg.org alice/notes\n", err: "" });

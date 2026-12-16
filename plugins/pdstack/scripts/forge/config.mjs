@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Resolves the forge that hosts a repository. The `forge` key of the project
 // config .agents/pdstack.json wins, then the `forge` key of the user config
-// ~/.agents/pdstack.json, then the host of the origin remote, then github.
+// ~/.agents/pdstack.json, then the server of the origin remote, then github.
 // Usage: node config.mjs --print   prints `<type> <host> [<owner>/<repo>]`
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -16,6 +16,7 @@ const DEFAULT_HOST = { github: "github.com", forgejo: "codeberg.org" };
 // An ssh host drops it, because the ssh port is not the web port.
 function parseRemote(url) {
   let host, path;
+  let ssh = true;
   const scp = /^(?:[^@/]+@)?([^:/]+):(?!\/)(.+)$/.exec(url);
   if (scp) [, host, path] = scp;
   else {
@@ -27,21 +28,36 @@ function parseRemote(url) {
     }
     host = parsed.protocol.startsWith("http") ? parsed.host : parsed.hostname;
     path = parsed.pathname;
+    ssh = parsed.protocol === "ssh:";
   }
   const parts = path.replace(/\.git\/?$/, "").split("/").filter(Boolean);
   if (!host || parts.length < 2) return undefined;
-  return { host: host.toLowerCase(), owner: parts.at(-2), repo: parts.at(-1) };
+  return { host: host.toLowerCase(), owner: parts.at(-2), repo: parts.at(-1), ssh };
 }
 
 const bare = (host) => host.replace(/:\d+$/, "");
 
-const detectType = (host) => (host === "codeberg.org" || /forgejo|gitea/.test(host) ? "forgejo" : "github");
+const KNOWN_TYPE = { "github.com": "github", "codeberg.org": "forgejo" };
 
-// projectCfg and globalCfg are parsed pdstack.json objects or undefined, and
-// remotes is a list of remote URLs, origin first.
-export function resolveForge(projectCfg, globalCfg, remotes) {
+const detectType = (host) => KNOWN_TYPE[bare(host)] ?? (/forgejo|gitea/.test(host) ? "forgejo" : "github");
+
+// gh maps these ssh servers to github.com (go-gh pkg/ssh and its host normalizer).
+const sshServer = (host) => (host === "github.com" || host.endsWith(".github.com") ? "github.com" : host);
+
+// projectCfg and globalCfg are parsed pdstack.json objects or undefined,
+// remotes is a list of remote URLs, origin first, and sshHosts maps an ssh
+// remote host to the hostname `ssh -G` gives for it.
+export function resolveForge(projectCfg, globalCfg, remotes, sshHosts = {}) {
   const remote = remotes.map(parseRemote).find(Boolean);
-  const forge = projectCfg?.forge ?? globalCfg?.forge ?? { type: remote ? detectType(remote.host) : "github" };
+  if (remote?.ssh) remote.host = sshServer(sshHosts[remote.host]?.toLowerCase() ?? remote.host);
+  const known = remote && KNOWN_TYPE[bare(remote.host)];
+  const retypes = (config) => config?.forge && !config.forge.host && known && config.forge.type !== known;
+  if (retypes(projectCfg)) {
+    throw new Error(
+      `.agents/pdstack.json: forge.type ${projectCfg.forge.type} has no host, and origin is on ${remote.host}, a ${known} host. Add forge.host with the ${projectCfg.forge.type} server, or remove the forge key`,
+    );
+  }
+  const forge = projectCfg?.forge ?? (retypes(globalCfg) ? undefined : globalCfg?.forge) ?? { type: remote ? detectType(remote.host) : "github" };
   const host = (forge.host ?? remote?.host ?? DEFAULT_HOST[forge.type]).toLowerCase();
   if (!remote || bare(remote.host) !== bare(host)) return { type: forge.type, host };
   return { type: forge.type, host, owner: remote.owner, repo: remote.repo };
@@ -79,13 +95,23 @@ function git(cwd, args) {
   }
 }
 
+// An ssh remote host can be a Host alias in the ssh config. Only ssh knows
+// the server it names.
+function sshHostname(host) {
+  const config = spawnSync("ssh", ["-G", "--", host], { encoding: "utf8", timeout: 5000 }).stdout ?? "";
+  return /^hostname (\S+)$/m.exec(config)?.[1];
+}
+
 export function loadForge(cwd = process.cwd(), home = homedir()) {
   const root = git(cwd, ["rev-parse", "--show-toplevel"]) ?? cwd;
   const origin = git(cwd, ["remote", "get-url", "origin"]);
+  const remote = origin && parseRemote(origin);
+  const sshHosts = remote?.ssh ? { [remote.host]: sshHostname(remote.host) } : {};
   return resolveForge(
     readConfig(join(root, ".agents", "pdstack.json")),
     readConfig(join(home, ".agents", "pdstack.json")),
     origin ? [origin] : [],
+    sshHosts,
   );
 }
 

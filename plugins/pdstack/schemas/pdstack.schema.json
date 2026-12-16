@@ -27,12 +27,12 @@
       "minLength": 1
     },
     "forge": {
-      "description": "The forge that hosts the repository. A project key wins over the user key. Default: detected from the host of the origin remote, else github.",
+      "description": "The forge that hosts the repository. A project key wins over the user key. A key with no host cannot change the type of a github.com or codeberg.org origin: the user key is then ignored, and a project key is an error. Default: detected from the server of the origin remote, with an ssh Host alias resolved through ssh -G, else github.",
       "type": "object",
       "properties": {
         "type": { "enum": ["github", "forgejo"] },
         "host": {
-          "description": "The forge host, such as github.com or codeberg.org. Default: the host of the origin remote, else github.com for github and codeberg.org for forgejo.",
+          "description": "The forge host, such as github.com or codeberg.org. Default: the server of the origin remote, else github.com for github and codeberg.org for forgejo.",
           "type": "string",
           "minLength": 1
         }
