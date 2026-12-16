@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { encode, renderError, truncate } from "./output.mjs";
+import { encode, isErrorOutput, renderError, truncate } from "./output.mjs";
 
 test("encode writes nested objects as indented key lines", () => {
   assert.equal(encode({ pr: { number: 7, head: { ref: "feat/x" } } }), "pr:\n  number: 7\n  head:\n    ref: feat/x");
@@ -47,4 +47,14 @@ test("renderError prints error, code, and help lines", () => {
 test("renderError with json prints error, code, and help as one JSON object", () => {
   const error = Object.assign(new Error("gh is not signed in"), { code: "AUTH", hints: ["Run gh auth login"] });
   assert.deepEqual(JSON.parse(renderError(error, { json: true })), { error: "gh is not signed in", code: "AUTH", help: ["Run gh auth login"] });
+});
+
+test("isErrorOutput matches what renderError prints in both forms, and not a successful verb's output", async () => {
+  const { ForgeError } = await import("./core.mjs");
+  const moved = new ForgeError("HEAD_MOVED", "the head moved", ["forge pr view 5"]);
+  assert.ok(isErrorOutput(renderError(moved)));
+  assert.ok(isErrorOutput(renderError(moved, { json: true })));
+  assert.ok(isErrorOutput(`merged earlier\n${renderError(new ForgeError("AUTH", "gh is not signed in"))}`));
+  assert.ok(!isErrorOutput("merge:\n  number: 5\n  status: merged"));
+  assert.ok(!isErrorOutput(JSON.stringify({ number: 5, status: "merged" }, null, 2)));
 });

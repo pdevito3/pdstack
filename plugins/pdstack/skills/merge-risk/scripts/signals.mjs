@@ -100,7 +100,6 @@ function git(args) {
 	});
 }
 
-// Without a number, a branch with no PR, or any failed read, leaves the PR out of the signals.
 async function viewPr(number) {
 	const forge = openForge(loadForge());
 	try {

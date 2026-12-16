@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
+import { isErrorOutput } from "../scripts/forge/output.mjs";
 import { readHookEvent } from "./read-event.mjs";
 
 const CLEANUP = join(resolve(import.meta.dirname, ".."), "skills", "pdmode", "scripts", "post-merge-cleanup.mjs");
@@ -88,11 +89,7 @@ function simpleCommands(command) {
 }
 
 const FORGE_SCRIPT = /(^|\/)forge(\.mjs)?$/;
-// forge prints an error block when it refuses a merge, such as on a head that moved.
-const FORGE_REFUSED = /^error: .*\ncode: [A-Z_]+$/m;
 
-// The arguments after `gh pr merge`, `forge pr merge`, or `forge pr auto`, where forge may be
-// the forge.mjs script run by node.
 function mergeArgs(words, start) {
   if (words[start] === "gh" && words[start + 1] === "pr" && words[start + 2] === "merge") return { forge: false, args: words.slice(start + 3) };
   const verb = words[start] === "forge" ? start + 1 : words[start] === "node" && FORGE_SCRIPT.test(words[start + 1] ?? "") ? start + 2 : -1;
@@ -120,7 +117,7 @@ export function reminder(event) {
   const command = event?.tool_input?.command;
   if (event?.tool_name !== "Bash" || typeof command !== "string") return null;
   const merge = findMerge(command);
-  if (!merge || (merge.forge && FORGE_REFUSED.test(toolOutput(event.tool_response)))) return null;
+  if (!merge || (merge.forge && isErrorOutput(toolOutput(event.tool_response)))) return null;
   return [
     "pdstack plugin hook (PostToolUse): a PR merge command ran.",
     `pdstack's post-merge rule: once the PR reads merged, the agent that merged it runs \`node "${CLEANUP}" ${merge.pr ?? "<pr>"}\` in the repository itself.`,

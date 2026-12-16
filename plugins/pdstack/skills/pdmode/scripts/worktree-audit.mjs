@@ -76,7 +76,6 @@ function git(cwd, ...args) {
     .replace(/\n+$/, "");
 }
 
-// Merged and closed PRs drop out of the default open-only listing.
 async function listPrs(repo) {
   const prs = await invoke(openForge(loadForge(repo)), "pr list", { author: "@me", state: "all", limit: "1000" });
   return prs.map((pr) => ({ number: pr.number, state: pr.state.toUpperCase(), headRefName: pr.head.ref, headRefOid: pr.head.sha }));

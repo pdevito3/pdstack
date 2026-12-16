@@ -83,8 +83,6 @@ async function main(argv) {
   return render(command.verb, await invoke(adapter, command.verb, args), args, command.output);
 }
 
-// The watch-pr and ship-pr scripts run their verb on the forge that hosts the checkout. Errors go to
-// stderr, because stdout carries the verb's JSON.
 export async function runPassthrough(verb, argv) {
   try {
     return (await invoke(openForge(config()), verb, { argv })).exitCode;

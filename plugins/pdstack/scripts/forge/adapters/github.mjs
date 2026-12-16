@@ -122,10 +122,6 @@ const repoFields = ["-F", "owner={owner}", "-F", "name={repo}"];
 
 const WATCH_PR = new URL("../../../skills/pdmode/scripts/watch-pr/", import.meta.url);
 
-// The watcher takes --pr, and --repo as a bare name beside --owner. Every forge verb takes the PR
-// first and --repo as owner/name, so forge pr watch accepts both forms. With a PR named and no
-// repository, the repository comes from the forge config. Without a PR the watcher finds the
-// checkout's PR itself.
 export function watchArgv(argv, config) {
   const out = [];
   for (let i = 0; i < argv.length; i++) {
@@ -143,8 +139,6 @@ export function watchArgv(argv, config) {
   return out;
 }
 
-// forge pr landing <number> inspects, and inspect reads the repository from the forge config when
-// --repo is absent. cancel-pending reads it from the record.
 export function landingArgv(argv, config) {
   const args = /^\d+$/.test(argv[0] ?? "") ? ["inspect", "--pr", ...argv] : [...argv];
   const named = args.some((a) => a === "--repo" || a.startsWith("--repo="));
