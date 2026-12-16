@@ -7,6 +7,10 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { USER, dockerAvailable, start, stop } from "./server.mjs";
 
+if (process.env.NODE_TEST_CONTEXT) {
+  console.log("skip: run node record.mjs directly, not under node --test");
+  process.exit(0);
+}
 if (!dockerAvailable()) {
   console.error("record.mjs needs docker compose");
   process.exit(2);
@@ -156,8 +160,8 @@ async function record15(server) {
   return { version: await call("GET", "/version") };
 }
 
-const servers = start();
 try {
+  const servers = start();
   const fixtures = { forgejo17: await record17(servers.forgejo17), forgejo15: await record15(servers.forgejo15) };
   const text = JSON.stringify(fixtures, null, 1).replaceAll(servers.forgejo17.token, "<token>").replaceAll(servers.forgejo15.token, "<token>");
   writeFileSync(fileURLToPath(new URL("./fixtures.json", import.meta.url)), `${text}\n`);
