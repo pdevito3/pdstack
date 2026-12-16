@@ -1,0 +1,378 @@
+// Each verb against a fake `gh` on PATH. A test asserts what the CLI prints,
+// its exit code, and the gh calls it made. Each title names the `gh` uses in
+// pdstack that the verb replaces.
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
+import { after, describe, test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+const CLI = fileURLToPath(new URL("./forge.mjs", import.meta.url));
+const skip = process.platform === "win32" ? "needs a shebang script as gh" : false;
+const root = mkdtempSync(join(tmpdir(), "forge-cli-"));
+after(() => rmSync(root, { recursive: true, force: true }));
+
+const FAKE_GH = `#!${process.execPath}
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+const args = process.argv.slice(2);
+const stdin = args.includes("-") ? readFileSync(0, "utf8") : "";
+appendFileSync(process.env.FAKE_GH_CALLS, JSON.stringify({ args, stdin, repo: process.env.GH_REPO ?? null, prompt: process.env.GH_PROMPT_DISABLED ?? null }) + "\\n");
+const rules = JSON.parse(readFileSync(process.env.FAKE_GH_RULES, "utf8"));
+const line = args.join(" ");
+const index = rules.findIndex((r) => new RegExp(r.when).test(line));
+if (index < 0) { process.stderr.write("fake gh: no rule for " + line); process.exit(99); }
+const counts = existsSync(process.env.FAKE_GH_COUNTS) ? JSON.parse(readFileSync(process.env.FAKE_GH_COUNTS, "utf8")) : {};
+const seen = counts[index] ?? 0;
+writeFileSync(process.env.FAKE_GH_COUNTS, JSON.stringify({ ...counts, [index]: seen + 1 }));
+const rule = rules[index];
+const replies = rule.replies ?? [rule];
+const reply = replies[Math.min(seen, replies.length - 1)];
+if (reply.stdout !== undefined) process.stdout.write(typeof reply.stdout === "string" ? reply.stdout : JSON.stringify(reply.stdout));
+if (reply.stderr) process.stderr.write(reply.stderr);
+process.exit(reply.status ?? 0);
+`;
+
+let runs = 0;
+function forge(argv, rules = [], { stdin, remote = "https://github.com/acme/widgets.git", config, withGh = true } = {}) {
+  const dir = join(root, String(runs++));
+  const bin = join(dir, "bin");
+  const repo = join(dir, "repo");
+  mkdirSync(bin, { recursive: true });
+  mkdirSync(join(repo, ".agents"), { recursive: true });
+  execFileSync("git", ["init", "-q", repo]);
+  if (remote) execFileSync("git", ["-C", repo, "remote", "add", "origin", remote]);
+  if (config) writeFileSync(join(repo, ".agents", "pdstack.json"), JSON.stringify(config));
+  if (withGh) {
+    writeFileSync(join(bin, "gh"), FAKE_GH);
+    chmodSync(join(bin, "gh"), 0o755);
+  }
+  const files = { FAKE_GH_RULES: join(dir, "rules.json"), FAKE_GH_CALLS: join(dir, "calls.jsonl"), FAKE_GH_COUNTS: join(dir, "counts.json") };
+  writeFileSync(files.FAKE_GH_RULES, JSON.stringify(rules));
+  writeFileSync(files.FAKE_GH_CALLS, "");
+  const gitDir = execFileSync(process.platform === "win32" ? "where" : "which", ["git"], { encoding: "utf8" }).trim().split("\n")[0].replace(/[/\\]git$/, "");
+  const result = spawnSync(process.execPath, [CLI, ...argv], {
+    cwd: repo,
+    input: stdin,
+    encoding: "utf8",
+    env: { ...process.env, ...files, HOME: dir, PATH: [bin, gitDir].join(delimiter), GH_REPO: "", GH_HOST: "" },
+  });
+  const calls = readFileSync(files.FAKE_GH_CALLS, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
+  return { out: result.stdout, status: result.status, calls, argv: calls.map((c) => c.args.join(" ")) };
+}
+
+const rollup = [
+  { __typename: "CheckRun", name: "test", workflowName: "CI", conclusion: "FAILURE", status: "COMPLETED", startedAt: "2026-12-01T10:00:00Z", detailsUrl: "https://x/1" },
+  { __typename: "CheckRun", name: "test", workflowName: "CI", conclusion: "SUCCESS", status: "COMPLETED", startedAt: "2026-12-01T11:00:00Z", detailsUrl: "https://x/2" },
+  { __typename: "CheckRun", name: "lint", workflowName: "CI", conclusion: "", status: "IN_PROGRESS", startedAt: "2026-12-01T11:00:00Z", detailsUrl: "https://x/3" },
+  { __typename: "StatusContext", context: "deploy", state: "SUCCESS", targetUrl: "https://x/4" },
+];
+const PR = {
+  number: 101,
+  title: "feat: add widgets",
+  state: "OPEN",
+  isDraft: false,
+  url: "https://github.com/acme/widgets/pull/101",
+  author: { login: "octo" },
+  headRefName: "feat/widgets",
+  headRefOid: "1111111111111111111111111111111111111111",
+  baseRefName: "main",
+  isCrossRepository: false,
+  mergeable: "MERGEABLE",
+  mergeStateStatus: "BLOCKED",
+  reviewDecision: "REVIEW_REQUIRED",
+  statusCheckRollup: rollup,
+  labels: [{ name: "enhancement" }],
+  body: "Adds widgets.\n\nLong body.",
+  mergedAt: null,
+};
+const HEAD = PR.headRefOid;
+const STALE = "2222222222222222222222222222222222222222";
+const prState = (state, extra = {}) => ({ stdout: { data: { repository: { pullRequest: { state, headRefOid: HEAD, isInMergeQueue: false, autoMergeRequest: null, ...extra } } } } });
+
+describe("forge CLI on GitHub", { skip }, () => {
+  test("pr view replaces gh pr view --json in post-merge-cleanup.mjs, signals.mjs, and opening-a-pr step 1", () => {
+    const { out, status, calls } = forge(["pr", "view", "101"], [{ when: "^pr view 101 --json", stdout: PR }]);
+    assert.equal(status, 0);
+    assert.ok(out.trim().split("\n").length < 15, out);
+    assert.match(out, /state: open/);
+    assert.match(out, new RegExp(`head: feat/widgets ${HEAD}`));
+    assert.match(out, /base: main/);
+    assert.match(out, /checks: "2 passed, 0 failed, 1 pending, 3 total"/);
+    assert.match(out, /mergeable: yes \(blocked\)/);
+    assert.match(out, /forge pr merge 101 --squash --head <verified-head>/);
+    assert.equal(calls[0].repo, "acme/widgets");
+    assert.equal(calls[0].prompt, "1");
+  });
+
+  test("pr view counts only the latest run of a re-run check", () => {
+    const { out } = forge(["pr", "view", "101"], [{ when: "^pr view", stdout: PR }]);
+    assert.match(out, /checks: "2 passed, 0 failed, 1 pending, 3 total"/);
+  });
+
+  test("pr view --json prints the forge-neutral shape scripts read", () => {
+    const { out } = forge(["pr", "view", "101", "--json"], [{ when: "^pr view", stdout: PR }]);
+    const pr = JSON.parse(out);
+    assert.deepEqual(pr.head, { ref: "feat/widgets", sha: HEAD });
+    assert.deepEqual(pr.base, { ref: "main" });
+    assert.equal(pr.state, "open");
+    assert.equal(pr.crossRepository, false);
+    assert.deepEqual(pr.labels, ["enhancement"]);
+    assert.equal(pr.body, PR.body);
+  });
+
+  test("pr view --full adds the body and every check", () => {
+    const { out } = forge(["pr", "view", "101", "--full"], [{ when: "^pr view", stdout: PR }]);
+    assert.match(out, /Long body/);
+    assert.match(out, /checks\[3\]\{name,workflow,bucket,link\}:/);
+  });
+
+  test("pr list replaces gh pr list --author @me --state all in worktree-audit.mjs", () => {
+    const { out, argv } = forge(["pr", "list", "--author", "@me", "--state", "all", "--limit", "1000"], [
+      { when: "^pr list", stdout: [{ number: 5, title: "x", state: "MERGED", isDraft: false, author: { login: "octo" }, headRefName: "feat/x", headRefOid: HEAD }] },
+    ]);
+    assert.equal(argv[0], "pr list --state all --limit 1000 --json number,title,state,isDraft,author,headRefName,headRefOid --author @me");
+    assert.match(out, /count: 1\nprs\[1\]\{number,state,head,title\}:\n {2}5,merged,feat\/x,x/);
+  });
+
+  test("pr list says so when nothing matches", () => {
+    const { out, status } = forge(["pr", "list"], [{ when: "^pr list", stdout: [] }]);
+    assert.equal(status, 0);
+    assert.match(out, /^count: 0\nprs\[0\]:/);
+  });
+
+  test("pr create replaces gh pr create in opening-a-pr step 8, with the body on stdin", () => {
+    const { out, calls } = forge(["pr", "create", "--title", "feat: x", "--body-file", "-", "--base", "feat/base"], [
+      { when: "^pr create", stdout: "https://github.com/acme/widgets/pull/7\n" },
+    ], { stdin: "## Why\nBecause." });
+    assert.deepEqual(calls[0].args, ["pr", "create", "--title", "feat: x", "--body-file", "-", "--base", "feat/base"]);
+    assert.equal(calls[0].stdin, "## Why\nBecause.");
+    assert.match(out, /number: 7\n {2}url: "https:\/\/github.com\/acme\/widgets\/pull\/7"\n {2}created: true/);
+  });
+
+  test("pr create returns the open PR for the same head instead of failing", () => {
+    const { out, status } = forge(["pr", "create", "--title", "t", "--body", "b"], [
+      { when: "^pr create", status: 1, stderr: 'a pull request for branch "feat/x" into branch "main" already exists:\nhttps://github.com/acme/widgets/pull/9\n' },
+    ]);
+    assert.equal(status, 0);
+    assert.match(out, /number: 9[\s\S]*created: false/);
+  });
+
+  test("pr edit replaces gh pr edit <pr> --base <trunk> in merge-safety.md", () => {
+    const { argv } = forge(["pr", "edit", "7", "--base", "main"], [{ when: "^pr edit", stdout: "https://github.com/acme/widgets/pull/7\n" }]);
+    assert.equal(argv[0], "pr edit 7 --base main");
+  });
+
+  test("pr comment replaces gh pr comment for the review-gate comment in opening-a-pr step 9", () => {
+    const { out, calls } = forge(["pr", "comment", "7", "--body", "review-gate: passed abc"], [
+      { when: "^pr comment 7 --body-file -", stdout: "https://github.com/acme/widgets/pull/7#issuecomment-1\n" },
+    ]);
+    assert.equal(calls[0].stdin, "review-gate: passed abc");
+    assert.match(out, /issuecomment-1/);
+  });
+
+  test("an empty body file is refused before gh runs (the gh body write guard)", () => {
+    const { out, status, calls } = forge(["pr", "edit", "7", "--body-file", "-"], [], { stdin: "" });
+    assert.equal(status, 2);
+    assert.match(out, /refusing to write an empty body/);
+    assert.equal(calls.length, 0);
+  });
+
+  test("pr comments --author @me replaces gh api user plus the gate-comment lookup in opening-a-pr", () => {
+    const { out, argv } = forge(["pr", "comments", "7", "--author", "@me"], [
+      { when: "^api user$", stdout: { login: "me" } },
+      { when: "issues/7/comments", stdout: [[
+        { id: 1, user: { login: "bot" }, created_at: "2026-12-01T00:00:00Z", body: "noise" },
+        { id: 2, user: { login: "me" }, created_at: "2026-12-02T00:00:00Z", body: "review-gate: passed abc\npasses: deslop" },
+      ]] },
+    ]);
+    assert.ok(argv.includes("api --paginate --slurp repos/acme/widgets/issues/7/comments?per_page=100"));
+    assert.match(out, /count: 1\ncomments\[1\]\{id,author,created,body\}:\n {2}2,me,/);
+    assert.doesNotMatch(out, /noise/);
+  });
+
+  test("pr threads and pr reply --resolve replace the review-thread GraphQL in babysit and get-pr-comments", () => {
+    const thread = (id, isResolved) => ({ id, isResolved, path: "a.js", line: 3, originalLine: 3, comments: { totalCount: 2, nodes: [{ author: { login: "rev" }, body: "fix this" }] } });
+    const page = { data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: false }, nodes: [thread("T1", false), thread("T2", true)] } } } } };
+    const listed = forge(["pr", "threads", "7", "--unresolved"], [{ when: "^api graphql --paginate", stdout: [page] }]);
+    assert.match(listed.out, /count: 1\nunresolved: 1\nthreads\[1\]\{id,resolved,path,line,author,comments,body\}:\n {2}T1,false,a.js,3,rev,2,fix this/);
+    assert.ok(listed.calls[0].args.includes("owner=acme") && listed.calls[0].args.includes("number=7"));
+
+    const replied = forge(["pr", "reply", "7", "T1", "--body", "fixed in abc", "--resolve"], [
+      { when: "addPullRequestReviewThreadReply", stdout: { data: { addPullRequestReviewThreadReply: { comment: { url: "https://u" } } } } },
+      { when: "resolveReviewThread", stdout: { data: { resolveReviewThread: { thread: { isResolved: true } } } } },
+    ]);
+    assert.ok(replied.calls[0].args.includes("thread=T1") && replied.calls[0].args.includes("body=fixed in abc"));
+    assert.match(replied.out, /resolved: true/);
+  });
+
+  test("pr checks replaces gh pr checks --json in fix-ci, failing first, exit 0 though gh exits 1", () => {
+    const checks = [
+      { name: "build", state: "SUCCESS", bucket: "pass", workflow: "CI", link: "https://github.com/acme/widgets/actions/runs/1/job/11" },
+      { name: "test", state: "FAILURE", bucket: "fail", workflow: "CI", link: "https://github.com/acme/widgets/actions/runs/1/job/12" },
+    ];
+    const { out, status } = forge(["pr", "checks", "7"], [{ when: "^pr checks", status: 1, stdout: checks }]);
+    assert.equal(status, 0);
+    assert.match(out, /checks: "1 passed, 1 failed, 2 total"\nnot_passing\[1\]\{name,workflow,bucket,link\}:\n {2}test,CI,fail,/);
+    assert.match(out, /forge pr checks 7 --logs/);
+
+    const logged = forge(["pr", "checks", "7", "--logs"], [
+      { when: "^pr checks", status: 1, stdout: checks },
+      { when: "^run view --job 12 --log-failed", stdout: "test\tline one\ntest\tAssertionError: boom\n" },
+    ]);
+    assert.match(logged.out, /log: test\ntest\tline one\ntest\tAssertionError: boom/);
+  });
+
+  test("pr checks says so when the head has no checks", () => {
+    const { out, status } = forge(["pr", "checks", "7"], [{ when: "^pr checks", status: 1, stderr: "no checks reported on the 'feat/x' branch" }]);
+    assert.equal(status, 0);
+    assert.match(out, /checks: none reported/);
+  });
+
+  test("pr merge --head maps to --match-head-commit, as merge-safety.md requires", () => {
+    const { out, status, argv } = forge(["pr", "merge", "7", "--squash", "--head", HEAD], [
+      { when: "^api graphql", replies: [prState("OPEN"), prState("MERGED")] },
+      { when: "^pr merge", stdout: "" },
+    ]);
+    assert.equal(status, 0);
+    assert.ok(argv.includes(`pr merge 7 --squash --match-head-commit ${HEAD}`), argv.join("\n"));
+    assert.match(out, /status: merged/);
+  });
+
+  test("pr merge with a stale head is refused with HEAD_MOVED and exit 1", () => {
+    const { out, status } = forge(["pr", "merge", "7", "--squash", "--head", STALE], [
+      { when: "^api graphql", stdout: prState("OPEN").stdout },
+      { when: "^pr merge", status: 1, stderr: "X Pull request acme/widgets#7 is not mergeable: Head branch was modified. Review and try the merge again." },
+    ]);
+    assert.equal(status, 1);
+    assert.match(out, /code: HEAD_MOVED/);
+    assert.match(out, /forge pr view 7/);
+  });
+
+  test("pr merge on a PR already merged at that head succeeds without merging again", () => {
+    const { out, status, argv } = forge(["pr", "merge", "7", "--squash", "--head", HEAD.slice(0, 12)], [{ when: "^api graphql", stdout: prState("MERGED").stdout }]);
+    assert.equal(status, 0);
+    assert.match(out, /already: true/);
+    assert.ok(!argv.some((a) => a.startsWith("pr merge")));
+  });
+
+  test("pr merge reports a queued merge as queued, not merged", () => {
+    const { out } = forge(["pr", "merge", "7", "--squash", "--head", HEAD], [
+      { when: "^api graphql", replies: [prState("OPEN"), prState("OPEN", { isInMergeQueue: true })] },
+      { when: "^pr merge", stdout: "" },
+    ]);
+    assert.match(out, /status: queued/);
+  });
+
+  test("pr auto and pr cancel-auto replace gh pr merge --auto and --disable-auto in shipping", () => {
+    const auto = forge(["pr", "auto", "7", "--squash", "--head", HEAD], [
+      { when: "^api graphql", replies: [prState("OPEN"), prState("OPEN", { autoMergeRequest: { enabledAt: "now" } })] },
+      { when: "^pr merge", stdout: "" },
+    ]);
+    assert.ok(auto.argv.includes(`pr merge 7 --squash --match-head-commit ${HEAD} --auto`));
+    assert.match(auto.out, /status: auto/);
+    const cancel = forge(["pr", "cancel-auto", "7"], [
+      { when: "^pr merge 7 --disable-auto", stdout: "" },
+      { when: "^api graphql", stdout: prState("OPEN").stdout },
+    ]);
+    assert.match(cancel.out, /status: open/);
+  });
+
+  test("pr diff replaces gh pr diff, with file counts by default and the patch on --patch", () => {
+    const rules = [
+      { when: "^pr view 7 --json files", stdout: { files: [{ path: "a.js", additions: 3, deletions: 1 }] } },
+      { when: "^pr diff 7", stdout: "diff --git a/a.js b/a.js\n" },
+    ];
+    assert.match(forge(["pr", "diff", "7"], rules).out, /count: 1\nadditions: 3\ndeletions: 1\nfiles\[1\]/);
+    assert.match(forge(["pr", "diff", "7", "--patch"], rules).out, /diff --git a\/a.js b\/a.js/);
+  });
+
+  test("pr evidence is defined but not built yet, and says what to run instead", () => {
+    const { out, status, calls } = forge(["pr", "evidence", "7", "shot.png"]);
+    assert.equal(status, 1);
+    assert.match(out, /error: github does not implement pr evidence\ncode: UNSUPPORTED/);
+    assert.match(out, /pr-evidence\.mjs/);
+    assert.equal(calls.length, 0);
+  });
+
+  test("issue create, comment, edit, and close replace the gh issue commands in wayfinder and issue-tracker.md", () => {
+    const created = forge(["issue", "create", "--title", "Bug", "--body", "It broke", "--label", "bug"], [
+      { when: "^issue create", stdout: "https://github.com/acme/widgets/issues/12\n" },
+    ]);
+    assert.deepEqual(created.calls[0].args, ["issue", "create", "--title", "Bug", "--body-file", "-", "--label", "bug"]);
+    assert.match(created.out, /number: 12/);
+    assert.equal(forge(["issue", "comment", "12", "--body", "hi"], [{ when: "^issue comment 12 --body-file -", stdout: "https://u\n" }]).status, 0);
+    assert.equal(forge(["issue", "edit", "12", "--add-assignee", "@me"], [{ when: "^issue edit 12 --add-assignee @me$", stdout: "https://u\n" }]).status, 0);
+    const closed = forge(["issue", "close", "12", "--comment", "done"], [{ when: "^issue close 12 --comment done$", stdout: "" }]);
+    assert.match(closed.out, /state: closed/);
+  });
+
+  test("issue view and list replace gh issue view --json and gh issue list --json", () => {
+    const issue = { number: 12, title: "Bug", state: "OPEN", author: { login: "o" }, labels: [{ name: "bug" }], body: "x".repeat(600), url: "https://u", comments: [{ id: "c1", author: { login: "a" }, createdAt: "t", body: "seen" }] };
+    const viewed = forge(["issue", "view", "12"], [{ when: "^issue view 12", stdout: issue }]);
+    assert.match(viewed.out, /comments: 1/);
+    assert.match(viewed.out, /truncated, 600 chars total/);
+    assert.match(viewed.out, /forge issue view 12 --comments/);
+    const listed = forge(["issue", "list", "--label", "wayfinder:map"], [{ when: "^issue list --state open --limit 30 --json number,title,state,labels --label wayfinder:map$", stdout: [issue] }]);
+    assert.match(listed.out, /issues\[1\]\{number,state,labels,title\}:\n {2}12,open,bug,Bug/);
+  });
+
+  test("issue depend replaces the blocked_by REST calls in wayfinder, and adds a blocker once", () => {
+    const blockers = [[{ number: 3, state: "open", title: "Blocker" }]];
+    const added = forge(["issue", "depend", "12", "--blocked-by", "4"], [
+      { when: "dependencies/blocked_by\\?", replies: [{ stdout: blockers }, { stdout: [[...blockers[0], { number: 4, state: "open", title: "New" }]] }] },
+      { when: "^api repos/acme/widgets/issues/4$", stdout: { id: 444 } },
+      { when: "^api --method POST repos/acme/widgets/issues/12/dependencies/blocked_by -F issue_id=444$", stdout: {} },
+    ]);
+    assert.equal(added.status, 0, added.out);
+    assert.match(added.out, /blockedBy: 2/);
+    const again = forge(["issue", "depend", "12", "--blocked-by", "3"], [{ when: "dependencies/blocked_by\\?", stdout: blockers }]);
+    assert.ok(!again.argv.some((a) => a.includes("--method POST")));
+  });
+
+  test("issue sub replaces the sub_issues REST calls in wayfinder", () => {
+    const { out, argv } = forge(["issue", "sub", "12", "--add", "5"], [
+      { when: "sub_issues\\?", replies: [{ stdout: [[]] }, { stdout: [[{ number: 5, state: "open", title: "Child" }]] }] },
+      { when: "^api repos/acme/widgets/issues/5$", stdout: { id: 555 } },
+      { when: "--method POST", stdout: {} },
+    ]);
+    assert.ok(argv.includes("api --method POST repos/acme/widgets/issues/12/sub_issues -F sub_issue_id=555"));
+    assert.match(out, /subIssues\[1\]\{number,state,title\}:\n {2}5,open,Child/);
+  });
+
+  test("repo default-branch and whoami replace gh repo view and gh api user", () => {
+    assert.match(forge(["repo", "default-branch"], [{ when: "^api repos/acme/widgets$", stdout: { default_branch: "trunk" } }]).out, /defaultBranch: trunk/);
+    assert.match(forge(["repo", "whoami"], [{ when: "^api user$", stdout: { login: "me" } }]).out, /login: me/);
+  });
+
+  test("--repo points every call at another repository", () => {
+    const { calls } = forge(["pr", "view", "1", "--repo", "other/thing"], [{ when: "^pr view", stdout: PR }]);
+    assert.equal(calls[0].repo, "other/thing");
+  });
+
+  test("gh errors become one definitive error line with a next step", () => {
+    const { out, status } = forge(["pr", "view", "1"], [{ when: ".", status: 4, stderr: "To get started with GitHub CLI, please run:  gh auth login" }]);
+    assert.equal(status, 1);
+    assert.match(out, /error: gh is not signed in\ncode: AUTH\nhelp\[1\]:\n {2}Run gh auth login/);
+  });
+
+  test("a missing gh is a definitive error, not a crash", () => {
+    const { out, status } = forge(["repo", "whoami"], [], { withGh: false });
+    assert.equal(status, 1);
+    assert.match(out, /code: FORGE_CLI_MISSING/);
+  });
+
+  test("a forge with no adapter yet is refused with a next step", () => {
+    const { out, status } = forge(["pr", "view", "1"], [], { config: { forge: { type: "forgejo", host: "codeberg.org" } } });
+    assert.equal(status, 1);
+    assert.match(out, /error: "no forgejo adapter yet/);
+  });
+
+  test("forge with no arguments shows the resolved forge and where to go next", () => {
+    const { out, status } = forge([]);
+    assert.equal(status, 0);
+    assert.match(out, /type: github\n {2}host: github.com\n {2}repo: acme\/widgets/);
+    assert.match(out, /help\[\d\]:\n {2}forge pr list/);
+  });
+});

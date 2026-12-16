@@ -1,0 +1,355 @@
+// The GitHub forge adapter: one method per verb over the `gh` CLI. It turns
+// gh's JSON into the forge's data shapes and gh's errors into ForgeErrors.
+// The stderr patterns and the check buckets follow gh-axi (MIT, (c) 2026 Kun
+// Chen, src/errors.ts and src/commands/pr.ts). See NOTICE.md.
+import { spawnSync } from "node:child_process";
+import { ForgeError } from "../core.mjs";
+
+/** @type {import("../core.mjs").Capabilities} */
+const CAPABILITIES = {
+  threadReply: true,
+  threadResolve: true,
+  autoMergeHeadGuard: true,
+  artifacts: false,
+  subIssues: true,
+  ciLogs: true,
+};
+
+const STDERR_PATTERNS = [
+  [/Could not resolve to a Repository with the name '([^']+)'/, "NOT_FOUND", (m) => `repository ${m[1]} not found`],
+  [/Could not resolve to an? .+? with the number of (\d+)/, "NOT_FOUND", (m) => `#${m[1]} does not exist in this repository`],
+  [/(?:issue|pull request) (\d+) not found|no pull requests? found/i, "NOT_FOUND", (m, line) => line],
+  [/none of the git remotes configured for this repository point to a known GitHub host/i, "USAGE", () => "cannot tell which repository to use from this checkout's git remotes", () => ["Pass --repo <owner/name>"]],
+  [/head.*(changed|modified|match)|expected.*head|head.*expected/i, "HEAD_MOVED", () => "the PR head is no longer the SHA you passed with --head, so the forge refused the merge", (m, n) => [`forge pr view ${n}`, "Verify the new head, then merge with --head <new-sha>"]],
+  [/gh auth login|HTTP 401/, "AUTH", () => "gh is not signed in", () => ["Run gh auth login"]],
+  [/missing required scopes? \[?([^\]\n]+)/i, "FORBIDDEN", (m) => `the gh token lacks scope ${m[1]}`, (m) => [`Run gh auth refresh -s ${m[1]}`]],
+  [/rate limit/i, "RATE_LIMITED", () => "GitHub rate limit hit", () => ["Wait a minute, then retry"]],
+  [/HTTP 403/, "FORBIDDEN", (m, line) => line],
+  [/HTTP 404|not found/i, "NOT_FOUND", (m, line) => line],
+  [/HTTP 422/, "VALIDATION", (m, line) => line],
+];
+
+/** Maps gh's stderr to a ForgeError. Exported for the adapter tests. */
+export function ghError(stderr, number) {
+  const line = stderr.trim().split("\n").find(Boolean) ?? "gh failed with no message";
+  for (const [pattern, code, message, hints] of STDERR_PATTERNS) {
+    const match = stderr.match(pattern);
+    if (match) return new ForgeError(code, message(match, line), hints?.(match, number ?? "<number>") ?? []);
+  }
+  return new ForgeError("FORGE_ERROR", line);
+}
+
+function bucket(check) {
+  const conclusion = (check.conclusion ?? "").toUpperCase();
+  if (conclusion === "SUCCESS" || conclusion === "NEUTRAL") return "pass";
+  if (["FAILURE", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"].includes(conclusion)) return "fail";
+  if (conclusion === "SKIPPED") return "skip";
+  if (conclusion === "CANCELLED") return "cancel";
+  if (conclusion) return "pending";
+  const state = (check.state ?? "").toUpperCase();
+  if (state === "SUCCESS") return "pass";
+  if (state === "FAILURE" || state === "ERROR") return "fail";
+  if (state === "EXPECTED" || state === "NEUTRAL") return "skip";
+  return "pending";
+}
+
+// A re-run supersedes the earlier run of the same check, as in gh's own
+// `pr checks`, so a passing re-run hides the failure it replaced.
+function latestChecks(rollup) {
+  const key = (c) => (c.context ? `context:${c.context}` : `check:${c.name}\u0000${c.workflowName ?? ""}`);
+  const started = (c) => Date.parse(c.startedAt ?? "") || Infinity;
+  const latest = new Map();
+  for (const c of rollup) if (!latest.has(key(c)) || started(c) > started(latest.get(key(c)))) latest.set(key(c), c);
+  return [...latest.values()];
+}
+
+/** @returns {import("../core.mjs").Check} */
+const rollupCheck = (c) => ({
+  name: c.name ?? c.context ?? "",
+  workflow: c.workflowName ?? "",
+  bucket: bucket(c),
+  link: c.detailsUrl ?? c.targetUrl ?? "",
+});
+
+const lower = (value) => (value ? String(value).toLowerCase() : "");
+const PR_FIELDS = "number,title,state,isDraft,url,author,headRefName,headRefOid,baseRefName,isCrossRepository,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,labels,body,mergedAt";
+const LIST_FIELDS = "number,title,state,isDraft,author,headRefName,headRefOid";
+
+/** @returns {import("../core.mjs").PullRequest} */
+function pullRequest(pr) {
+  return {
+    number: pr.number,
+    title: pr.title ?? "",
+    state: lower(pr.state),
+    draft: Boolean(pr.isDraft),
+    url: pr.url ?? "",
+    author: pr.author?.login ?? "",
+    head: { ref: pr.headRefName ?? "", sha: pr.headRefOid ?? "" },
+    base: { ref: pr.baseRefName ?? "" },
+    crossRepository: Boolean(pr.isCrossRepository),
+    mergeable: { MERGEABLE: "yes", CONFLICTING: "no" }[pr.mergeable] ?? "unknown",
+    mergeState: lower(pr.mergeStateStatus),
+    review: lower(pr.reviewDecision) || "none",
+    checks: latestChecks(pr.statusCheckRollup ?? []).map(rollupCheck),
+    labels: (pr.labels ?? []).map((l) => l.name),
+    body: pr.body ?? "",
+    mergedAt: pr.mergedAt ?? null,
+  };
+}
+
+const numberFromUrl = (url) => Number(/\/(?:pull|issues)\/(\d+)/.exec(url)?.[1]);
+const lastLine = (text) => text.trim().split("\n").at(-1) ?? "";
+const comment = (c) => ({ id: c.id, author: c.user?.login ?? "", created: c.created_at ?? "", body: c.body ?? "" });
+const issueRef = (i) => ({ number: i.number, state: lower(i.state), title: i.title ?? "" });
+
+const THREADS_QUERY = `query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
+  repository(owner: $owner, name: $name) { pullRequest(number: $number) {
+    reviewThreads(first: 100, after: $endCursor) {
+      pageInfo { hasNextPage endCursor }
+      nodes { id isResolved path line originalLine comments(first: 1) { totalCount nodes { author { login } body } } }
+    } } } }`;
+const STATE_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) { pullRequest(number: $number) {
+    state headRefOid isInMergeQueue autoMergeRequest { enabledAt } } } }`;
+const REPLY_MUTATION = `mutation($thread: ID!, $body: String!) {
+  addPullRequestReviewThreadReply(input: { pullRequestReviewThreadId: $thread, body: $body }) { comment { url } } }`;
+const RESOLVE_MUTATION = `mutation($thread: ID!) { resolveReviewThread(input: { threadId: $thread }) { thread { isResolved } } }`;
+
+/**
+ * @param {import("../core.mjs").ForgeConfig} config
+ */
+export function createGithubAdapter(config) {
+  const env = { ...process.env, GH_PROMPT_DISABLED: "1", GH_HOST: config.host };
+  if (config.owner) env.GH_REPO = config.host === "github.com" ? `${config.owner}/${config.repo}` : `${config.host}/${config.owner}/${config.repo}`;
+
+  const repoPath = config.owner ? `repos/${config.owner}/${config.repo}` : "repos/{owner}/{repo}";
+  const repoFields = config.owner ? ["-f", `owner=${config.owner}`, "-f", `name=${config.repo}`] : ["-F", "owner={owner}", "-F", "name={repo}"];
+
+  function spawn(args, input) {
+    const result = spawnSync("gh", args, { env, input, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+    if (result.error?.code === "ENOENT") throw new ForgeError("FORGE_CLI_MISSING", "gh is not installed", ["Install the GitHub CLI from https://cli.github.com"]);
+    if (result.error) throw result.error;
+    return result;
+  }
+  function gh(args, { input, number } = {}) {
+    const result = spawn(args, input);
+    if (result.status !== 0) throw ghError(result.stderr, number);
+    return result.stdout;
+  }
+  const json = (args, options) => JSON.parse(gh(args, options));
+  const pages = (path, number) => json(["api", "--paginate", "--slurp", `${repoPath}/${path}`], { number }).flat();
+  const graphql = (query, fields, options) =>
+    json(["api", "graphql", ...(options.paginate ? ["--paginate", "--slurp"] : []), "-f", `query=${query}`, ...fields], options);
+  const bodyArgs = (body) => (body === undefined ? [] : ["--body-file", "-"]);
+  const issueId = (number) => json(["api", `${repoPath}/issues/${number}`], { number }).id;
+
+  function prState(number) {
+    const pr = graphql(STATE_QUERY, [...repoFields, "-F", `number=${number}`], { number }).data.repository.pullRequest;
+    if (pr.state === "MERGED") return { status: "merged", head: pr.headRefOid };
+    if (pr.isInMergeQueue) return { status: "queued", head: pr.headRefOid };
+    if (pr.autoMergeRequest) return { status: "auto", head: pr.headRefOid };
+    return { status: lower(pr.state), head: pr.headRefOid };
+  }
+
+  function guardedMerge(number, args, auto) {
+    const method = ["squash", "merge", "rebase"].find((m) => args[m]);
+    const before = prState(number);
+    if (before.status === "merged") {
+      if (!before.head.startsWith(args.head) && !args.head.startsWith(before.head)) {
+        throw new ForgeError("HEAD_MOVED", `#${number} already merged at head ${before.head}, not ${args.head}`, [`forge pr view ${number}`]);
+      }
+      return { number, status: "merged", method, head: before.head, already: true };
+    }
+    gh(["pr", "merge", String(number), `--${method}`, "--match-head-commit", args.head, ...(auto ? ["--auto"] : []), ...(args.deleteBranch ? ["--delete-branch"] : [])], { number });
+    const after = prState(number);
+    return { number, status: after.status, method, head: after.head, already: false };
+  }
+
+  return {
+    name: "github",
+    capabilities: CAPABILITIES,
+
+    prView({ number }) {
+      return pullRequest(json(["pr", "view", ...(number ? [String(number)] : []), "--json", PR_FIELDS], { number }));
+    },
+
+    prList({ state = "open", author, head, limit = "30" }) {
+      const args = ["pr", "list", "--state", state, "--limit", limit, "--json", LIST_FIELDS];
+      if (author) args.push("--author", author);
+      if (head) args.push("--head", head);
+      return json(args).map((pr) => {
+        const { number, title, state: s, draft, author: a, head: h } = pullRequest(pr);
+        return { number, title, state: s, draft, author: a, head: h };
+      });
+    },
+
+    prCreate({ title, body, base, head, draft }) {
+      const args = ["pr", "create", "--title", title, ...bodyArgs(body)];
+      if (base) args.push("--base", base);
+      if (head) args.push("--head", head);
+      if (draft) args.push("--draft");
+      const result = spawn(args, body);
+      const existing = /already exists:?\s*(https:\/\/\S+\/pull\/\d+)/.exec(result.stderr ?? "");
+      if (result.status !== 0 && existing) return { number: numberFromUrl(existing[1]), url: existing[1], created: false };
+      if (result.status !== 0) throw ghError(result.stderr);
+      const url = lastLine(result.stdout);
+      return { number: numberFromUrl(url), url, created: true };
+    },
+
+    prEdit({ number, title, body, base, addLabel = [] }) {
+      const args = ["pr", "edit", String(number), ...bodyArgs(body)];
+      if (title) args.push("--title", title);
+      if (base) args.push("--base", base);
+      for (const label of addLabel) args.push("--add-label", label);
+      return { number, url: lastLine(gh(args, { input: body, number })) };
+    },
+
+    prReady({ number }) {
+      gh(["pr", "ready", String(number)], { number });
+      return { number, ready: true };
+    },
+
+    prComment({ number, body }) {
+      return { number, url: lastLine(gh(["pr", "comment", String(number), "--body-file", "-"], { input: body, number })) };
+    },
+
+    prComments({ number, author }) {
+      const login = author === "@me" ? this.repoWhoami() : author;
+      return pages(`issues/${number}/comments?per_page=100`, number)
+        .map(comment)
+        .filter((c) => !login || c.author === login);
+    },
+
+    prThreads({ number, unresolved }) {
+      return graphql(THREADS_QUERY, [...repoFields, "-F", `number=${number}`], { number, paginate: true })
+        .flatMap((page) => page.data.repository.pullRequest.reviewThreads.nodes)
+        .map((t) => ({
+          id: t.id,
+          resolved: t.isResolved,
+          path: t.path ?? "",
+          line: t.line ?? t.originalLine ?? null,
+          author: t.comments.nodes[0]?.author?.login ?? "",
+          comments: t.comments.totalCount,
+          body: t.comments.nodes[0]?.body ?? "",
+        }))
+        .filter((t) => !unresolved || !t.resolved);
+    },
+
+    prReply({ number, thread, body, resolve }) {
+      const reply = graphql(REPLY_MUTATION, ["-f", `thread=${thread}`, "-f", `body=${body}`], { number }).data.addPullRequestReviewThreadReply.comment;
+      const resolved = resolve ? graphql(RESOLVE_MUTATION, ["-f", `thread=${thread}`], { number }).data.resolveReviewThread.thread.isResolved : false;
+      return { thread, url: reply.url, resolved };
+    },
+
+    prChecks({ number, logs }) {
+      const result = spawn(["pr", "checks", String(number), "--json", "name,state,bucket,workflow,link"]);
+      if (/no checks reported/i.test(result.stderr ?? "")) return { checks: [] };
+      if (![0, 1, 8].includes(result.status) || !result.stdout.trim()) throw ghError(result.stderr, number);
+      const checks = JSON.parse(result.stdout).map((c) => ({ name: c.name, workflow: c.workflow ?? "", bucket: c.bucket === "skipping" ? "skip" : c.bucket, link: c.link ?? "" }));
+      if (!logs) return { checks };
+      return {
+        checks,
+        logs: checks
+          .filter((c) => c.bucket === "fail")
+          .map((c) => {
+            const job = /\/actions\/runs\/\d+\/job\/(\d+)/.exec(c.link)?.[1];
+            if (!job) return { name: c.name, text: `no log through gh; open ${c.link || "the check on the forge"}` };
+            const lines = gh(["run", "view", "--job", job, "--log-failed"], { number }).trimEnd().split("\n");
+            return { name: c.name, text: lines.slice(-60).join("\n") };
+          }),
+      };
+    },
+
+    prMerge({ number, ...args }) {
+      return guardedMerge(number, args, false);
+    },
+
+    prAuto({ number, ...args }) {
+      return guardedMerge(number, args, true);
+    },
+
+    prCancelAuto({ number }) {
+      gh(["pr", "merge", String(number), "--disable-auto"], { number });
+      return { number, status: prState(number).status };
+    },
+
+    prDiff({ number, patch }) {
+      const files = json(["pr", "view", String(number), "--json", "files"], { number }).files.map((f) => ({ path: f.path, additions: f.additions, deletions: f.deletions }));
+      return { files, patch: patch ? gh(["pr", "diff", String(number)], { number }) : undefined };
+    },
+
+    issueCreate({ title, body, label = [] }) {
+      const args = ["issue", "create", "--title", title, "--body-file", "-"];
+      for (const l of label) args.push("--label", l);
+      const url = lastLine(gh(args, { input: body }));
+      return { number: numberFromUrl(url), url };
+    },
+
+    issueView({ number }) {
+      const i = json(["issue", "view", String(number), "--json", "number,title,state,author,labels,body,url,comments"], { number });
+      return {
+        number: i.number,
+        title: i.title,
+        state: lower(i.state),
+        author: i.author?.login ?? "",
+        labels: (i.labels ?? []).map((l) => l.name),
+        body: i.body ?? "",
+        url: i.url,
+        comments: (i.comments ?? []).map((c) => ({ id: c.id, author: c.author?.login ?? "", created: c.createdAt ?? "", body: c.body ?? "" })),
+      };
+    },
+
+    issueList({ state = "open", label = [], limit = "30" }) {
+      const args = ["issue", "list", "--state", state, "--limit", limit, "--json", "number,title,state,labels"];
+      for (const l of label) args.push("--label", l);
+      return json(args).map((i) => ({ ...issueRef(i), labels: (i.labels ?? []).map((l) => l.name) }));
+    },
+
+    issueComment({ number, body }) {
+      return { number, url: lastLine(gh(["issue", "comment", String(number), "--body-file", "-"], { input: body, number })) };
+    },
+
+    issueEdit({ number, title, body, addLabel = [], removeLabel = [], addAssignee = [] }) {
+      const args = ["issue", "edit", String(number), ...bodyArgs(body)];
+      if (title) args.push("--title", title);
+      for (const l of addLabel) args.push("--add-label", l);
+      for (const l of removeLabel) args.push("--remove-label", l);
+      for (const a of addAssignee) args.push("--add-assignee", a);
+      return { number, url: lastLine(gh(args, { input: body, number })) };
+    },
+
+    issueClose({ number, comment: closing, notPlanned }) {
+      const args = ["issue", "close", String(number)];
+      if (closing) args.push("--comment", closing);
+      if (notPlanned) args.push("--reason", "not planned");
+      gh(args, { number });
+      return { number, state: "closed" };
+    },
+
+    issueDepend({ number, blockedBy }) {
+      const path = `issues/${number}/dependencies/blocked_by`;
+      const current = () => pages(`${path}?per_page=100`, number).map(issueRef);
+      if (blockedBy && !current().some((i) => i.number === Number(blockedBy))) {
+        gh(["api", "--method", "POST", `${repoPath}/${path}`, "-F", `issue_id=${issueId(blockedBy)}`], { number });
+      }
+      return current();
+    },
+
+    issueSub({ number, add }) {
+      const path = `issues/${number}/sub_issues`;
+      const current = () => pages(`${path}?per_page=100`, number).map(issueRef);
+      if (add && !current().some((i) => i.number === Number(add))) {
+        gh(["api", "--method", "POST", `${repoPath}/${path}`, "-F", `sub_issue_id=${issueId(add)}`], { number });
+      }
+      return current();
+    },
+
+    repoDefaultBranch() {
+      return json(["api", repoPath]).default_branch;
+    },
+
+    repoWhoami() {
+      return json(["api", "user"]).login;
+    },
+  };
+}

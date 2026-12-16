@@ -1,0 +1,82 @@
+#!/usr/bin/env node
+// The forge CLI: every source-control and forge operation pdstack runs, on
+// whichever forge hosts the repository. Run with no arguments for the home
+// view, or `forge <group> --help` for the verbs.
+// Scripts import openForge and invoke instead of spawning this file.
+import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { createGithubAdapter } from "./adapters/github.mjs";
+import { loadForge } from "./config.mjs";
+import { ForgeError, VERBS, exitCodeFor, invoke, parseCommand, render, withRepo } from "./core.mjs";
+import { encode, renderError, renderOutput } from "./output.mjs";
+
+export { invoke } from "./core.mjs";
+
+const ADAPTERS = { github: createGithubAdapter };
+
+/** Returns the adapter for a resolved forge config, by default this checkout's. */
+export function openForge(config = loadForge()) {
+  const create = ADAPTERS[config.type];
+  if (!create) {
+    throw new ForgeError("UNSUPPORTED", `no ${config.type} adapter yet, so forge cannot reach ${config.host}`, [
+      "Use the forge's web UI for this step",
+      'Or set "forge": { "type": "github" } in .agents/pdstack.json when the repository is on GitHub',
+    ]);
+  }
+  return create(config);
+}
+
+function home(config) {
+  const bin = fileURLToPath(import.meta.url).replace(homedir(), "~");
+  const groups = [...new Set(Object.keys(VERBS).map((v) => v.split(" ")[0]))];
+  return renderOutput(
+    [
+      encode({
+        bin: `node ${bin}`,
+        description: "Runs PR, issue, and repository operations on the forge that hosts this checkout",
+        forge: { type: config.type, host: config.host, repo: config.owner ? `${config.owner}/${config.repo}` : "unknown (no origin remote)" },
+        capabilities: openForge(config).capabilities,
+      }),
+    ],
+    ["forge pr list", ...groups.map((g) => `forge ${g} --help`)],
+  );
+}
+
+function readBody(args) {
+  if (args.bodyFile === undefined) return args;
+  const { bodyFile, ...rest } = args;
+  try {
+    return { ...rest, body: readFileSync(bodyFile === "-" ? 0 : bodyFile, "utf8") };
+  } catch (error) {
+    throw new ForgeError("USAGE", `cannot read --body-file ${bodyFile}: ${error.code ?? error.message}`);
+  }
+}
+
+function config() {
+  try {
+    return loadForge();
+  } catch (error) {
+    throw new ForgeError("CONFIG", error.message, ["Fix the forge key in .agents/pdstack.json or ~/.agents/pdstack.json"]);
+  }
+}
+
+async function main(argv) {
+  if (argv.length === 0 || (argv.length === 1 && argv[0] === "--help")) return home(config());
+  const command = parseCommand(argv);
+  if (command.help) return command.help;
+  const adapter = openForge(withRepo(config(), command.repo));
+  const args = readBody(command.args);
+  return render(command.verb, await invoke(adapter, command.verb, args), args, command.output);
+}
+
+if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+  try {
+    process.stdout.write(`${await main(process.argv.slice(2))}\n`);
+  } catch (caught) {
+    const error = caught instanceof ForgeError ? caught : new ForgeError("INTERNAL", caught.message);
+    process.stdout.write(`${renderError(error)}\n`);
+    process.exitCode = exitCodeFor(error);
+  }
+}

@@ -1,0 +1,100 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { ForgeError, exitCodeFor, invoke, parseCommand, render, summarizeChecks, withRepo } from "./core.mjs";
+
+function usageError(argv) {
+  try {
+    parseCommand(argv);
+  } catch (error) {
+    assert.ok(error instanceof ForgeError);
+    assert.equal(error.code, "USAGE");
+    assert.equal(exitCodeFor(error), 2);
+    return error;
+  }
+  assert.fail(`parseCommand accepted ${argv.join(" ")}`);
+}
+
+test("parseCommand rejects an unknown flag, verb, or group with exit 2", () => {
+  assert.match(usageError(["pr", "view", "1", "--bogus"]).message, /unknown flag --bogus/);
+  assert.match(usageError(["pr", "frobnicate"]).message, /unknown verb/);
+  assert.match(usageError(["gist", "list"]).message, /unknown command/);
+});
+
+test("parseCommand rejects a missing, non-numeric, or extra positional", () => {
+  assert.match(usageError(["pr", "checks"]).message, /missing <number>/);
+  assert.match(usageError(["pr", "checks", "12a"]).message, /positive integer/);
+  assert.match(usageError(["pr", "checks", "1", "2"]).message, /unexpected argument: 2/);
+});
+
+test("parseCommand returns the verb, camelCase args, and output options", () => {
+  assert.deepEqual(parseCommand(["issue", "edit", "4", "--add-label", "a", "--add-label", "b", "--json"]), {
+    verb: "issue edit",
+    args: { number: 4, addLabel: ["a", "b"] },
+    output: { json: true, full: false },
+    repo: undefined,
+  });
+});
+
+test("pr merge needs exactly one method and a --head SHA", () => {
+  assert.match(usageError(["pr", "merge", "5", "--head", "abc1234"]).message, /exactly one of/);
+  assert.match(usageError(["pr", "merge", "5", "--squash", "--rebase", "--head", "abc1234"]).message, /exactly one of/);
+  assert.match(usageError(["pr", "merge", "5", "--squash"]).message, /--head <sha> is required/);
+  assert.match(usageError(["pr", "merge", "5", "--squash", "--head", "main"]).message, /commit SHA/);
+  assert.equal(parseCommand(["pr", "merge", "5", "--squash", "--head", "abc1234"]).args.head, "abc1234");
+});
+
+test("a body comes from --body or --body-file, never both, and is required where the verb writes one", () => {
+  assert.match(usageError(["pr", "comment", "1"]).message, /--body or --body-file is required/);
+  assert.match(usageError(["pr", "comment", "1", "--body", "x", "--body-file", "f"]).message, /not both/);
+  assert.equal(parseCommand(["pr", "comment", "1", "--body-file", "-"]).args.bodyFile, "-");
+});
+
+test("--help on a verb or group returns usage, not a call", () => {
+  assert.match(parseCommand(["pr", "merge", "--help"]).help, /forge pr merge <number> .*--head <value>/);
+  assert.match(parseCommand(["issue"]).help, /issue create/);
+});
+
+const adapter = (capabilities, methods) => ({ name: "testforge", capabilities, ...methods });
+const none = { threadReply: false, threadResolve: false, autoMergeHeadGuard: false, artifacts: false, subIssues: false, ciLogs: false };
+
+test("invoke refuses a verb the adapter lacks the capability for, and names the fallback", async () => {
+  const forge = adapter({ ...none, threadReply: true }, { prReply: () => assert.fail("must not run") });
+  const error = await invoke(forge, "pr reply", { number: 1, thread: "T", body: "done", resolve: true }).catch((e) => e);
+  assert.equal(error.code, "UNSUPPORTED");
+  assert.equal(exitCodeFor(error), 1);
+  assert.match(error.message, /testforge cannot pr reply: no threadResolve/);
+  assert.match(error.hints[0], /PR comment/);
+});
+
+test("invoke refuses a verb the adapter does not implement, with the interim command", async () => {
+  const error = await invoke(adapter(none, {}), "pr evidence", { number: 1, files: ["a.png"] }).catch((e) => e);
+  assert.equal(error.code, "UNSUPPORTED");
+  assert.match(error.hints.join("\n"), /pr-evidence\.mjs/);
+});
+
+test("invoke refuses an empty body before the adapter runs", async () => {
+  const forge = adapter(none, { prComment: () => assert.fail("must not run") });
+  const error = await invoke(forge, "pr comment", { number: 1, body: " \n" }).catch((e) => e);
+  assert.equal(error.code, "USAGE");
+});
+
+test("invoke passes args to the adapter method and returns its data", async () => {
+  const forge = adapter(none, { prView: ({ number }) => ({ number }) });
+  assert.deepEqual(await invoke(forge, "pr view", { number: 3 }), { number: 3 });
+});
+
+test("withRepo overrides owner and name, and the host when given", () => {
+  const base = { type: "github", host: "github.com", owner: "a", repo: "b" };
+  assert.deepEqual(withRepo(base, "c/d"), { ...base, owner: "c", repo: "d" });
+  assert.deepEqual(withRepo(base, "GHE.example.com/c/d"), { ...base, host: "ghe.example.com", owner: "c", repo: "d" });
+  assert.throws(() => withRepo(base, "c"), ForgeError);
+});
+
+test("summarizeChecks counts each bucket", () => {
+  const checks = ["pass", "pass", "fail", "pending", "skip", "cancel"].map((bucket) => ({ name: bucket, workflow: "", bucket, link: "" }));
+  assert.deepEqual(summarizeChecks(checks), { passed: 2, failed: 1, pending: 1, skipped: 1, cancelled: 1, total: 6 });
+});
+
+test("--json prints the adapter data unchanged", () => {
+  assert.equal(render("repo whoami", "me", {}, { json: true, full: false }), '"me"');
+});
