@@ -17,7 +17,7 @@ const PAGE = 50;
 const LOGS_SINCE = 16;
 const MERGE_RETRIES = 30;
 
-const DRAFT_PREFIX = /^(?:WIP:|\[WIP\]|Draft:|\[Draft\])\s*/i;
+const DRAFT_PREFIX = /^(?:WIP:|\[WIP\])\s*/i;
 const HEAD_OUT_OF_DATE = /head (?:is )?out of date|head (?:changed|mismatch)|commit (?:changed|mismatch|out of date)/i;
 
 const BUCKET = { success: "pass", skipped: "skip", pending: "pending", failure: "fail", error: "fail", warning: "fail" };
@@ -232,12 +232,13 @@ export function createForgejoAdapter(config) {
   async function collect(path, { what, keep = () => true, max = Infinity } = {}) {
     const kept = [];
     const seen = new Set();
+    const key = (item) => item.id ?? JSON.stringify(item);
     for (let page = 1; ; page++) {
       const batch = await get(`${path}${path.includes("?") ? "&" : "?"}limit=${PAGE}&page=${page}`, { what });
-      const fresh = batch.filter((item) => !seen.has(item.id));
-      for (const item of fresh) seen.add(item.id);
+      const fresh = batch.filter((item) => !seen.has(key(item)));
+      for (const item of fresh) seen.add(key(item));
       kept.push(...fresh.filter(keep));
-      if (batch.length < PAGE || fresh.length === 0 || kept.length > max) return kept;
+      if (fresh.length === 0 || kept.length > max) return kept;
     }
   }
 
@@ -318,7 +319,10 @@ export function createForgejoAdapter(config) {
       try {
         return await request("POST", `${repoPath()}/pulls/${number}/merge`, { body, what: pullWhat(number) });
       } catch (error) {
-        if (error.status !== 405 || !/try again later/i.test(error.message) || attempt >= MERGE_RETRIES) throw error;
+        if (error.status !== 405 || !/try again later/i.test(error.message)) throw error;
+        if (attempt >= MERGE_RETRIES) {
+          throw new ForgeError("NOT_MERGEABLE", `Forgejo kept answering "try again later" for #${number}: it does not consider the PR mergeable, which is a conflict with the base or a mergeability check that has not finished`, [`forge pr view ${number}`, "Rebase the branch on its base if it conflicts, then verify the new head and merge again"]);
+        }
         await delay(1000);
       }
     }
@@ -331,15 +335,23 @@ export function createForgejoAdapter(config) {
     return landingRecord(pr, context, open && scheduledMerge(timeline));
   }
 
+  // Forgejo drops a schedule without a timeline event when the merge it tries
+  // fails, so after the DELETE (204, or 404 for none) the timeline can still
+  // show one; the DELETE's answer is the proof.
   function landingService(context) {
+    let cleared = false;
     return {
-      inspect: inspectRecord,
+      async inspect(at) {
+        const record = await inspectRecord(at);
+        return cleared ? { ...record, pending: { ...record.pending, autoMerge: false } } : record;
+      },
       async disableAutoMerge() {
         try {
           await request("DELETE", `/repos/${enc(context.owner)}/${enc(context.repo)}/pulls/${context.number}/merge`, { what: `scheduled merge of #${context.number}` });
         } catch (error) {
           if (error.code !== "NOT_FOUND") throw error;
         }
+        cleared = true;
       },
       async dequeue() {
         throw new Error("Forgejo has no merge queue");
@@ -536,11 +548,17 @@ export function createForgejoAdapter(config) {
       let result;
       if (command.name === "inspect") {
         if (!command.pr) throw new ForgeError("USAGE", "forge pr landing inspect needs --pr <number>", ["forge pr landing <number>"]);
+        if (command.repo !== undefined && !/^[^/\s]+\/[^/\s]+$/.test(command.repo)) throw new ForgeError("USAGE", `--repo must be owner/name, got ${command.repo}`, ["forge pr landing inspect --repo <owner/name> --pr <number>"]);
         const [owner, name] = command.repo?.split("/") ?? [repo().owner, repo().repo];
         result = await inspectLanding({ inspect: inspectRecord }, { owner, repo: name, number: command.pr });
       } else {
         if (!command.record) throw new ForgeError("USAGE", "forge pr landing cancel-pending needs --record <file>", ["forge pr landing cancel-pending --record <file>"]);
-        const saved = JSON.parse(readFileSync(command.record, "utf8"));
+        let saved;
+        try {
+          saved = JSON.parse(readFileSync(command.record, "utf8"));
+        } catch (error) {
+          throw new ForgeError("USAGE", `cannot read the landing record ${command.record}: ${error.code ?? error.message}`, ["Save the output of forge pr landing <number> to the file first"]);
+        }
         if (saved.kind !== "inspected" && saved.kind !== "cancelled") throw new ForgeError("USAGE", "record must contain a successful inspection or cancellation");
         const expected = parseLandingRecord(saved.record);
         result = await cancelPending(landingService(expected.revision.context), expected);
