@@ -308,6 +308,7 @@ async function send(kind, text) {
   return true;
 }
 async function startLive() {
+  if (location.protocol === "file:") return;
   try { showThread(await loadThread()); } catch { return; }
   const box = document.getElementById("chatbox");
   const chatsend = document.getElementById("chatsend");
