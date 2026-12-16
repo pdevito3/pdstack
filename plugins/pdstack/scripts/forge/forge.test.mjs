@@ -399,19 +399,19 @@ describe("forge CLI on GitHub", { skip }, () => {
     const edit = { when: "^pr edit 101 --body-file -", stdout: "https://github.com/acme/widgets/pull/101\n" };
 
     test("publishes the report as an artifact pinned to the head, and the core image inline in the body", () => {
-      const { out, status, calls, argv } = forge(["pr", "evidence", "101", notes, shot, join(dir, "after.png")], [...ready, view(), published("created"), listed(), edit]);
+      const { out, status, calls, argv } = forge(["pr", "evidence", "101", notes, shot, `${dir}/./after.png`], [...ready, view(), published("created"), listed(), edit]);
       assert.equal(status, 0, out);
       const publish = calls.find((c) => c.args[0] === "pr-artifact" && c.args[1] === "publish");
-      assert.deepEqual(publish.args, ["pr-artifact", "publish", "101", "--body-file", "-", "--name", "verification-report", "--commit", HEAD, "--attach", shot, "--attach", shot]);
+      assert.deepEqual(publish.args, ["pr-artifact", "publish", "101", "--body-file", "-", "--name", "verification-report", "--commit", HEAD, "--attach", shot]);
       assert.match(publish.stdin, new RegExp(`Verified at head \`${HEAD}\``));
       assert.match(publish.stdin, /Checks at this head:\n- pass: CI \/ test\n- pending: CI \/ lint\n- pass: deploy/);
       assert.match(publish.stdin, /Ran node --test: 229 pass\./);
-      assert.ok(publish.stdin.includes(`![after.png](${shot})`));
+      assert.equal(publish.stdin.split(`![after.png](<${shot}>)`).length, 2, "the same file twice is one image");
       const body = calls.find((c) => c.args[0] === "pr" && c.args[1] === "edit");
       assert.deepEqual(body.args.slice(-2), ["--attach", shot]);
       assert.ok(body.stdin.startsWith("Adds widgets.\n\nLong body.\n\n<!-- forge:evidence -->"), body.stdin);
       assert.ok(body.stdin.includes(`[verification-report](${URL_1})`));
-      assert.equal(body.stdin.split(`![after.png](${shot})`).length, 2, "one inline image in the body");
+      assert.equal(body.stdin.split(`![after.png](<${shot}>)`).length, 2, "one inline image in the body");
       assert.doesNotMatch(body.stdin, /Ran node --test/);
       assert.match(out, /published: artifact/);
       assert.ok(out.includes(`where: "${URL_1}"`), out);
@@ -452,10 +452,27 @@ describe("forge CLI on GitHub", { skip }, () => {
       const body = calls.find((c) => c.args[0] === "pr" && c.args[1] === "edit");
       assert.match(body.stdin, /Ran node --test: 229 pass\./);
       assert.match(body.stdin, /Checks at this head:/);
-      assert.ok(body.stdin.includes(`![after.png](${shot})`));
+      assert.ok(body.stdin.includes(`![after.png](<${shot}>)`));
       assert.deepEqual(body.args.slice(-2), ["--attach", shot]);
       assert.match(out, /published: body/);
       assert.match(out, /help\[2\]:\n  Published to the PR body, not an artifact, because gh pr-artifact refused the report: could not upsert artifact: HTTP 404\n/);
+    });
+
+    test("an artifact saved with a failed attachment is an error, not a fallback, and the body is left alone", () => {
+      const partial = { when: "^pr-artifact publish", stdout: "created\t1\tverification-report\t-\tcould not upload after.png: file too large\n", status: 1 };
+      const { out, status, argv } = forge(["pr", "evidence", "101", notes, shot], [...ready, view(), partial, edit]);
+      assert.equal(status, 1);
+      assert.match(out, /saved artifact 1 on #101 but failed part of it: could not upload after\.png: file too large/);
+      assert.ok(!argv.some((a) => a.startsWith("pr edit")));
+    });
+
+    test("an image path with a space is wrapped so gh can find and rewrite it", () => {
+      const spaced = join(dir, "Screen Shot 1.png");
+      writeFileSync(spaced, "png");
+      const { status, calls } = forge(["pr", "evidence", "101", spaced], [...ready, view(), published("created"), listed(), edit]);
+      assert.equal(status, 0);
+      const publish = calls.find((c) => c.args[0] === "pr-artifact" && c.args[1] === "publish");
+      assert.ok(publish.stdin.includes(`![Screen Shot 1.png](<${spaced}>)`), publish.stdin);
     });
 
     test("falls back without calling gh pr-artifact when the extension is missing or gh is too old", () => {
@@ -489,7 +506,9 @@ describe("forge CLI on GitHub", { skip }, () => {
       assert.match(gone.out, /cannot read .*gone\.png: ENOENT/);
       const video = forge(["pr", "evidence", "101", join(dir, "flow.mp4")], [...ready, view()]);
       assert.match(video.out, /github takes \.md reports, \.html pages, and images as evidence/);
-      assert.deepEqual([...gone.argv, ...video.argv], []);
+      const hash = forge(["pr", "evidence", "101", join(dir, "a#b.png")], [...ready, view()]);
+      assert.match(hash.out, /gh reads # in a file path as the start of alt text/);
+      assert.deepEqual([...gone.argv, ...video.argv, ...hash.argv], []);
     });
 
     test("capabilities show artifacts only when the extension and gh are present", () => {
