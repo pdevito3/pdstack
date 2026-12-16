@@ -500,7 +500,7 @@ test("serve refuses a cross-site send and a rebinding Host, and admits the page'
   assert.equal(await post({ host: "box.tail1234.ts.net", "x-forwarded-proto": "https", origin: "https://box.tail1234.ts.net", "content-type": "application/json" }), 200);
 });
 
-test("serve answers an unreadable file or folder with an error and keeps serving", async (t) => {
+test("serve answers an unreadable file or folder with an error and keeps serving", { skip: process.platform === "win32" ? "chmod cannot make a file unreadable" : false }, async (t) => {
   const { root } = rendered();
   writeFileSync(join(root, "locked.txt"), "secret");
   mkdirSync(join(root, "locked"));
@@ -517,14 +517,16 @@ test("serve answers an unreadable file or folder with an error and keeps serving
 
 test("serve lists the root for /. and links names that look like URLs as relative paths", async (t) => {
   const { root } = rendered();
-  writeFileSync(join(root, "javascript:alert(1)"), "x");
+  writeFileSync(join(root, "notes#1.txt"), "x");
+  if (process.platform !== "win32") writeFileSync(join(root, "javascript:alert(1)"), "x");
   const { child, port } = await startServer(root);
   t.after(() => child.kill());
   const dot = await get(port, "/.");
   assert.equal(dot.status, 200);
   assert.equal(dot.headers.location, undefined);
   assert.match(dot.body, /href="retries\/"/);
-  assert.match(dot.body, /href="javascript%3Aalert\(1\)"/);
+  assert.match(dot.body, /href="notes%231.txt"/);
+  if (process.platform !== "win32") assert.match(dot.body, /href="javascript%3Aalert\(1\)"/);
 });
 
 test("serve gives no API to a folder that holds only a spec.json", async (t) => {
@@ -548,7 +550,7 @@ test("a second wait on the same page is refused while the first runs, and takes 
   assert.match(second.stderr, new RegExp(`another wait \\(pid ${first.pid}\\)`));
   first.kill("SIGTERM");
   await once(first, "exit");
-  assert.equal(existsSync(join(dir, "wait.lock")), false);
+  if (process.platform !== "win32") assert.equal(existsSync(join(dir, "wait.lock")), false);
 
   const dead = spawnSync(process.execPath, ["-e", "process.stdout.write(String(process.pid))"], { encoding: "utf8" }).stdout;
   writeFileSync(join(dir, "wait.lock"), `${dead}\n`);
