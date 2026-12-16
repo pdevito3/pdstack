@@ -25,7 +25,7 @@ File issues only into the user's own repo. Never file into `mattpocock/skills` (
 When set to `yes`, PRs run through the same labels and states as issues, using the `forge pr` equivalents:
 
 - **Read a PR**: `forge pr view <number> --full`, then `forge pr comments <number>`, and `forge pr diff <number> --patch` for the diff.
-- **List external PRs for triage**: `forge pr list --state open --limit 100`, then `forge pr view <number>` for each. Its `author:` line gives the login and the author's role in the repo. Treat a PR as external when that role is not `owner`, `member`, or `collaborator`.
+- **List external PRs for triage**: `forge pr list --state open --limit 100`, with a larger `--limit` while its count says the limit was reached, then `forge pr view <number>` for each. Its `author:` line gives the login and the author's role in the repo. Treat a PR as external when that role is not `owner`, `member`, or `collaborator`.
 - **Comment / label / close**: `forge pr comment <number> --body-file <file>`, `forge pr edit <number> --add-label "..."` / `--remove-label "..."`, `forge pr close <number> --comment "..."`.
 
 GitHub shares one number space across issues and PRs, so a bare `#42` may be either: resolve with `forge pr view 42` and fall back to `forge issue view 42`.
