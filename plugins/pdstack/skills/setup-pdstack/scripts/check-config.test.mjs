@@ -19,12 +19,13 @@ function file(text) {
 const config = (value) => file(JSON.stringify(value));
 
 describe("the schema", () => {
-  test("is draft 2020-12 with the four optional keys and no others", () => {
+  test("is draft 2020-12 with the five optional keys and no others", () => {
     assert.equal(schema.$schema, "https://json-schema.org/draft/2020-12/schema");
-    assert.deepEqual(Object.keys(schema.properties), ["worktreeHome", "stackPacks", "planPath", "forensicsDir"]);
+    assert.deepEqual(Object.keys(schema.properties), ["worktreeHome", "stackPacks", "planPath", "forensicsDir", "forge"]);
     assert.equal(schema.required, undefined);
     assert.equal(schema.additionalProperties, false);
     assert.deepEqual(schema.properties.stackPacks.items.enum, ["dotnet", "react", "ios"]);
+    assert.deepEqual(schema.properties.forge.properties.type.enum, ["github", "forgejo"]);
   });
 });
 
@@ -32,10 +33,20 @@ describe("checkConfig", () => {
   test("passes an empty config and a full config", () => {
     assert.deepEqual(checkConfig(config({})), []);
     assert.deepEqual(
-      checkConfig(config({ worktreeHome: "../app-worktrees", stackPacks: ["dotnet", "react", "ios"], planPath: "docs/plans/", forensicsDir: "/tmp/f/" })),
+      checkConfig(
+        config({
+          worktreeHome: "../app-worktrees",
+          stackPacks: ["dotnet", "react", "ios"],
+          planPath: "docs/plans/",
+          forensicsDir: "/tmp/f/",
+          forge: { type: "forgejo", host: "codeberg.org" },
+        }),
+      ),
       [],
     );
   });
+
+  test("passes a forge with only a type", () => assert.deepEqual(checkConfig(config({ forge: { type: "github" } })), []));
 
   test("passes a file with a BOM", () => assert.deepEqual(checkConfig(file(`﻿{"stackPacks":["ios"]}`)), []));
 
@@ -47,6 +58,9 @@ describe("checkConfig", () => {
     "an unknown stack pack": [{ stackPacks: ["dotnet", "rust"] }, ["config.stackPacks[1] is not one of dotnet, react, ios"]],
     "a duplicate stack pack": [{ stackPacks: ["react", "react"] }, ["config.stackPacks has duplicate items"]],
     "a config that is not an object": [["dotnet"], ["config is not an object"]],
+    "an unknown forge type": [{ forge: { type: "gitlab" } }, ["config.forge.type is not one of github, forgejo"]],
+    "a forge with no type": [{ forge: { host: "git.example.com" } }, ["config.forge.type is missing"]],
+    "an unknown forge key": [{ forge: { type: "github", token: "x" } }, ["config.forge.token is not a known key"]],
     "several problems": [{ forensicsDir: null, extra: 1 }, ["config.forensicsDir is not a string", "config.extra is not a known key"]],
   };
   for (const [name, [value, expected]] of Object.entries(problems)) {
@@ -59,7 +73,7 @@ describe("checkConfig", () => {
   });
 
   test("fails on a schema keyword it does not support", () => {
-    assert.throws(() => validate({}, { type: "object", required: ["x"] }), /schema keyword required is not supported/);
+    assert.throws(() => validate({}, { type: "object", pattern: "x" }), /schema keyword pattern is not supported/);
   });
 });
 

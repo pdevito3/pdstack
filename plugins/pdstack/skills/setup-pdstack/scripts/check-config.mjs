@@ -11,7 +11,7 @@ import { pathToFileURL } from "node:url";
 export const SCHEMA_PATH = join(import.meta.dirname, "..", "..", "..", "schemas", "pdstack.schema.json");
 
 const ANNOTATIONS = new Set(["$schema", "$id", "$comment", "title", "description", "default", "examples"]);
-const KEYWORDS = new Set(["type", "properties", "additionalProperties", "items", "enum", "uniqueItems", "minLength"]);
+const KEYWORDS = new Set(["type", "properties", "additionalProperties", "items", "enum", "uniqueItems", "minLength", "required"]);
 
 function typeOf(value) {
   if (value === null) return "null";
@@ -45,6 +45,7 @@ export function validate(value, schema, path = "config") {
     if (schema.uniqueItems && new Set(value.map(show)).size !== value.length) problems.push(`${path} has duplicate items`);
   }
   if (typeOf(value) === "object") {
+    for (const key of schema.required ?? []) if (!Object.hasOwn(value, key)) problems.push(`${path}.${key} is missing`);
     const properties = schema.properties ?? {};
     for (const [key, item] of Object.entries(value)) {
       if (Object.hasOwn(properties, key)) problems.push(...validate(item, properties[key], `${path}.${key}`));
