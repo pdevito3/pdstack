@@ -264,7 +264,7 @@ document.getElementById("copy").onclick = async () => {
   }
   note.textContent = copied ? "On your clipboard. Paste it in the chat:" : "Copy this text and paste it in the chat:";
 };
-const thread = { key: "" };
+let threadKey = "";
 async function loadThread() {
   const res = await fetch("api/thread", { cache: "no-store" });
   const data = res.ok ? await res.json() : null;
@@ -273,8 +273,8 @@ async function loadThread() {
 }
 function showThread(data) {
   const key = JSON.stringify([data.messages.length, data.seen]);
-  if (key === thread.key) return;
-  thread.key = key;
+  if (key === threadKey) return;
+  threadKey = key;
   const list = document.getElementById("msgs");
   const el = (tag, cls, text) => { const n = document.createElement(tag); n.className = cls; n.textContent = text; return n; };
   if (data.messages.length === 0) return list.replaceChildren(el("p", "empty", "No messages yet. Send your answers, or ask the agent a question."));
