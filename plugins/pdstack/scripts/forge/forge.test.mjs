@@ -266,6 +266,13 @@ describe("forge CLI on GitHub", { skip }, () => {
     assert.match(other.out, /code: HEAD_MOVED/);
   });
 
+  test("pr auto on a PR with auto-merge already on at that head reports the pending method", () => {
+    const pending = prState("OPEN", { autoMergeRequest: { mergeMethod: "REBASE" } }).stdout;
+    const { out, argv } = forge(["pr", "auto", "7", "--squash", "--head", HEAD], [{ when: "^api graphql", stdout: pending }]);
+    assert.match(out, /status: auto\n {2}method: rebase[\s\S]*already: true/);
+    assert.ok(!argv.some((a) => a.startsWith("pr merge")));
+  });
+
   test("pr merge reports a queued merge as queued, not merged", () => {
     const { out } = forge(["pr", "merge", "7", "--squash", "--head", HEAD], [
       { when: "^api graphql", replies: [prState("OPEN"), prState("OPEN", { isInMergeQueue: true })] },

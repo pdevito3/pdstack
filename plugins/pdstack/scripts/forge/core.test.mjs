@@ -21,9 +21,7 @@ test("parseCommand rejects an unknown flag, verb, or group with exit 2", () => {
   assert.match(usageError(["gist", "list"]).message, /unknown command/);
 });
 
-test("parseCommand rejects a missing, non-numeric, or extra positional", () => {
-  assert.match(usageError(["pr", "checks"]).message, /missing <number>/);
-  assert.match(usageError(["pr", "checks", "12a"]).message, /positive integer/);
+test("parseCommand rejects an extra positional", () => {
   assert.match(usageError(["pr", "checks", "1", "2"]).message, /unexpected argument: 2/);
 });
 
@@ -61,6 +59,19 @@ test("a body comes from --body or --body-file, never both, and is required where
   assert.match((await invokeError(commenter, "issue create", { title: "t" })).message, /--body or --body-file is required/);
   assert.match(usageError(["pr", "comment", "1", "--body", "x", "--body-file", "f"]).message, /not both/);
   assert.equal(parseCommand(["pr", "comment", "1", "--body-file", "-"]).args.bodyFile, "-");
+});
+
+test("invoke refuses a missing, non-numeric, or flag-like positional from the CLI or a script", async () => {
+  const closer = { name: "testforge", capabilities: {}, issueClose: () => assert.fail("must not run"), prReply: () => assert.fail("must not run") };
+  assert.match((await invokeError(closer, "issue close", {})).message, /missing <number>/);
+  assert.match((await invokeError(closer, "issue close", parseCommand(["issue", "close", "12a"]).args)).message, /positive integer, got 12a/);
+  assert.match((await invokeError(closer, "issue close", { number: "--help" })).message, /positive integer/);
+  assert.match((await invokeError(closer, "pr reply", { number: 1, thread: "--x", body: "b" })).message, /does not start with a dash/);
+});
+
+test("invoke refuses bodyFile, so a script cannot send an empty body by passing a path", async () => {
+  const creator = { name: "testforge", capabilities: {}, issueCreate: () => assert.fail("must not run") };
+  assert.match((await invokeError(creator, "issue create", { title: "t", bodyFile: "/etc/hosts" })).message, /takes body, not bodyFile/);
 });
 
 test("a blank title or comment is refused before the adapter runs", async () => {

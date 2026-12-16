@@ -76,7 +76,7 @@ function mergeMethod(args) {
   if (!SHA.test(args.head)) return `--head must be the full 40-character commit SHA, got ${args.head}`;
 }
 
-const needsBody = (args) => (args.body === undefined && args.bodyFile === undefined ? "--body or --body-file is required" : undefined);
+const needsBody = (args) => (args.body === undefined ? "--body or --body-file is required" : undefined);
 
 export const VERBS = {
   "pr view": {
@@ -131,7 +131,7 @@ export const VERBS = {
     summary: "change a PR's title, body, base, or labels",
     positionals: [num("number")],
     options: { title: text, ...body, base: text, "add-label": list },
-    check: (args) => (["title", "body", "bodyFile", "base", "addLabel"].some((k) => args[k] !== undefined) ? undefined : "name at least one of --title, --body, --body-file, --base, --add-label"),
+    check: (args) => (["title", "body", "base", "addLabel"].some((k) => args[k] !== undefined) ? undefined : "name at least one of --title, --body, --body-file, --base, --add-label"),
     render: (pr) => ({ blocks: [encode({ pr })], hints: [`forge pr view ${pr.number}`] }),
   },
   "pr ready": {
@@ -280,7 +280,7 @@ export const VERBS = {
     positionals: [num("number")],
     options: { title: text, ...body, "add-label": list, "remove-label": list, "add-assignee": list },
     check: (args) =>
-      ["title", "body", "bodyFile", "addLabel", "removeLabel", "addAssignee"].some((k) => args[k] !== undefined)
+      ["title", "body", "addLabel", "removeLabel", "addAssignee"].some((k) => args[k] !== undefined)
         ? undefined
         : "name at least one of --title, --body, --body-file, --add-label, --remove-label, --add-assignee",
     render: (issue) => ({ blocks: [encode({ issue })], hints: [`forge issue view ${issue.number}`] }),
@@ -321,6 +321,14 @@ export const VERBS = {
 
 const camel = (name) => name.replace(/-(\w)/g, (_, c) => c.toUpperCase());
 const kebab = (name) => name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+function positionalProblem(spec, value) {
+  if (value === undefined || (spec.variadic && Array.isArray(value) && value.length === 0)) return spec.optional ? undefined : `missing <${spec.name}>`;
+  const plain = (v) => typeof v === "string" && v.trim() !== "" && !v.startsWith("-");
+  if (spec.variadic) return Array.isArray(value) && value.every(plain) ? undefined : `<${spec.name}> must be file paths`;
+  if (spec.kind === "number") return Number.isInteger(value) && value > 0 ? undefined : `<${spec.name}> must be a positive integer, got ${value}`;
+  return plain(value) ? undefined : `<${spec.name}> must be a value that does not start with a dash, got ${value}`;
+}
+
 export const methodName = (verb) => camel(verb.replace(" ", "-"));
 
 function usage(verb) {
@@ -353,21 +361,10 @@ export function parseCommand(argv) {
   }
   if (parsed.values.help) return { help: renderOutput([encode({ usage: usage(verb), summary: entry.summary })]) };
   const args = Object.fromEntries(Object.entries(parsed.values).filter(([k]) => !(k in GLOBAL_OPTIONS)).map(([k, v]) => [camel(k), v]));
-  const specs = entry.positionals ?? [];
   const values = [...parsed.positionals];
-  for (const spec of specs) {
-    if (spec.variadic) {
-      args[spec.name] = values.splice(0);
-      if (args[spec.name].length === 0) throw new ForgeError("USAGE", `missing <${spec.name}>`, [usage(verb)]);
-      continue;
-    }
-    const value = values.shift();
-    if (value === undefined) {
-      if (spec.optional) continue;
-      throw new ForgeError("USAGE", `missing <${spec.name}>`, [usage(verb)]);
-    }
-    if (spec.kind === "number" && !/^[1-9]\d*$/.test(value)) throw new ForgeError("USAGE", `<${spec.name}> must be a positive integer, got ${value}`, [usage(verb)]);
-    args[spec.name] = spec.kind === "number" ? Number(value) : value;
+  for (const spec of entry.positionals ?? []) {
+    const value = spec.variadic ? values.splice(0) : values.shift();
+    if (value !== undefined) args[spec.name] = spec.kind === "number" && /^[1-9]\d*$/.test(value) ? Number(value) : value;
   }
   if (values.length) throw new ForgeError("USAGE", `unexpected argument: ${values[0]}`, [usage(verb)]);
   if (args.body !== undefined && args.bodyFile !== undefined) throw new ForgeError("USAGE", "give --body or --body-file, not both", [usage(verb)]);
@@ -387,6 +384,11 @@ export async function invoke(adapter, verb, args = {}) {
   if (!entry) throw new ForgeError("USAGE", `unknown verb: ${verb}`);
   if (args.body !== undefined && !args.body.trim()) {
     throw new ForgeError("USAGE", "refusing to write an empty body", ["Check that the read that produced the body succeeded, then pass the text again"]);
+  }
+  if (args.bodyFile !== undefined) throw new ForgeError("USAGE", "invoke takes body, not bodyFile: read the file and pass its text as body");
+  for (const spec of entry.positionals ?? []) {
+    const problem = positionalProblem(spec, args[spec.name]);
+    if (problem) throw new ForgeError("USAGE", problem, [usage(verb)]);
   }
   const blank = Object.keys(args).find((k) => typeof args[k] === "string" && !args[k].trim());
   if (blank) throw new ForgeError("USAGE", `--${kebab(blank)} is empty`, [usage(verb)]);

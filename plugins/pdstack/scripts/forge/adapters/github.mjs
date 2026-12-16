@@ -113,7 +113,7 @@ const THREADS_QUERY = `query($owner: String!, $name: String!, $number: Int!, $en
     } } } }`;
 const STATE_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) { pullRequest(number: $number) {
-    state headRefOid isInMergeQueue autoMergeRequest { enabledAt } } } }`;
+    state headRefOid isInMergeQueue autoMergeRequest { mergeMethod } } } }`;
 const REPLY_MUTATION = `mutation($thread: ID!, $body: String!) {
   addPullRequestReviewThreadReply(input: { pullRequestReviewThreadId: $thread, body: $body }) { comment { url } } }`;
 const RESOLVE_MUTATION = `mutation($thread: ID!) { resolveReviewThread(input: { threadId: $thread }) { thread { isResolved } } }`;
@@ -150,7 +150,7 @@ export function createGithubAdapter(config) {
     const pr = graphql(STATE_QUERY, [...repoFields, "-F", `number=${number}`], { number }).data.repository.pullRequest;
     if (pr.state === "MERGED") return { status: "merged", head: pr.headRefOid };
     if (pr.isInMergeQueue) return { status: "queued", head: pr.headRefOid };
-    if (pr.autoMergeRequest) return { status: "auto", head: pr.headRefOid };
+    if (pr.autoMergeRequest) return { status: "auto", head: pr.headRefOid, method: pr.autoMergeRequest.mergeMethod?.toLowerCase() };
     return { status: lower(pr.state), head: pr.headRefOid };
   }
 
@@ -164,7 +164,7 @@ export function createGithubAdapter(config) {
       if (before.head.toLowerCase() !== args.head.toLowerCase()) {
         throw new ForgeError("HEAD_MOVED", `#${number} is already ${before.status} at head ${before.head}, not ${args.head}`, [`forge pr view ${number}`]);
       }
-      return { number, status: before.status, method, head: before.head, already: true };
+      return { number, status: before.status, method: before.method ?? method, head: before.head, already: true };
     }
     gh(["pr", "merge", String(number), `--${method}`, "--match-head-commit", args.head, ...(auto ? ["--auto"] : [])], { number });
     const after = prState(number);
@@ -180,7 +180,7 @@ export function createGithubAdapter(config) {
     },
 
     prList({ state = "open", author, head, limit = "30" }) {
-      const args = ["pr", "list", "--state", state, "--limit", limit, "--json", LIST_FIELDS];
+      const args = ["pr", "list", "--state", state, "--limit", String(limit), "--json", LIST_FIELDS];
       if (author) args.push("--author", author);
       if (head) args.push("--head", head);
       return json(args).map((pr) => {
@@ -303,7 +303,7 @@ export function createGithubAdapter(config) {
     },
 
     issueList({ state = "open", label = [], limit = "30" }) {
-      const args = ["issue", "list", "--state", state, "--limit", limit, "--json", "number,title,state,labels"];
+      const args = ["issue", "list", "--state", state, "--limit", String(limit), "--json", "number,title,state,labels"];
       for (const l of label) args.push("--label", l);
       return json(args).map((i) => ({ ...issueRef(i), labels: (i.labels ?? []).map((l) => l.name) }));
     },
