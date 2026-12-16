@@ -141,10 +141,13 @@ async function live17(server) {
     assert.match(out, /code: HEAD_MOVED/);
     assert.equal(s.json(tree, "pr", "view", String(number)).state, "open");
   });
-  await check("v17 forge pr auto is refused, since Forgejo schedules an auto-merge for a stale head", () => {
+  await check("v17 forge pr auto and pr cancel-auto are refused, since Forgejo schedules an auto-merge for a stale head, and cancel-auto points to pr landing", () => {
     const { out, status } = s.forge(tree, "pr", "auto", String(number), "--squash", "--head", sha);
     assert.equal(status, 1);
     assert.match(out, /no autoMergeHeadGuard/);
+    const cancel = s.forge(tree, "pr", "cancel-auto", String(number));
+    assert.equal(cancel.status, 1);
+    assert.match(cancel.out, /forge pr landing cancel-pending --record <file>/);
   });
   await check("v17 forge pr landing sees an auto-merge scheduled outside forge, and cancel-pending cancels it", async () => {
     for (let i = 0; ; i++) {
@@ -201,11 +204,14 @@ async function live17(server) {
     assert.equal(view.repo, "localhost:3017/forge/live");
     assert.equal(view.defaultBranch, "main");
   });
-  await check("v17 forge repo rules reads branch protection: required checks, up-to-date rule, reviews, merge queue off", async () => {
+  await check("v17 forge repo rules reads branch protection: required checks, up-to-date rule, reviews, merge queue off; its help merges directly", async () => {
     assert.equal(s.json(repo.dir, "repo", "rules").enforced, "no");
     await s.api("POST", `/repos/${USER}/live/branch_protections`, { rule_name: "main", enable_status_check: true, status_check_contexts: ["ci/*"], block_on_outdated_branch: true, required_approvals: 1 });
     const rules = s.json(repo.dir, "repo", "rules");
     assert.deepEqual([rules.enforced, rules.requiredChecks, rules.strict, rules.reviews, rules.mergeQueue], ["yes", ["ci/*"], true, 1, false]);
+    const { out } = s.forge(repo.dir, "repo", "rules");
+    assert.doesNotMatch(out, /pr auto/);
+    assert.match(out, /then merge with forge pr merge <number> --squash --head <verified-head>/);
   });
   await check("v17 post-merge-cleanup removes the worktree and both branches, and fast-forwards main", () => {
     const { out, err, status } = s.node(join(SKILLS, "pdmode/scripts/post-merge-cleanup.mjs"), [String(number)], repo.dir);

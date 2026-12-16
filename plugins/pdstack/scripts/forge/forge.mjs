@@ -74,7 +74,7 @@ async function main(argv) {
     return null;
   }
   const args = readBody(command.args);
-  return render(command.verb, await invoke(adapter, command.verb, args), args, command.output);
+  return render(command.verb, await invoke(adapter, command.verb, args), args, command.output, adapter.capabilities);
 }
 
 export async function runPassthrough(verb, argv) {
