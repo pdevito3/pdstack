@@ -769,7 +769,7 @@
       "path": "plugins/pstack/skills/poteto-mode/scripts/watch-pr/transport.test.ts",
       "sha": "843f044e93e711ab78a4dbbf617570ca0873f676",
       "status": "modified",
-      "why": "Node port of the Bun TypeScript test, on node:test with no dependencies. The fake gh test is skipped on Windows, which cannot spawn a shebang script, and is run once before the timed runs, since macOS checks a new executable on its first run. The slow fake gh sleeps 10 s and the deadline bound is 5 s, so a loaded machine still passes and a run that waits for gh still fails. The pid check waits up to 2 s for the pid file, because the CLI can kill gh before gh writes it. Adds two CLI cases, a suite between two jobs and a job that cancel-in-progress cancelled while its replacement runs, which prove the READY and failing-checks verdicts the port gave before the check-suite chain."
+      "why": "Node port of the Bun TypeScript test, on node:test with no dependencies. The fake gh test is skipped on Windows, which cannot spawn a shebang script, and is run once before the timed runs, since macOS checks a new executable on its first run. The slow fake gh sleeps 10 s and the deadline bound is 5 s, so a loaded machine still passes and a run that waits for gh still fails. The pid check waits up to 2 s for the pid file, because the CLI can kill gh before gh writes it. Adds two CLI cases, a suite between two jobs and a job that cancel-in-progress cancelled while its replacement runs, in which the watcher must keep waiting. Before the check-suite chain, the port read the first READY and the second failing-checks."
     },
     "plugins/pdstack/skills/pdmode/scripts/watch-pr/types.mjs": {
       "source": "michael-denyer/pstack-claude",
