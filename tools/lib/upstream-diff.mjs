@@ -6,13 +6,22 @@ import { applyRenames, expectedText, GIT_ENV, loadProvenance, PLUGIN_ROOT, PSTAC
 export const CURSOR = "cursor/plugins";
 export const PSTACK_CLAUDE = "michael-denyer/pstack-claude";
 
-// The cursor folders that pstack-claude ports, and where they land in pstack-claude
-// (pstack-claude tools/upstream.json).
+// The cursor folders that pstack-claude ports, by tools/upstream.json component, and
+// where they land in pstack-claude.
 export const CURSOR_PORTS = [
-  ["pstack/", `${PSTACK_CLAUDE_ROOT}/`],
-  ["cursor-team-kit/skills/", `${PSTACK_CLAUDE_ROOT}/skills/`],
-  ["thermos/", `${PSTACK_CLAUDE_ROOT}/`],
+  { component: "pstack", folder: "pstack/", target: `${PSTACK_CLAUDE_ROOT}/` },
+  { component: "cursor-team-kit", folder: "cursor-team-kit/skills/", target: `${PSTACK_CLAUDE_ROOT}/skills/` },
+  { component: "thermos", folder: "thermos/", target: `${PSTACK_CLAUDE_ROOT}/` },
 ];
+
+const cursorPort = (path) => CURSOR_PORTS.find((port) => path.startsWith(port.folder));
+
+// pstack-claude tools/sync.mjs isExcluded: an entry matches a path relative to the
+// component folder exactly or as its directory prefix.
+const isExcluded = (rel, exclude) => exclude.some((entry) => {
+  const prefix = entry.replace(/\/$/, "");
+  return rel === prefix || rel.startsWith(`${prefix}/`);
+});
 
 export const PSTACK_CLAUDE_COPIES = [
   ["skills/", true],
@@ -47,7 +56,7 @@ const CHANGE_KINDS = { A: "added", M: "modified", D: "deleted", T: "modified" };
 // The upstream folders that pdstack copies from. For a pinned source, the first three
 // path segments of each pin, for example `plugins/pstack/skills` or `skills/productivity/wait-what`.
 export function copiedFolders(provenance, source) {
-  if (source === CURSOR) return CURSOR_PORTS.map(([folder]) => folder);
+  if (source === CURSOR) return CURSOR_PORTS.map((port) => port.folder);
   const folders = new Set();
   for (const pin of Object.values(provenance.pins)) {
     if (pin.source === source) folders.add(pin.path.split("/").slice(0, 3).join("/"));
@@ -76,8 +85,14 @@ export function parseLog(text) {
 // tool moves a pin when it translates cursor.
 export function movedPins(before, after) {
   const old = before?.components ?? {};
-  const moved = Object.entries(after?.components ?? {}).filter(([name, component]) => component.sha && component.sha !== old[name]?.sha);
-  return [...new Set(moved.map(([, component]) => component.sha))];
+  return Object.entries(after?.components ?? {})
+    .filter(([name, component]) => component.sha && component.sha !== old[name]?.sha)
+    .map(([name, component]) => ({ component: name, sha: component.sha }));
+}
+
+// upstream.json is { components: { name: { exclude } } }. Returns name -> exclude.
+function cursorExcludes(upstreamJson) {
+  return Object.fromEntries(Object.entries(upstreamJson?.components ?? {}).map(([name, component]) => [name, component.exclude ?? []]));
 }
 
 // forks.json is { component: { path: { why, ... } } }. Returns path -> why.
@@ -91,7 +106,8 @@ export function forkReasons(forks) {
 
 // Maps an upstream file to the pdstack files it feeds: through a pin first, then through
 // the pstack-claude path rule, then through the folder of a pin of the same source.
-export function createMapper(provenance, localExists) {
+// `excludes` maps a cursor component to the paths pstack-claude does not port.
+export function createMapper(provenance, localExists, excludes = {}) {
   const { pins, renames } = provenance;
   const byUpstream = new Map();
   const folders = [];
@@ -106,9 +122,11 @@ export function createMapper(provenance, localExists) {
 
   return function map(source, path) {
     if (source === CURSOR) {
-      const port = CURSOR_PORTS.find(([folder]) => path.startsWith(folder));
+      const port = cursorPort(path);
       if (!port) return [];
-      return map(PSTACK_CLAUDE, port[1] + path.slice(port[0].length));
+      const rel = path.slice(port.folder.length);
+      if (isExcluded(rel, excludes[port.component] ?? [])) return [];
+      return map(PSTACK_CLAUDE, port.target + rel);
     }
     const pinned = byUpstream.get(`${source}\0${path}`);
     if (pinned) return pinned.map((path) => entry(path, true));
@@ -125,8 +143,9 @@ export function createMapper(provenance, localExists) {
 }
 
 // One feed report: one entry per upstream commit, with its files mapped to pdstack.
-// `syncs` are the pstack-claude sync commits ({ sha, subject, cursorShas, reviewed }),
-// oldest first, and `isAncestor(a, b)` tells if cursor commit a is at or before b.
+// `syncs` are the pstack-claude sync commits ({ sha, subject, pins, reviewed }), oldest
+// first, with `pins` from movedPins. `isAncestor(a, b)` tells if cursor commit a is at or
+// before b.
 export function buildFeedReport({ source, from, to, folders, commits, map, syncs = [], isAncestor, forks = {} }) {
   const changes = commits.map((commit) => {
     const change = {
@@ -136,13 +155,14 @@ export function buildFeedReport({ source, from, to, folders, commits, map, syncs
       files: commit.files.map((file) => ({ ...file, local: map(source, file.path) })),
     };
     if (source === CURSOR) {
-      const by = syncs.find((sync) => sync.cursorShas.some((cursorSha) => isAncestor(commit.sha, cursorSha)));
+      const components = new Set(commit.files.map((file) => cursorPort(file.path)?.component));
+      const by = syncs.find((sync) => sync.pins.some((pin) => components.has(pin.component) && isAncestor(commit.sha, pin.sha)));
       change.translation = by ? { state: "translated", by } : { state: "not translated" };
     }
     if (source === PSTACK_CLAUDE) {
       const sync = syncs.find((candidate) => candidate.sha === commit.sha);
       change.kind = sync ? "sync" : "own";
-      if (sync) change.syncOf = sync.cursorShas;
+      if (sync) change.syncOf = [...new Set(sync.pins.map((pin) => pin.sha))];
       else {
         for (const file of change.files) if (forks[file.path]) file.forkReason = forks[file.path];
       }
@@ -221,8 +241,8 @@ function pstackClaudeSyncs(dir, to, reviewedAt) {
   const log = git(dir, ["log", "--reverse", "--format=%H%x1f%s", to, "--", "tools/upstream.json"]);
   for (const line of log ? log.split("\n") : []) {
     const [sha, subject] = line.split("\x1f");
-    const cursorShas = movedPins(readJson(dir, `${sha}^`, "tools/upstream.json"), readJson(dir, sha, "tools/upstream.json"));
-    if (cursorShas.length) syncs.push({ sha, subject, cursorShas, reviewed: isAncestorIn(dir, sha, reviewedAt) });
+    const pins = movedPins(readJson(dir, `${sha}^`, "tools/upstream.json"), readJson(dir, sha, "tools/upstream.json"));
+    if (pins.length) syncs.push({ sha, subject, pins, reviewed: isAncestorIn(dir, sha, reviewedAt) });
   }
   return syncs;
 }
@@ -257,9 +277,11 @@ export function collectUpstreamDiff({ repoRoot, upstreams, feeds = SOURCES, from
 
   let syncs = [];
   let forks = {};
+  let excludes = {};
   if (feeds.includes(CURSOR) || feeds.includes(PSTACK_CLAUDE)) {
     const pc = head(PSTACK_CLAUDE);
     forks = forkReasons(JSON.parse(upstreams.show(PSTACK_CLAUDE, pc.to, "tools/forks.json") ?? "{}"));
+    excludes = cursorExcludes(readJson(pc.dir, pc.to, "tools/upstream.json"));
     syncs = pstackClaudeSyncs(pc.dir, pc.to, from[PSTACK_CLAUDE] ?? provenance.feeds[PSTACK_CLAUDE]);
   }
 
@@ -277,7 +299,7 @@ export function collectUpstreamDiff({ repoRoot, upstreams, feeds = SOURCES, from
         to: toSha,
         folders,
         commits: parseLog(log),
-        map: createMapper(provenance, (path) => existsSync(join(repoRoot, path))),
+        map: createMapper(provenance, (path) => existsSync(join(repoRoot, path)), excludes),
         syncs,
         isAncestor: (a, b) => isAncestorIn(dir, a, b),
         forks,

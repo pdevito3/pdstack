@@ -116,17 +116,17 @@ function fixture() {
       2,
     )}\n`,
   });
-  return { repo, upstreams: new Upstreams(upstreamsDir), c, p, m };
+  return { repo, upstreams: new Upstreams(upstreamsDir), cursor, pc, c, p, m };
 }
 
 const files = (change) => change.files.map((f) => [f.change, f.path, f.local.map((l) => [l.path, l.pin?.status ?? null, l.exists])]);
 
-test("movedPins returns the cursor shas whose pin moved", () => {
+test("movedPins returns each component whose cursor pin moved, with its new sha", () => {
   const at = (pstack, extra = {}) => ({ components: { pstack: { sha: pstack, exclude: [] }, "cursor-team-kit": { sha: "k1" }, ...extra } });
-  assert.deepEqual(movedPins(at("a1"), at("b2")), ["b2"]);
+  assert.deepEqual(movedPins(at("a1"), at("b2")), [{ component: "pstack", sha: "b2" }]);
   assert.deepEqual(movedPins(at("a1"), { components: { ...at("a1").components, pstack: { sha: "a1", exclude: ["assets/"] } } }), []);
-  assert.deepEqual(movedPins(at("a1"), at("b2", { thermos: { sha: "t1" } })), ["b2", "t1"]);
-  assert.deepEqual(movedPins(null, at("a1")), ["a1", "k1"]);
+  assert.deepEqual(movedPins(at("a1"), at("b2", { thermos: { sha: "t1" } })), [{ component: "pstack", sha: "b2" }, { component: "thermos", sha: "t1" }]);
+  assert.deepEqual(movedPins(null, at("a1")), [{ component: "pstack", sha: "a1" }, { component: "cursor-team-kit", sha: "k1" }]);
   assert.deepEqual(movedPins(at("a1"), null), []);
 });
 
@@ -250,6 +250,41 @@ test("collectUpstreamDiff groups each feed by commit with translation state and 
   assert.match(markdown, /\| deleted \| `plugins\/pstack\/skills\/bro\/SKILL.md` \| - \| not copied \|/);
   assert.match(markdown, /\| added \| `pstack\/skills\/new-skill\/SKILL.md` \| `plugins\/pdstack\/skills\/new-skill\/SKILL.md` \| new upstream file, no pin \|/);
   assert.match(markdown, /- `plugins\/pstack\/skills\/deslop\/SKILL.md`: Port rule\./);
+});
+
+test("a cursor path that pstack-claude excludes at the feed's to sha maps to no pdstack file", () => {
+  const { repo, upstreams, cursor, pc, c } = fixture();
+  commit(cursor, "kit: add two skills", { "cursor-team-kit/skills/loop-on-ci/SKILL.md": "loop\n", "cursor-team-kit/skills/deslop/SKILL.md": "kit deslop\n" });
+  commit(pc, "Exclude loop-on-ci from the kit", {
+    "tools/upstream.json": JSON.stringify({
+      components: {
+        pstack: { upstreamPath: "pstack", sha: c.mode, exclude: [] },
+        "cursor-team-kit": { upstreamPath: "cursor-team-kit/skills", sha: c.base, exclude: ["loop-on-ci/"] },
+      },
+    }),
+  });
+  const [cursorFeed] = collectUpstreamDiff({ repoRoot: repo, upstreams, feeds: [CURSOR] }).feeds;
+  assert.deepEqual(files(cursorFeed.changes.at(-1)), [
+    ["added", "cursor-team-kit/skills/deslop/SKILL.md", [["plugins/pdstack/skills/deslop/SKILL.md", "modified", true]]],
+    ["added", "cursor-team-kit/skills/loop-on-ci/SKILL.md", []],
+  ]);
+});
+
+test("a cursor commit is translated only by a moved pin of the component that holds its files", () => {
+  const { repo, upstreams, cursor, pc, c } = fixture();
+  const thermos = commit(cursor, "thermos: add", { "thermos/skills/thermos/SKILL.md": "thermos\n" });
+  const sync = commit(pc, "Sync thermos", {
+    "tools/upstream.json": JSON.stringify({
+      components: {
+        pstack: { upstreamPath: "pstack", sha: c.mode, exclude: [] },
+        thermos: { upstreamPath: "thermos", sha: thermos, exclude: [] },
+      },
+    }),
+  });
+  const [cursorFeed] = collectUpstreamDiff({ repoRoot: repo, upstreams, feeds: [CURSOR] }).feeds;
+  const state = (sha) => cursorFeed.changes.find((change) => change.sha === sha).translation;
+  assert.equal(state(c.added).state, "not translated");
+  assert.equal(state(thermos).by.sha, sync);
 });
 
 test("collectUpstreamDiff honors from and to overrides and marks reviewed syncs", () => {
