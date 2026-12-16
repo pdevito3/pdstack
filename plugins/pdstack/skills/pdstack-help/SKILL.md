@@ -98,7 +98,6 @@ To run a named skill, check its frontmatter first. The user can type a skill wit
 | Turn their own working habits into a personal mode skill | [`/automate-me`](../automate-me/SKILL.md) |
 | Turn what a finished task taught into skill edits | [`/reflect`](../reflect/SKILL.md) |
 | Stop agents from repeating the same mistakes in this repo | [`/correct`](../correct/SKILL.md) |
-| Turn agent docs and skills into checks, and keep only the text that a blinded eval proves earns its context | [`/ablate`](../ablate/SKILL.md) |
 | Audit agent-facing prose, replace enforceable rules with code and checks, and prune the rest by blinded ablation | [`/no-prose`](../no-prose/SKILL.md) |
 | Find their way around pstack | `/pdstack-help` |
 
