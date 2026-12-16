@@ -2,12 +2,14 @@
 
 Invoked at the end of every other playbook, and before each push to the branch of an open PR. Copy each numbered step into the todolist as its own item. A subagent that opens a PR runs every step, and posts the URL.
 
+`forge` here means `node <plugin>/scripts/forge/forge.mjs`, the pdstack forge CLI. Run every PR operation through it. `forge pr --help` lists the verbs, and `forge pr <verb> --help` lists a verb's flags.
+
 1. Work from a git worktree off trunk, and keep unrelated work out of it. For a push to an open PR, make the worktree from that PR's branch. Before each commit, merge, or deploy from the worktree, list the live agents and stop every one that holds it, including grandchildren you never launched. Confirm each stop, then run `git status` and read the tree you are about to ship.
 
    **Open PRs.** A push to the branch of an open PR gets the same bar as a new PR, whether it comes from Babysit, a build playbook, or a follow-up message in chat. A PR that a playbook opens early, as Autopilot-full does, follows that playbook until its code-ready report. A push that only replays existing commits, such as a rebase, a restack, or a retarget, follows the playbook that made it, such as Shipping step 4, so its patches and its gate stay as they are. Before each other push, run every step below, and first:
 
    - Push to the PR that owns the code. In a stack, that can be a lower PR than the one the user names. If the owning PR merged, open a new PR on top of the rest of the stack, or off trunk, and run this whole playbook. If it closed without a merge, ask the user whether to reopen it, carry the work into a new PR, or drop the change.
-   - Read the PR's base with `gh pr view <pr> --json baseRefName` or `origin pr view <pr>` at each push, because a child's base can change to trunk after its parent merges. Fetch it, and use `origin/<base>` for every diff here and in the gate.
+   - Read the PR's base from `forge pr view <pr>` at each push, because a child's base can change to trunk after its parent merges. Fetch it, and use `origin/<base>` for every diff here and in the gate.
 
 2. Run `/deslop` over the change. The change is all work, committed or not, since the base, or on a push to an open PR, since the last push.
 3. Run `/no-comments` over the change. It spawns the comment-sicko. Fix each accepted finding.
@@ -19,7 +21,7 @@ Invoked at the end of every other playbook, and before each push to the branch o
 
    **Large diffs.** When `git diff --shortstat <base>...<head>` counts more than 2,000 inserted plus deleted lines, not counting generated files and lockfiles, split the gate by component. A component is the finest of a project, a package, or a directory. Split until each component has at most 2,000 changed lines. Spawn one reviewer for each component and give it that component's paths. Spawn one more reviewer over the whole diff that looks only for faults that cross components. The follow-up review after fixes uses the same split.
 
-   **Gate on an open PR.** On a push to an open PR, find the last `review-gate:` comment posted by the account you post from (`gh api user --jq .login`, or the Origin account with `origin pr view <pr> --comments`). Run the gate when no such comment exists, unless the **Review gate** skip covers the whole PR diff. Run it also when that comment says `BLOCKED`, or when `git fetch origin <sha>` cannot get the gated SHA. Otherwise apply the rerun rule to all work since the gated `<sha>`, not only this push. `git range-diff --right-only $(git merge-base <sha> origin/<base>)..<sha> origin/<base>..HEAD` marks each commit since the gate with `>` or `!`. A plain diff from `<sha>` is wrong after a restack, because it also counts the parent's changes.
+   **Gate on an open PR.** On a push to an open PR, find the last `review-gate:` comment posted by the account you post from, with `forge pr comments <pr> --author @me`. Run the gate when no such comment exists, unless the **Review gate** skip covers the whole PR diff. Run it also when that comment says `BLOCKED`, or when `git fetch origin <sha>` cannot get the gated SHA. Otherwise apply the rerun rule to all work since the gated `<sha>`, not only this push. `git range-diff --right-only $(git merge-base <sha> origin/<base>)..<sha> origin/<base>..HEAD` marks each commit since the gate with `>` or `!`. A plain diff from `<sha>` is wrong after a restack, because it also counts the parent's changes.
 
 7. Write the title and body. On a push to an open PR, rewrite them only when the push changes what they say.
 
@@ -29,10 +31,10 @@ Invoked at the end of every other playbook, and before each push to the branch o
 
 8. Open the PR, or push to the open PR. A playbook that opens the PR early, as Autopilot-full does, runs steps 1, 7, and 8 first, and steps 2 to 6 and 9 at its code-ready head.
 
-   Stack follow-ups by base branch. Open PRs ready, through the run's PR tool with `draft: false`. Without one, use `gh pr create` without `--draft`, or `origin pr create --status open` when Origin's CLI resolves the repository. Open a draft only when the user asks for one. Opening a PR does not start a babysit.
+   Stack follow-ups by base branch. Open PRs ready, through the run's PR tool with `draft: false`. Without one, use `forge pr create --title <title> --body-file <file> --base <base>`, which opens the PR ready. Open a draft only when the user asks for one. Opening a PR does not start a babysit.
 
    After a push to a lower PR, rebase each child onto its parent's new tip per `references/merge-safety.md`. Inside a babysit, report that restack instead, per `playbooks/babysit.md`.
 
-9. Post the gate comment. When step 6 started no gate, because the **Review gate** skip or the rerun rule covers the change, mark this step `skip: no new gate`. A gate that ends `BLOCKED`, including one that no reviewer could run, still posts its comment.
+9. Post the gate comment with `forge pr comment <pr> --body-file <file>`. When step 6 started no gate, because the **Review gate** skip or the rerun rule covers the change, mark this step `skip: no new gate`. A gate that ends `BLOCKED`, including one that no reviewer could run, still posts its comment.
 
    **Gate comment.** The agent that owns the PR posts one PR comment for each gate, as soon as the PR exists. The comment starts with `review-gate: passed <sha>` or `review-gate: BLOCKED: independent review <sha>`, where `<sha>` is the head the last reviewer read. Its second line is `passes: deslop, no-comments, standards`, with each pass of steps 2 to 4 that ran, and a reason for each pass that did not run. Then it lists each finding that stays open, with its reason. Fixes after that review do not change the SHA in the comment.

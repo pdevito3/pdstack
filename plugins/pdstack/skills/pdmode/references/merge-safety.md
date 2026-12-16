@@ -15,7 +15,7 @@ Run the installed command by its full path when it is not on PATH. Inspect emits
 
 Only exit 0 with `kind: cancelled` permits the planned topology operation. `changed`, `not-open`, and `still-pending` return exit 1 with the observed record. `unavailable` returns exit 1 with the read or mutation failure. Missing fields and unsupported APIs never mean an absent request. Reconcile those outcomes before rewriting; do not replace the saved record merely to bypass a mismatch.
 
-Establish the affected dependency chain and coordinate with the owner of each branch the operation rewrites first. Inspect and cancel each affected PR, including descendants whose context will change; leave unrelated PRs alone. Cancellation is an observed condition, not a lock against another actor rearming afterward. If state changes, stop and reconcile. Origin must supply an equivalent validated operation through its installed service; this command is GitHub-specific and must not be presented as Origin support.
+Establish the affected dependency chain and coordinate with the owner of each branch the operation rewrites first. Inspect and cancel each affected PR, including descendants whose context will change; leave unrelated PRs alone. Cancellation is an observed condition, not a lock against another actor rearming afterward. If state changes, stop and reconcile. This command is GitHub-specific; on another forge, stop before the topology change and report that no validated cancellation exists.
 
 ## Preserve concurrent writes and child changes
 
@@ -34,7 +34,7 @@ Run the rebase in the child's clean worktree, where `HEAD` is the prepared child
 
 ## What the service guards
 
-GitHub's immediate merge head condition is `--match-head-commit` in `gh`, `expectedHeadOid` in GraphQL `mergePullRequest`, or `sha` in the REST merge endpoint. Use one, carrying the exact verified SHA. None of these supplies an expected base-branch condition. Observe the base immediately before and after and coordinate retargeting; do not call those observations atomic.
+Merge with `forge pr merge <pr> --squash --head <verified-sha>`, where `forge` means `node <plugin>/scripts/forge/forge.mjs`, the pdstack forge CLI. On GitHub, `--head` becomes the immediate merge head condition, the same one as `expectedHeadOid` in GraphQL `mergePullRequest` or `sha` in the REST merge endpoint. It carries the exact verified SHA. None of these supplies an expected base-branch condition. Observe the base immediately before and after and coordinate retargeting; do not call those observations atomic.
 
 A queue or automatic request may outlive its admission revision. Use it only when existing repository rules enforce the required verification for the eventual revision and merge context. A prose verdict or a green check on an older head is not such a gate. If those guarantees cannot be established, keep watching for an immediate guarded merge. If the repository requires a queue, stop at that unmet gate rather than bypassing protection.
 
