@@ -135,7 +135,7 @@ const RESOLVE_MUTATION = `mutation($thread: ID!) { resolveReviewThread(input: { 
 // through `ssh -G` and maps ssh.github.com to github.com (go-gh pkg/ssh), and
 // gh api sends requests to GH_HOST, so GH_HOST must hold the resolved name.
 function sshHostname(host) {
-  const resolved = /^hostname (\S+)$/m.exec(spawnSync("ssh", ["-G", host], { encoding: "utf8" }).stdout ?? "")?.[1]?.toLowerCase();
+  const resolved = /^hostname (\S+)$/m.exec(spawnSync("ssh", ["-G", "--", host], { encoding: "utf8", timeout: 5000 }).stdout ?? "")?.[1]?.toLowerCase();
   if (!resolved) return host;
   return resolved === "github.com" || resolved.endsWith(".github.com") ? "github.com" : resolved;
 }

@@ -45,7 +45,7 @@ function forge(argv, rules = [], { stdin, remote = "https://github.com/acme/widg
   if (upstream) execFileSync("git", ["-C", repo, "remote", "add", "upstream", upstream]);
   if (config) writeFileSync(join(repo, ".agents", "pdstack.json"), JSON.stringify(config));
   if (sshHosts) {
-    writeFileSync(join(bin, "ssh"), `#!${process.execPath}\nconst hosts = ${JSON.stringify(sshHosts)};\nconst host = process.argv[3];\nconsole.log("hostname " + (hosts[host] ?? host));\n`);
+    writeFileSync(join(bin, "ssh"), `#!${process.execPath}\nconst hosts = ${JSON.stringify(sshHosts)};\nconst host = process.argv.at(-1);\nconsole.log("hostname " + (hosts[host] ?? host));\n`);
     chmodSync(join(bin, "ssh"), 0o755);
   }
   if (withGh) {
