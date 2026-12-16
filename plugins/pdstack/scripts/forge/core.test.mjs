@@ -36,18 +36,42 @@ test("parseCommand returns the verb, camelCase args, and output options", () => 
   });
 });
 
-test("pr merge needs exactly one method and a --head SHA", () => {
-  assert.match(usageError(["pr", "merge", "5", "--head", "abc1234"]).message, /exactly one of/);
-  assert.match(usageError(["pr", "merge", "5", "--squash", "--rebase", "--head", "abc1234"]).message, /exactly one of/);
-  assert.match(usageError(["pr", "merge", "5", "--squash"]).message, /--head <sha> is required/);
-  assert.match(usageError(["pr", "merge", "5", "--squash", "--head", "main"]).message, /commit SHA/);
-  assert.equal(parseCommand(["pr", "merge", "5", "--squash", "--head", "abc1234"]).args.head, "abc1234");
+const SHA = "a".repeat(40);
+const merger = { name: "testforge", capabilities: {}, prMerge: (args) => args };
+
+async function invokeError(adapter, verb, args) {
+  const error = await invoke(adapter, verb, args).then(() => assert.fail(`invoke accepted ${verb}`), (e) => e);
+  assert.ok(error instanceof ForgeError);
+  return error;
+}
+
+test("pr merge needs exactly one method and the full --head SHA, on the script path too", async () => {
+  const merge = (args) => invokeError(merger, "pr merge", { number: 5, ...args });
+  assert.match((await merge({ head: SHA })).message, /exactly one of/);
+  assert.match((await merge({ squash: true, rebase: true, head: SHA })).message, /exactly one of/);
+  assert.match((await merge({ squash: true })).message, /--head <sha> is required/);
+  assert.match((await merge({ squash: true, head: "abc1234" })).message, /full 40-character/);
+  assert.equal((await merge({ squash: true, head: "" })).code, "USAGE");
+  assert.deepEqual(await invoke(merger, "pr merge", { number: 5, squash: true, head: SHA }), { number: 5, squash: true, head: SHA });
 });
 
-test("a body comes from --body or --body-file, never both, and is required where the verb writes one", () => {
-  assert.match(usageError(["pr", "comment", "1"]).message, /--body or --body-file is required/);
+test("a body comes from --body or --body-file, never both, and is required where the verb writes one", async () => {
+  const commenter = { name: "testforge", capabilities: {}, prComment: () => assert.fail("must not run"), issueCreate: () => assert.fail("must not run") };
+  assert.match((await invokeError(commenter, "pr comment", { number: 1 })).message, /--body or --body-file is required/);
+  assert.match((await invokeError(commenter, "issue create", { title: "t" })).message, /--body or --body-file is required/);
   assert.match(usageError(["pr", "comment", "1", "--body", "x", "--body-file", "f"]).message, /not both/);
   assert.equal(parseCommand(["pr", "comment", "1", "--body-file", "-"]).args.bodyFile, "-");
+});
+
+test("a blank title or comment is refused before the adapter runs", async () => {
+  const editor = { name: "testforge", capabilities: {}, prEdit: () => assert.fail("must not run"), issueClose: () => assert.fail("must not run") };
+  assert.match((await invokeError(editor, "pr edit", { number: 1, title: "" })).message, /--title is empty/);
+  assert.match((await invokeError(editor, "issue close", { number: 1, comment: "  " })).message, /--comment is empty/);
+});
+
+test("a body that starts with a dash gets a hint to use --body=", () => {
+  assert.match(usageError(["pr", "comment", "1", "--body", "- fixed"]).hints[0], /--body=<text>/);
+  assert.equal(parseCommand(["pr", "comment", "1", "--body=- fixed"]).args.body, "- fixed");
 });
 
 test("--help on a verb or group returns usage, not a call", () => {
@@ -89,6 +113,8 @@ test("withRepo overrides owner and name, and the host when given", () => {
   assert.deepEqual(withRepo(base, "c/d"), { ...base, owner: "c", repo: "d" });
   assert.deepEqual(withRepo(base, "GHE.example.com/c/d"), { ...base, host: "ghe.example.com", owner: "c", repo: "d" });
   assert.throws(() => withRepo(base, "c"), ForgeError);
+  assert.throws(() => withRepo(base, "c/.."), ForgeError);
+  assert.throws(() => withRepo(base, "c/d?x=1"), ForgeError);
 });
 
 test("summarizeChecks counts each bucket", () => {

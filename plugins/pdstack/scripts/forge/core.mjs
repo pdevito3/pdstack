@@ -31,7 +31,7 @@ export const exitCodeFor = (error) => (error instanceof ForgeError && error.code
 
 const BODY_LIMIT = 500;
 const ROW_BODY_LIMIT = 120;
-const SHA = /^[0-9a-f]{7,40}$/i;
+const SHA = /^[0-9a-f]{40}$/i;
 
 const num = (name, optional = false) => ({ name, kind: "number", optional });
 const str = (name) => ({ name, kind: "string" });
@@ -73,7 +73,7 @@ function mergeMethod(args) {
   const chosen = Object.keys(methods).filter((m) => args[m]);
   if (chosen.length !== 1) return "choose exactly one of --squash, --merge, or --rebase";
   if (!args.head) return "--head <sha> is required: name the head you verified, and the forge refuses a merge once the head moves";
-  if (!SHA.test(args.head)) return `--head must be a commit SHA, got ${args.head}`;
+  if (!SHA.test(args.head)) return `--head must be the full 40-character commit SHA, got ${args.head}`;
 }
 
 const needsBody = (args) => (args.body === undefined && args.bodyFile === undefined ? "--body or --body-file is required" : undefined);
@@ -194,7 +194,7 @@ export const VERBS = {
   "pr merge": {
     summary: "merge a PR now, only if its head is still the SHA you verified",
     positionals: [num("number")],
-    options: { ...methods, head: text, "delete-branch": flag },
+    options: { ...methods, head: text },
     check: mergeMethod,
     render: (merge, { number }) => ({ blocks: [encode({ merge })], hints: merge.status === "merged" ? [] : [`forge pr view ${number}`] }),
   },
@@ -320,6 +320,7 @@ export const VERBS = {
 };
 
 const camel = (name) => name.replace(/-(\w)/g, (_, c) => c.toUpperCase());
+const kebab = (name) => name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 export const methodName = (verb) => camel(verb.replace(" ", "-"));
 
 function usage(verb) {
@@ -347,7 +348,8 @@ export function parseCommand(argv) {
     parsed = parseArgs({ args: rest, options: { ...GLOBAL_OPTIONS, ...entry.options }, allowPositionals: true, strict: true });
   } catch (error) {
     const unknown = /Unknown option '([^']+)'/.exec(error.message)?.[1];
-    throw new ForgeError("USAGE", unknown ? `unknown flag ${unknown}` : error.message.split("\n")[0], [`forge ${verb} --help`]);
+    const hints = /argument is ambiguous/.test(error.message) ? ["Pass a value that starts with a dash as --body=<text>, or use --body-file <file>"] : [];
+    throw new ForgeError("USAGE", unknown ? `unknown flag ${unknown}` : error.message.split("\n")[0], [...hints, `forge ${verb} --help`]);
   }
   if (parsed.values.help) return { help: renderOutput([encode({ usage: usage(verb), summary: entry.summary })]) };
   const args = Object.fromEntries(Object.entries(parsed.values).filter(([k]) => !(k in GLOBAL_OPTIONS)).map(([k, v]) => [camel(k), v]));
@@ -369,15 +371,13 @@ export function parseCommand(argv) {
   }
   if (values.length) throw new ForgeError("USAGE", `unexpected argument: ${values[0]}`, [usage(verb)]);
   if (args.body !== undefined && args.bodyFile !== undefined) throw new ForgeError("USAGE", "give --body or --body-file, not both", [usage(verb)]);
-  const problem = entry.check?.(args);
-  if (problem) throw new ForgeError("USAGE", problem, [usage(verb)]);
   return { verb, args, output: { json: Boolean(parsed.values.json), full: Boolean(parsed.values.full) }, repo: parsed.values.repo };
 }
 
 export function withRepo(config, spec) {
   if (spec === undefined) return config;
   const parts = spec.split("/");
-  if (parts.length < 2 || parts.length > 3 || parts.some((p) => !p)) throw new ForgeError("USAGE", `--repo must be owner/name or host/owner/name, got ${spec}`);
+  if (parts.length < 2 || parts.length > 3 || parts.some((p) => !/^[\w.:-]+$/.test(p) || /^\.+$/.test(p))) throw new ForgeError("USAGE", `--repo must be owner/name or host/owner/name, got ${spec}`);
   const [owner, repo] = parts.slice(-2);
   return { ...config, host: parts.length === 3 ? parts[0].toLowerCase() : config.host, owner, repo };
 }
@@ -385,15 +385,19 @@ export function withRepo(config, spec) {
 export async function invoke(adapter, verb, args = {}) {
   const entry = VERBS[verb];
   if (!entry) throw new ForgeError("USAGE", `unknown verb: ${verb}`);
+  if (args.body !== undefined && !args.body.trim()) {
+    throw new ForgeError("USAGE", "refusing to write an empty body", ["Check that the read that produced the body succeeded, then pass the text again"]);
+  }
+  const blank = Object.keys(args).find((k) => typeof args[k] === "string" && !args[k].trim());
+  if (blank) throw new ForgeError("USAGE", `--${kebab(blank)} is empty`, [usage(verb)]);
+  const problem = entry.check?.(args);
+  if (problem) throw new ForgeError("USAGE", problem, [usage(verb)]);
   const missing = (entry.needs?.(args) ?? []).filter((c) => !adapter.capabilities[c]);
   if (missing.length) {
     throw new ForgeError("UNSUPPORTED", `${adapter.name} cannot ${verb}: no ${missing.join(", ")}`, missing.map((c) => FALLBACKS[c]));
   }
   const run = adapter[methodName(verb)];
   if (!run) throw new ForgeError("UNSUPPORTED", `${adapter.name} does not implement ${verb}`, entry.unimplemented ?? []);
-  if (args.body !== undefined && !args.body.trim()) {
-    throw new ForgeError("USAGE", "refusing to write an empty body", ["Check that the read that produced the body succeeded, then pass the text again"]);
-  }
   return run.call(adapter, args);
 }
 

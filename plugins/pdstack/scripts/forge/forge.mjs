@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -32,7 +32,7 @@ function home(config) {
         bin: `node ${bin}`,
         description: "Runs PR, issue, and repository operations on the forge that hosts this checkout",
         forge: { type: config.type, host: config.host, repo: config.owner ? `${config.owner}/${config.repo}` : "unknown (no origin remote)" },
-        capabilities: openForge(config).capabilities,
+        capabilities: ADAPTERS[config.type] ? openForge(config).capabilities : "none: no adapter for this forge yet",
       }),
     ],
     ["forge pr list", ...groups.map((g) => `forge ${g} --help`)],
@@ -66,7 +66,7 @@ async function main(argv) {
   return render(command.verb, await invoke(adapter, command.verb, args), args, command.output);
 }
 
-if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+if (process.argv[1] && pathToFileURL(realpathSync(resolve(process.argv[1]))).href === import.meta.url) {
   try {
     process.stdout.write(`${await main(process.argv.slice(2))}\n`);
   } catch (caught) {

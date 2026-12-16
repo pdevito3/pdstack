@@ -250,10 +250,20 @@ describe("forge CLI on GitHub", { skip }, () => {
   });
 
   test("pr merge on a PR already merged at that head succeeds without merging again", () => {
-    const { out, status, argv } = forge(["pr", "merge", "7", "--squash", "--head", HEAD.slice(0, 12)], [{ when: "^api graphql", stdout: prState("MERGED").stdout }]);
+    const { out, status, argv } = forge(["pr", "merge", "7", "--squash", "--head", HEAD], [{ when: "^api graphql", stdout: prState("MERGED").stdout }]);
     assert.equal(status, 0);
     assert.match(out, /already: true/);
     assert.ok(!argv.some((a) => a.startsWith("pr merge")));
+  });
+
+  test("pr merge on a PR already queued at that head does not queue it again, and a different head is refused", () => {
+    const queued = prState("OPEN", { isInMergeQueue: true }).stdout;
+    const again = forge(["pr", "merge", "7", "--squash", "--head", HEAD], [{ when: "^api graphql", stdout: queued }]);
+    assert.match(again.out, /status: queued[\s\S]*already: true/);
+    assert.ok(!again.argv.some((a) => a.startsWith("pr merge")));
+    const other = forge(["pr", "merge", "7", "--squash", "--head", STALE], [{ when: "^api graphql", stdout: queued }]);
+    assert.equal(other.status, 1);
+    assert.match(other.out, /code: HEAD_MOVED/);
   });
 
   test("pr merge reports a queued merge as queued, not merged", () => {
@@ -309,7 +319,10 @@ describe("forge CLI on GitHub", { skip }, () => {
 
   test("issue view and list replace gh issue view --json and gh issue list --json", () => {
     const issue = { number: 12, title: "Bug", state: "OPEN", author: { login: "o" }, labels: [{ name: "bug" }], body: "x".repeat(600), url: "https://u", comments: [{ id: "c1", author: { login: "a" }, createdAt: "t", body: "seen" }] };
-    const viewed = forge(["issue", "view", "12"], [{ when: "^issue view 12", stdout: issue }]);
+    const viewed = forge(["issue", "view", "12"], [
+      { when: "^issue view 12", stdout: issue },
+      { when: "issues/12/comments", stdout: [[{ id: 91, user: { login: "a" }, created_at: "t", body: "seen" }]] },
+    ]);
     assert.match(viewed.out, /comments: 1/);
     assert.match(viewed.out, /truncated, 600 chars total/);
     assert.match(viewed.out, /forge issue view 12 --comments/);
@@ -366,6 +379,14 @@ describe("forge CLI on GitHub", { skip }, () => {
     const { out, status } = forge(["pr", "view", "1"], [], { config: { forge: { type: "forgejo", host: "codeberg.org" } } });
     assert.equal(status, 1);
     assert.match(out, /error: "no forgejo adapter yet/);
+  });
+
+  test("forge run through a symlink still runs and prints", () => {
+    const link = join(root, "forge-link.mjs");
+    symlinkSync(CLI, link);
+    const result = spawnSync(process.execPath, [link, "pr", "--help"], { encoding: "utf8" });
+    assert.equal(result.status, 0);
+    assert.match(result.stdout, /pr view/);
   });
 
   test("forge with no arguments shows the resolved forge and where to go next", () => {

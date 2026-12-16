@@ -154,16 +154,19 @@ export function createGithubAdapter(config) {
     return { status: lower(pr.state), head: pr.headRefOid };
   }
 
+  const whoami = () => json(["api", "user"]).login;
+  const issueComments = (number) => pages(`issues/${number}/comments?per_page=100`, number).map(comment);
+
   function guardedMerge(number, args, auto) {
     const method = ["squash", "merge", "rebase"].find((m) => args[m]);
     const before = prState(number);
-    if (before.status === "merged") {
-      if (!before.head.startsWith(args.head) && !args.head.startsWith(before.head)) {
-        throw new ForgeError("HEAD_MOVED", `#${number} already merged at head ${before.head}, not ${args.head}`, [`forge pr view ${number}`]);
+    if (["merged", "queued", ...(auto ? ["auto"] : [])].includes(before.status)) {
+      if (before.head.toLowerCase() !== args.head.toLowerCase()) {
+        throw new ForgeError("HEAD_MOVED", `#${number} is already ${before.status} at head ${before.head}, not ${args.head}`, [`forge pr view ${number}`]);
       }
-      return { number, status: "merged", method, head: before.head, already: true };
+      return { number, status: before.status, method, head: before.head, already: true };
     }
-    gh(["pr", "merge", String(number), `--${method}`, "--match-head-commit", args.head, ...(auto ? ["--auto"] : []), ...(args.deleteBranch ? ["--delete-branch"] : [])], { number });
+    gh(["pr", "merge", String(number), `--${method}`, "--match-head-commit", args.head, ...(auto ? ["--auto"] : [])], { number });
     const after = prState(number);
     return { number, status: after.status, method, head: after.head, already: false };
   }
@@ -217,10 +220,8 @@ export function createGithubAdapter(config) {
     },
 
     prComments({ number, author }) {
-      const login = author === "@me" ? this.repoWhoami() : author;
-      return pages(`issues/${number}/comments?per_page=100`, number)
-        .map(comment)
-        .filter((c) => !login || c.author === login);
+      const login = author === "@me" ? whoami() : author;
+      return issueComments(number).filter((c) => !login || c.author === login);
     },
 
     prThreads({ number, unresolved }) {
@@ -288,7 +289,7 @@ export function createGithubAdapter(config) {
     },
 
     issueView({ number }) {
-      const i = json(["issue", "view", String(number), "--json", "number,title,state,author,labels,body,url,comments"], { number });
+      const i = json(["issue", "view", String(number), "--json", "number,title,state,author,labels,body,url"], { number });
       return {
         number: i.number,
         title: i.title,
@@ -297,7 +298,7 @@ export function createGithubAdapter(config) {
         labels: (i.labels ?? []).map((l) => l.name),
         body: i.body ?? "",
         url: i.url,
-        comments: (i.comments ?? []).map((c) => ({ id: c.id, author: c.author?.login ?? "", created: c.createdAt ?? "", body: c.body ?? "" })),
+        comments: issueComments(number),
       };
     },
 
@@ -350,8 +351,6 @@ export function createGithubAdapter(config) {
       return json(["api", repoPath]).default_branch;
     },
 
-    repoWhoami() {
-      return json(["api", "user"]).login;
-    },
+    repoWhoami: whoami,
   };
 }
