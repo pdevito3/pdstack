@@ -33,7 +33,7 @@ process.exit(reply.status ?? 0);
 
 const GIT = skip ? "" : execFileSync("which", ["git"], { encoding: "utf8" }).trim();
 let runs = 0;
-function forge(argv, rules = [], { stdin, remote = "https://github.com/acme/widgets.git", config, withGh = true } = {}) {
+function forge(argv, rules = [], { stdin, remote = "https://github.com/acme/widgets.git", upstream, config, withGh = true } = {}) {
   const dir = join(root, String(runs++));
   const bin = join(dir, "bin");
   const repo = join(dir, "repo");
@@ -42,6 +42,7 @@ function forge(argv, rules = [], { stdin, remote = "https://github.com/acme/widg
   mkdirSync(join(repo, ".agents"), { recursive: true });
   execFileSync("git", ["init", "-q", repo]);
   if (remote) execFileSync("git", ["-C", repo, "remote", "add", "origin", remote]);
+  if (upstream) execFileSync("git", ["-C", repo, "remote", "add", "upstream", upstream]);
   if (config) writeFileSync(join(repo, ".agents", "pdstack.json"), JSON.stringify(config));
   if (withGh) {
     writeFileSync(join(bin, "gh"), FAKE_GH);
@@ -100,7 +101,7 @@ describe("forge CLI on GitHub", { skip }, () => {
     assert.match(out, /checks: "2 passed, 0 failed, 1 pending, 3 total"/);
     assert.match(out, /mergeable: yes \(blocked\)/);
     assert.match(out, /forge pr merge 101 --squash --head <verified-head>/);
-    assert.equal(calls[0].repo, "acme/widgets");
+    assert.equal(calls[0].repo, "");
     assert.equal(calls[0].prompt, "1");
   });
 
@@ -130,7 +131,7 @@ describe("forge CLI on GitHub", { skip }, () => {
     const { out, argv } = forge(["pr", "list", "--author", "@me", "--state", "all", "--limit", "1000"], [
       { when: "^pr list", stdout: [{ number: 5, title: "x", state: "MERGED", isDraft: false, author: { login: "octo" }, headRefName: "feat/x", headRefOid: HEAD }] },
     ]);
-    assert.equal(argv[0], "pr list --state all --limit 1000 --json number,title,state,isDraft,author,headRefName,headRefOid --author @me");
+    assert.equal(argv[0], "pr list --state all --limit 1001 --json number,title,state,isDraft,author,headRefName,headRefOid --author @me");
     assert.match(out, /count: 1\nprs\[1\]\{number,state,head,title\}:\n {2}5,merged,feat\/x,x/);
   });
 
@@ -185,7 +186,7 @@ describe("forge CLI on GitHub", { skip }, () => {
         { id: 2, user: { login: "me" }, created_at: "2026-12-02T00:00:00Z", body: "review-gate: passed abc\npasses: deslop" },
       ]] },
     ]);
-    assert.ok(argv.includes("api --paginate --slurp repos/acme/widgets/issues/7/comments?per_page=100"));
+    assert.ok(argv.includes("api --paginate --slurp repos/{owner}/{repo}/issues/7/comments?per_page=100"));
     assert.match(out, /count: 1\ncomments\[1\]\{id,author,created,body\}:\n {2}2,me,/);
     assert.doesNotMatch(out, /noise/);
   });
@@ -195,7 +196,7 @@ describe("forge CLI on GitHub", { skip }, () => {
     const page = { data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: false }, nodes: [thread("T1", false), thread("T2", true)] } } } } };
     const listed = forge(["pr", "threads", "7", "--unresolved"], [{ when: "^api graphql --paginate", stdout: [page] }]);
     assert.match(listed.out, /count: 1\nunresolved: 1\nthreads\[1\]\{id,resolved,path,line,author,comments,body\}:\n {2}T1,false,a.js,3,rev,2,fix this/);
-    assert.ok(listed.calls[0].args.includes("owner=acme") && listed.calls[0].args.includes("number=7"));
+    assert.ok(listed.calls[0].args.includes("owner={owner}") && listed.calls[0].args.includes("name={repo}") && listed.calls[0].args.includes("number=7"));
 
     const replied = forge(["pr", "reply", "7", "T1", "--body", "fixed in abc", "--resolve"], [
       { when: "addPullRequestReviewThreadReply", stdout: { data: { addPullRequestReviewThreadReply: { comment: { url: "https://u" } } } } },
@@ -217,7 +218,7 @@ describe("forge CLI on GitHub", { skip }, () => {
 
     const logged = forge(["pr", "checks", "7", "--logs"], [
       { when: "^pr checks", status: 1, stdout: checks },
-      { when: "^api repos/acme/widgets/actions/jobs/12/logs$", stdout: "2026-12-16T16:49:35.1Z line one\n2026-12-16T16:49:35.2Z AssertionError: boom\n2026-12-16T16:49:35.3Z ##[error]Process completed with exit code 1.\n2026-12-16T16:49:36.0Z Post job cleanup.\n" },
+      { when: "^api repos/\\{owner\\}/\\{repo\\}/actions/jobs/12/logs$", stdout: "2026-12-16T16:49:35.1Z line one\n2026-12-16T16:49:35.2Z AssertionError: boom\n2026-12-16T16:49:35.3Z ##[error]Process completed with exit code 1.\n2026-12-16T16:49:36.0Z Post job cleanup.\n" },
     ]);
     assert.match(logged.out, /log: test\nline one\nAssertionError: boom\n##\[error\]Process completed with exit code 1\.$/m);
     assert.doesNotMatch(logged.out, /Post job cleanup/);
@@ -333,7 +334,7 @@ describe("forge CLI on GitHub", { skip }, () => {
     assert.match(viewed.out, /comments: 1/);
     assert.match(viewed.out, /truncated, 600 chars total/);
     assert.match(viewed.out, /forge issue view 12 --comments/);
-    const listed = forge(["issue", "list", "--label", "wayfinder:map"], [{ when: "^issue list --state open --limit 30 --json number,title,state,labels --label wayfinder:map$", stdout: [issue] }]);
+    const listed = forge(["issue", "list", "--label", "wayfinder:map"], [{ when: "^issue list --state open --limit 31 --json number,title,state,labels --label wayfinder:map$", stdout: [issue] }]);
     assert.match(listed.out, /issues\[1\]\{number,state,labels,title\}:\n {2}12,open,bug,Bug/);
   });
 
@@ -341,8 +342,8 @@ describe("forge CLI on GitHub", { skip }, () => {
     const blockers = [[{ number: 3, state: "open", title: "Blocker" }]];
     const added = forge(["issue", "depend", "12", "--blocked-by", "4"], [
       { when: "dependencies/blocked_by\\?", replies: [{ stdout: blockers }, { stdout: [[...blockers[0], { number: 4, state: "open", title: "New" }]] }] },
-      { when: "^api repos/acme/widgets/issues/4$", stdout: { id: 444 } },
-      { when: "^api --method POST repos/acme/widgets/issues/12/dependencies/blocked_by -F issue_id=444$", stdout: {} },
+      { when: "^api repos/\\{owner\\}/\\{repo\\}/issues/4$", stdout: { id: 444 } },
+      { when: "^api --method POST repos/\\{owner\\}/\\{repo\\}/issues/12/dependencies/blocked_by -F issue_id=444$", stdout: {} },
     ]);
     assert.equal(added.status, 0, added.out);
     assert.match(added.out, /blockedBy: 2/);
@@ -353,21 +354,90 @@ describe("forge CLI on GitHub", { skip }, () => {
   test("issue sub replaces the sub_issues REST calls in wayfinder", () => {
     const { out, argv } = forge(["issue", "sub", "12", "--add", "5"], [
       { when: "sub_issues\\?", replies: [{ stdout: [[]] }, { stdout: [[{ number: 5, state: "open", title: "Child" }]] }] },
-      { when: "^api repos/acme/widgets/issues/5$", stdout: { id: 555 } },
+      { when: "^api repos/\\{owner\\}/\\{repo\\}/issues/5$", stdout: { id: 555 } },
       { when: "--method POST", stdout: {} },
     ]);
-    assert.ok(argv.includes("api --method POST repos/acme/widgets/issues/12/sub_issues -F sub_issue_id=555"));
+    assert.ok(argv.includes("api --method POST repos/{owner}/{repo}/issues/12/sub_issues -F sub_issue_id=555"));
     assert.match(out, /subIssues\[1\]\{number,state,title\}:\n {2}5,open,Child/);
   });
 
   test("repo default-branch and whoami replace gh repo view and gh api user", () => {
-    assert.match(forge(["repo", "default-branch"], [{ when: "^api repos/acme/widgets$", stdout: { default_branch: "trunk" } }]).out, /defaultBranch: trunk/);
+    assert.match(forge(["repo", "default-branch"], [{ when: "^api repos/\\{owner\\}/\\{repo\\}$", stdout: { default_branch: "trunk" } }]).out, /defaultBranch: trunk/);
     assert.match(forge(["repo", "whoami"], [{ when: "^api user$", stdout: { login: "me" } }]).out, /login: me/);
   });
 
   test("--repo points every call at another repository", () => {
     const { calls } = forge(["pr", "view", "1", "--repo", "other/thing"], [{ when: "^pr view", stdout: PR }]);
     assert.equal(calls[0].repo, "other/thing");
+  });
+
+  test("in a fork checkout gh picks the repository, so forge reaches the same PR as gh pr view", () => {
+    const fork = { remote: "https://github.com/me/widgets.git", upstream: "https://github.com/acme/widgets.git" };
+    const viewed = forge(["pr", "view"], [{ when: "^pr view --json", stdout: PR }], fork);
+    assert.equal(viewed.status, 0, viewed.out);
+    assert.equal(viewed.calls[0].repo, "");
+    const listed = forge(["pr", "list", "--head", "feat/widgets"], [{ when: "^pr list", stdout: [] }], fork);
+    assert.equal(listed.calls[0].repo, "");
+    const depended = forge(["issue", "depend", "12"], [{ when: "dependencies/blocked_by", stdout: [[]] }], fork);
+    assert.deepEqual(depended.argv, ["api --paginate --slurp repos/{owner}/{repo}/issues/12/dependencies/blocked_by?per_page=100"]);
+    assert.equal(depended.calls[0].repo, "");
+  });
+
+  test("pr list and issue list ask for one more than the limit, and say when more exist", () => {
+    const row = (number) => ({ number, title: "t", state: "OPEN", isDraft: false, author: { login: "o" }, headRefName: "b", headRefOid: HEAD, labels: [] });
+    const capped = forge(["pr", "list", "--limit", "2"], [{ when: "^pr list --state open --limit 3 ", stdout: [row(1), row(2), row(3)] }]);
+    assert.match(capped.out, /^count: "2 \(limit reached, more exist\)"\nprs\[2\]/);
+    assert.match(capped.out, /forge pr list --limit 4/);
+    const json = JSON.parse(forge(["pr", "list", "--limit", "2", "--json"], [{ when: "^pr list", stdout: [row(1), row(2), row(3)] }]).out);
+    assert.deepEqual([json.prs.length, json.more], [2, true]);
+    const exact = forge(["pr", "list", "--limit", "2"], [{ when: "^pr list", stdout: [row(1), row(2)] }]);
+    assert.match(exact.out, /^count: 2\n/);
+    assert.doesNotMatch(exact.out, /more exist/);
+    const issues = forge(["issue", "list"], [{ when: "^issue list --state open --limit 31 ", stdout: Array.from({ length: 31 }, (_, i) => row(i + 1)) }]);
+    assert.match(issues.out, /^count: "30 \(limit reached, more exist\)"/);
+    assert.match(issues.out, /forge issue list --limit 60/);
+  });
+
+  test("every list verb prints --json as one object that names its array", () => {
+    const thread = { id: "T1", isResolved: false, path: "a.js", line: 3, originalLine: 3, comments: { totalCount: 1, nodes: [{ author: { login: "r" }, body: "b" }] } };
+    const cases = [
+      [["pr", "list"], [{ when: "^pr list", stdout: [] }], "prs"],
+      [["issue", "list"], [{ when: "^issue list", stdout: [] }], "issues"],
+      [["pr", "comments", "7"], [{ when: "comments", stdout: [[]] }], "comments"],
+      [["pr", "threads", "7"], [{ when: "^api graphql", stdout: [{ data: { repository: { pullRequest: { reviewThreads: { nodes: [thread] } } } } }] }], "threads"],
+      [["pr", "checks", "7"], [{ when: "^pr checks", stdout: [] }], "checks"],
+      [["issue", "depend", "7"], [{ when: "blocked_by", stdout: [[]] }], "blockers"],
+      [["issue", "sub", "7"], [{ when: "sub_issues", stdout: [[]] }], "subIssues"],
+    ];
+    for (const [argv, rules, field] of cases) {
+      const { out, status } = forge([...argv, "--json"], rules);
+      assert.equal(status, 0, out);
+      const data = JSON.parse(out);
+      assert.ok(!Array.isArray(data) && Array.isArray(data[field]), `${argv.join(" ")} --json: ${out}`);
+    }
+  });
+
+  test("errors gh gives without a next step get one", () => {
+    const missing = forge(["pr", "view"], [{ when: "^pr view", status: 1, stderr: 'no pull requests found for branch "feat/x"' }]);
+    assert.equal(missing.status, 1);
+    assert.match(missing.out, /code: NOT_FOUND\nhelp\[2\]:\n {2}forge pr list --state all\n {2}Pass --repo <owner\/name>/);
+    const thread = forge(["pr", "reply", "7", "PRRT_bogus", "--body", "x"], [{ when: "^api graphql", status: 1, stderr: "gh: Could not resolve to a node with the global id of 'PRRT_bogus'" }]);
+    assert.match(thread.out, /error: review thread PRRT_bogus does not exist\ncode: NOT_FOUND\nhelp\[2\]:\n {2}forge pr threads 7/);
+    const detached = forge(["pr", "view"], [{ when: "^pr view", status: 1, stderr: "could not determine current branch: failed to run git: not on any branch" }]);
+    assert.equal(detached.status, 2);
+    assert.match(detached.out, /error: "HEAD is not on a branch, so there is no branch to find the PR by"\ncode: USAGE\nhelp\[2\]:\n {2}Pass the PR number, as in forge pr view <number>/);
+  });
+
+  test("with --json an error prints as one JSON object, with the same exit code", () => {
+    const auth = forge(["pr", "view", "1", "--json"], [{ when: ".", status: 4, stderr: "please run:  gh auth login" }]);
+    assert.equal(auth.status, 1);
+    assert.deepEqual(JSON.parse(auth.out), { error: "gh is not signed in", code: "AUTH", help: ["Run gh auth login"] });
+    const usage = forge(["pr", "merge", "1", "--squash", "--json"]);
+    assert.equal(usage.status, 2);
+    assert.equal(JSON.parse(usage.out).error, "--head is required");
+    const flag = forge(["pr", "view", "--bogus", "--json"]);
+    assert.equal(flag.status, 2);
+    assert.equal(JSON.parse(flag.out).code, "USAGE");
   });
 
   test("gh errors become one definitive error line with a next step", () => {
@@ -399,7 +469,7 @@ describe("forge CLI on GitHub", { skip }, () => {
   test("forge with no arguments shows the resolved forge and where to go next", () => {
     const { out, status } = forge([]);
     assert.equal(status, 0);
-    assert.match(out, /type: github\n {2}host: github.com\n {2}repo: acme\/widgets/);
+    assert.match(out, /type: github\n {2}host: github.com\n {2}origin: acme\/widgets\n {2}repo: picked by the forge CLI/);
     assert.match(out, /help\[\d\]:\n {2}forge pr list/);
   });
 });

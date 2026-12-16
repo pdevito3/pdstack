@@ -31,7 +31,12 @@ function home(config) {
       encode({
         bin: `node ${bin}`,
         description: "Runs PR, issue, and repository operations on the forge that hosts this checkout",
-        forge: { type: config.type, host: config.host, repo: config.owner ? `${config.owner}/${config.repo}` : "unknown (no origin remote)" },
+        forge: {
+          type: config.type,
+          host: config.host,
+          origin: config.owner ? `${config.owner}/${config.repo}` : "none",
+          repo: "picked by the forge CLI from gh repo set-default and the remotes; --repo pins one",
+        },
         capabilities: ADAPTERS[config.type] ? openForge(config).capabilities : "none: no adapter for this forge yet",
       }),
     ],
@@ -72,7 +77,7 @@ if (process.argv[1] && pathToFileURL(realpathSync(resolve(process.argv[1]))).hre
     process.stdout.write(`${await main(process.argv.slice(2))}\n`);
   } catch (caught) {
     const error = caught instanceof ForgeError ? caught : new ForgeError("INTERNAL", caught.message);
-    process.stdout.write(`${renderError(error)}\n`);
+    process.stdout.write(`${renderError(error, { json: process.argv.includes("--json") })}\n`);
     process.exitCode = exitCodeFor(error);
   }
 }

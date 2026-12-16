@@ -1,7 +1,7 @@
 // The stderr patterns and the check buckets follow gh-axi (MIT, (c) 2026 Kun
 // Chen, src/errors.ts and src/commands/pr.ts). See NOTICE.md.
 import { spawnSync } from "node:child_process";
-import { ForgeError } from "../core.mjs";
+import { ForgeError, validate } from "../core.mjs";
 
 const CAPABILITIES = {
   threadReply: true,
@@ -17,6 +17,10 @@ const STDERR_PATTERNS = [
   [/Could not resolve to an? .+? with the number of (\d+)/, "NOT_FOUND", (m) => `#${m[1]} does not exist in this repository`],
   [/(?:issue|pull request) (\d+) not found|no pull requests? found/i, "NOT_FOUND", (m, line) => line],
   [/none of the git remotes configured for this repository point to a known GitHub host/i, "USAGE", () => "cannot tell which repository to use from this checkout's git remotes", () => ["Pass --repo <owner/name>"]],
+  [/No default remote repository has been set/i, "USAGE", () => "this checkout has several remotes and gh has no default among them", () => ["Run gh repo set-default <owner/name>", "Or pass --repo <owner/name>"]],
+  [/not a git repository|unable to expand placeholder/i, "USAGE", () => "not in a git checkout, so there is no repository to act on", () => ["Run forge inside the repository's checkout", "Or pass --repo <owner/name>"]],
+  [/could not determine current branch|not on any branch/i, "USAGE", () => "HEAD is not on a branch, so there is no branch to find the PR by", () => ["Pass the PR number, as in forge pr view <number>", "Or check out the PR's branch"]],
+  [/Could not resolve to a node with the global id of '([^']+)'/, "NOT_FOUND", (m) => `review thread ${m[1]} does not exist`, (m, n) => [`forge pr threads ${n}`, "Pass a thread id from its id column"]],
   [/Head branch was modified/i, "HEAD_MOVED", () => "the PR head is no longer the SHA you passed with --head, so the forge refused the merge", (m, n) => [`forge pr view ${n}`, "Verify the new head, then merge with --head <new-sha>"]],
   [/gh auth login|HTTP 401/, "AUTH", () => "gh is not signed in", () => ["Run gh auth login"]],
   [/missing required scopes? \[?([^\]\n]+)/i, "FORBIDDEN", (m) => `the gh token lacks scope ${m[1]}`, (m) => [`Run gh auth refresh -s ${m[1]}`]],
@@ -105,6 +109,11 @@ const lastLine = (text) => text.trim().split("\n").at(-1) ?? "";
 const comment = (c) => ({ id: c.id, author: c.user?.login ?? "", created: c.created_at ?? "", body: c.body ?? "" });
 const issueRef = (i) => ({ number: i.number, state: lower(i.state), title: i.title ?? "" });
 
+// gh fills {owner} and {repo} from GH_REPO, else gh repo set-default, else the
+// checkout's remotes, so a fork checkout reaches the same repository as gh pr view.
+const repoPath = "repos/{owner}/{repo}";
+const repoFields = ["-F", "owner={owner}", "-F", "name={repo}"];
+
 const THREADS_QUERY = `query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
   repository(owner: $owner, name: $name) { pullRequest(number: $number) {
     reviewThreads(first: 100, after: $endCursor) {
@@ -123,10 +132,8 @@ const RESOLVE_MUTATION = `mutation($thread: ID!) { resolveReviewThread(input: { 
  */
 export function createGithubAdapter(config) {
   const env = { ...process.env, GH_PROMPT_DISABLED: "1", GH_HOST: config.host };
-  if (config.owner) env.GH_REPO = config.host === "github.com" ? `${config.owner}/${config.repo}` : `${config.host}/${config.owner}/${config.repo}`;
-
-  const repoPath = config.owner ? `repos/${config.owner}/${config.repo}` : "repos/{owner}/{repo}";
-  const repoFields = config.owner ? ["-f", `owner=${config.owner}`, "-f", `name=${config.repo}`] : ["-F", "owner={owner}", "-F", "name={repo}"];
+  const { pinned } = config;
+  if (pinned) env.GH_REPO = config.host === "github.com" ? `${pinned.owner}/${pinned.repo}` : `${config.host}/${pinned.owner}/${pinned.repo}`;
 
   function spawn(args, input) {
     const result = spawnSync("gh", args, { env, input, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
@@ -158,6 +165,7 @@ export function createGithubAdapter(config) {
   const issueComments = (number) => pages(`issues/${number}/comments?per_page=100`, number).map(comment);
 
   function guardedMerge(number, args, auto) {
+    validate(auto ? "pr auto" : "pr merge", { number, ...args });
     const method = ["squash", "merge", "rebase"].find((m) => args[m]);
     const before = prState(number);
     if (["merged", "queued", ...(auto ? ["auto"] : [])].includes(before.status)) {
@@ -179,14 +187,16 @@ export function createGithubAdapter(config) {
       return pullRequest(json(["pr", "view", ...(number ? [String(number)] : []), "--json", PR_FIELDS], { number }));
     },
 
-    prList({ state = "open", author, head, limit = "30" }) {
-      const args = ["pr", "list", "--state", state, "--limit", String(limit), "--json", LIST_FIELDS];
+    prList({ state = "open", author, head, limit = 30 }) {
+      const max = Number(limit);
+      const args = ["pr", "list", "--state", state, "--limit", String(max + 1), "--json", LIST_FIELDS];
       if (author) args.push("--author", author);
       if (head) args.push("--head", head);
-      return json(args).map((pr) => {
+      const prs = json(args).map((pr) => {
         const { number, title, state: s, draft, author: a, head: h } = pullRequest(pr);
         return { number, title, state: s, draft, author: a, head: h };
       });
+      return { prs: prs.slice(0, max), more: prs.length > max };
     },
 
     prCreate({ title, body, base, head, draft }) {
@@ -221,11 +231,11 @@ export function createGithubAdapter(config) {
 
     prComments({ number, author }) {
       const login = author === "@me" ? whoami() : author;
-      return issueComments(number).filter((c) => !login || c.author === login);
+      return { comments: issueComments(number).filter((c) => !login || c.author === login) };
     },
 
     prThreads({ number, unresolved }) {
-      return graphql(THREADS_QUERY, [...repoFields, "-F", `number=${number}`], { number, paginate: true })
+      const threads = graphql(THREADS_QUERY, [...repoFields, "-F", `number=${number}`], { number, paginate: true })
         .flatMap((page) => page.data.repository.pullRequest.reviewThreads.nodes)
         .map((t) => ({
           id: t.id,
@@ -237,6 +247,7 @@ export function createGithubAdapter(config) {
           body: t.comments.nodes[0]?.body ?? "",
         }))
         .filter((t) => !unresolved || !t.resolved);
+      return { threads };
     },
 
     prReply({ number, thread, body, resolve }) {
@@ -302,10 +313,12 @@ export function createGithubAdapter(config) {
       };
     },
 
-    issueList({ state = "open", label = [], limit = "30" }) {
-      const args = ["issue", "list", "--state", state, "--limit", String(limit), "--json", "number,title,state,labels"];
+    issueList({ state = "open", label = [], limit = 30 }) {
+      const max = Number(limit);
+      const args = ["issue", "list", "--state", state, "--limit", String(max + 1), "--json", "number,title,state,labels"];
       for (const l of label) args.push("--label", l);
-      return json(args).map((i) => ({ ...issueRef(i), labels: (i.labels ?? []).map((l) => l.name) }));
+      const issues = json(args).map((i) => ({ ...issueRef(i), labels: (i.labels ?? []).map((l) => l.name) }));
+      return { issues: issues.slice(0, max), more: issues.length > max };
     },
 
     issueComment({ number, body }) {
@@ -335,7 +348,7 @@ export function createGithubAdapter(config) {
       if (blockedBy && !current().some((i) => i.number === Number(blockedBy))) {
         gh(["api", "--method", "POST", `${repoPath}/${path}`, "-F", `issue_id=${issueId(blockedBy)}`], { number });
       }
-      return current();
+      return { blockers: current() };
     },
 
     issueSub({ number, add }) {
@@ -344,7 +357,7 @@ export function createGithubAdapter(config) {
       if (add && !current().some((i) => i.number === Number(add))) {
         gh(["api", "--method", "POST", `${repoPath}/${path}`, "-F", `sub_issue_id=${issueId(add)}`], { number });
       }
-      return current();
+      return { subIssues: current() };
     },
 
     repoDefaultBranch() {

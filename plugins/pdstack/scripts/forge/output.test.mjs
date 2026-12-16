@@ -43,3 +43,8 @@ test("renderError prints error, code, and help lines", () => {
   const error = Object.assign(new Error("gh is not signed in"), { code: "AUTH", hints: ["Run gh auth login"] });
   assert.equal(renderError(error), 'error: gh is not signed in\ncode: AUTH\nhelp[1]:\n  Run gh auth login');
 });
+
+test("renderError with json prints error, code, and help as one JSON object", () => {
+  const error = Object.assign(new Error("gh is not signed in"), { code: "AUTH", hints: ["Run gh auth login"] });
+  assert.deepEqual(JSON.parse(renderError(error, { json: true })), { error: "gh is not signed in", code: "AUTH", help: ["Run gh auth login"] });
+});

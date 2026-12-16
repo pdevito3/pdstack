@@ -3,7 +3,7 @@ import { encode, renderLines, renderOutput, truncate } from "./output.mjs";
 
 /**
  * @typedef {"github" | "forgejo"} ForgeType
- * @typedef {{ type: ForgeType, host: string, owner?: string, repo?: string }} ForgeConfig
+ * @typedef {{ type: ForgeType, host: string, owner?: string, repo?: string, pinned?: { owner: string, repo: string } }} ForgeConfig
  * @typedef {"threadReply" | "threadResolve" | "autoMergeHeadGuard" | "artifacts" | "subIssues" | "ciLogs"} Capability
  * @typedef {Record<Capability, boolean>} Capabilities
  * @typedef {"pass" | "fail" | "pending" | "skip" | "cancel"} CheckBucket
@@ -42,6 +42,8 @@ const flag = { type: "boolean" };
 const list = { type: "string", multiple: true };
 const body = { body: text, "body-file": text };
 const methods = { squash: flag, merge: flag, rebase: flag };
+const BODY = Object.keys(body);
+const METHOD = Object.keys(methods);
 
 const GLOBAL_OPTIONS = { json: flag, full: flag, help: flag, repo: text };
 
@@ -69,14 +71,11 @@ export function summarizeChecks(checks) {
 
 const oneLine = (value, full) => (full ? value : truncate(value.replace(/\s+/g, " ").trim(), ROW_BODY_LIMIT));
 
-function mergeMethod(args) {
-  const chosen = Object.keys(methods).filter((m) => args[m]);
-  if (chosen.length !== 1) return "choose exactly one of --squash, --merge, or --rebase";
-  if (!args.head) return "--head <sha> is required: name the head you verified, and the forge refuses a merge once the head moves";
-  if (!SHA.test(args.head)) return `--head must be the full 40-character commit SHA, got ${args.head}`;
-}
+const fullSha = (args) => (SHA.test(args.head) ? undefined : `--head must be the full 40-character commit SHA, got ${args.head}`);
 
-const needsBody = (args) => (args.body === undefined ? "--body or --body-file is required" : undefined);
+const moreHint = (shown, command) => `More exist past ${shown}: repeat with a larger --limit, for example ${command} --limit ${shown * 2}`;
+
+const listCount = (items, more) => (more ? `${items.length} (limit reached, more exist)` : items.length);
 
 export const VERBS = {
   "pr view": {
@@ -112,19 +111,20 @@ export const VERBS = {
       if (args.state && !["open", "closed", "merged", "all"].includes(args.state)) return "--state must be open, closed, merged, or all";
       if (args.limit && !/^[1-9]\d*$/.test(args.limit)) return "--limit must be a positive integer";
     },
-    render(prs, { full }) {
+    render({ prs, more }, { full }) {
       const rows = prs.map((pr) =>
         full
           ? { number: pr.number, state: pr.draft && pr.state === "open" ? "draft" : pr.state, head: pr.head.ref, sha: pr.head.sha, author: pr.author, title: pr.title }
           : { number: pr.number, state: pr.draft && pr.state === "open" ? "draft" : pr.state, head: pr.head.ref, title: pr.title },
       );
-      return { blocks: [encode({ count: prs.length, prs: rows })], hints: prs.length ? ["forge pr view <number>"] : ["forge pr list --state all"] };
+      const hints = more ? [moreHint(prs.length, "forge pr list"), "forge pr view <number>"] : prs.length ? ["forge pr view <number>"] : ["forge pr list --state all"];
+      return { blocks: [encode({ count: listCount(prs, more), prs: rows })], hints };
     },
   },
   "pr create": {
     summary: "open a PR, or return the open PR for the same head and base",
     options: { title: text, ...body, base: text, head: text, draft: flag },
-    check: (args) => (!args.title ? "--title is required" : needsBody(args)),
+    required: [["title"], BODY],
     render: (pr) => ({ blocks: [encode({ pr })], hints: [`forge pr view ${pr.number}`] }),
   },
   "pr edit": {
@@ -143,14 +143,14 @@ export const VERBS = {
     summary: "post a comment on a PR",
     positionals: [num("number")],
     options: { ...body },
-    check: needsBody,
+    required: [BODY],
     render: (comment, { number }) => ({ blocks: [encode({ comment })], hints: [`forge pr comments ${number}`] }),
   },
   "pr comments": {
     summary: "a PR's conversation comments, oldest first",
     positionals: [num("number")],
     options: { author: text },
-    render(comments, { number, full }) {
+    render({ comments }, { number, full }) {
       const rows = comments.map((c) => ({ id: c.id, author: c.author, created: c.created, body: oneLine(c.body, full) }));
       return { blocks: [encode({ count: comments.length, comments: rows })], hints: [`forge pr comment ${number} --body-file <file>`] };
     },
@@ -159,7 +159,7 @@ export const VERBS = {
     summary: "a PR's review threads, with path, line, and first comment",
     positionals: [num("number")],
     options: { unresolved: flag },
-    render(threads, { number, full }) {
+    render({ threads }, { number, full }) {
       const rows = threads.map((t) => ({ id: t.id, resolved: t.resolved, path: t.path, line: t.line, author: t.author, comments: t.comments, body: oneLine(t.body, full) }));
       const open = threads.filter((t) => !t.resolved).length;
       return { blocks: [encode({ count: threads.length, unresolved: open, threads: rows })], hints: open ? [`forge pr reply ${number} <thread-id> --body-file <file> [--resolve]`] : [] };
@@ -170,7 +170,7 @@ export const VERBS = {
     positionals: [num("number"), str("thread")],
     options: { ...body, resolve: flag },
     needs: (args) => (args.resolve ? ["threadReply", "threadResolve"] : ["threadReply"]),
-    check: needsBody,
+    required: [BODY],
     render: (reply, { number }) => ({ blocks: [encode({ reply })], hints: [`forge pr threads ${number} --unresolved`] }),
   },
   "pr checks": {
@@ -195,7 +195,8 @@ export const VERBS = {
     summary: "merge a PR now, only if its head is still the SHA you verified",
     positionals: [num("number")],
     options: { ...methods, head: text },
-    check: mergeMethod,
+    required: [METHOD, ["head"]],
+    check: fullSha,
     render: (merge, { number }) => ({ blocks: [encode({ merge })], hints: merge.status === "merged" ? [] : [`forge pr view ${number}`] }),
   },
   "pr auto": {
@@ -203,7 +204,8 @@ export const VERBS = {
     positionals: [num("number")],
     options: { ...methods, head: text },
     needs: () => ["autoMergeHeadGuard"],
-    check: mergeMethod,
+    required: [METHOD, ["head"]],
+    check: fullSha,
     render: (auto, { number }) => ({ blocks: [encode({ auto })], hints: [`forge pr cancel-auto ${number}`] }),
   },
   "pr cancel-auto": {
@@ -242,7 +244,7 @@ export const VERBS = {
   "issue create": {
     summary: "open an issue",
     options: { title: text, ...body, label: list },
-    check: (args) => (!args.title ? "--title is required" : needsBody(args)),
+    required: [["title"], BODY],
     render: (issue) => ({ blocks: [encode({ issue })], hints: [`forge issue view ${issue.number}`] }),
   },
   "issue view": {
@@ -263,16 +265,16 @@ export const VERBS = {
       if (args.state && !["open", "closed", "all"].includes(args.state)) return "--state must be open, closed, or all";
       if (args.limit && !/^[1-9]\d*$/.test(args.limit)) return "--limit must be a positive integer";
     },
-    render: (issues) => ({
-      blocks: [encode({ count: issues.length, issues: issues.map((i) => ({ number: i.number, state: i.state, labels: i.labels.join(" "), title: i.title })) })],
-      hints: issues.length ? ["forge issue view <number>"] : ["forge issue list --state all"],
+    render: ({ issues, more }) => ({
+      blocks: [encode({ count: listCount(issues, more), issues: issues.map((i) => ({ number: i.number, state: i.state, labels: i.labels.join(" "), title: i.title })) })],
+      hints: more ? [moreHint(issues.length, "forge issue list"), "forge issue view <number>"] : issues.length ? ["forge issue view <number>"] : ["forge issue list --state all"],
     }),
   },
   "issue comment": {
     summary: "post a comment on an issue",
     positionals: [num("number")],
     options: { ...body },
-    check: needsBody,
+    required: [BODY],
     render: (comment, { number }) => ({ blocks: [encode({ comment })], hints: [`forge issue view ${number} --comments`] }),
   },
   "issue edit": {
@@ -296,7 +298,7 @@ export const VERBS = {
     positionals: [num("number")],
     options: { "blocked-by": text },
     check: (args) => (args.blockedBy && !/^[1-9]\d*$/.test(args.blockedBy) ? "--blocked-by must be an issue number" : undefined),
-    render: (blockers, { number }) => ({
+    render: ({ blockers }, { number }) => ({
       blocks: [encode({ number, blockedBy: blockers.length, blockers })],
       hints: [`forge issue depend ${number} --blocked-by <number>`],
     }),
@@ -307,7 +309,7 @@ export const VERBS = {
     options: { add: text },
     needs: () => ["subIssues"],
     check: (args) => (args.add && !/^[1-9]\d*$/.test(args.add) ? "--add must be an issue number" : undefined),
-    render: (subs, { number }) => ({ blocks: [encode({ number, count: subs.length, subIssues: subs })], hints: [`forge issue sub ${number} --add <number>`] }),
+    render: ({ subIssues }, { number }) => ({ blocks: [encode({ number, count: subIssues.length, subIssues })], hints: [`forge issue sub ${number} --add <number>`] }),
   },
   "repo default-branch": {
     summary: "the repository's default branch",
@@ -334,8 +336,17 @@ export const methodName = (verb) => camel(verb.replace(" ", "-"));
 function usage(verb) {
   const entry = VERBS[verb];
   const positionals = (entry.positionals ?? []).map((p) => (p.variadic ? `<${p.name}>...` : p.optional ? `[<${p.name}>]` : `<${p.name}>`));
-  const options = Object.entries(entry.options ?? {}).map(([name, spec]) => (spec.type === "boolean" ? `[--${name}]` : `[--${name} <value>]`));
-  return ["forge", verb, ...positionals, ...options, "[--full] [--json] [--repo <owner/name>]"].join(" ");
+  const option = (name) => (entry.options[name].type === "boolean" ? `--${name}` : `--${name} <value>`);
+  const required = (entry.required ?? []).map((group) => (group.length === 1 ? option(group[0]) : `(${group.map(option).join(" | ")})`));
+  const optional = Object.keys(entry.options ?? {}).filter((name) => !entry.required?.flat().includes(name)).map((name) => `[${option(name)}]`);
+  return ["forge", verb, ...positionals, ...required, ...optional, "[--full] [--json] [--repo <owner/name>]"].join(" ");
+}
+
+function requiredProblem(group, args) {
+  const given = group.filter((name) => args[camel(name)] !== undefined && args[camel(name)] !== false).length;
+  if (given === 1) return undefined;
+  if (group.length === 1) return `--${group[0]} is required`;
+  return `give exactly one of ${group.map((name) => `--${name}`).join(", ")}`;
 }
 
 function groupHelp(group) {
@@ -343,12 +354,13 @@ function groupHelp(group) {
   return renderOutput([encode({ usage: `forge ${group} <verb> [args]`, verbs: verbs.map((v) => ({ verb: v, summary: VERBS[v].summary })) })], [`forge ${verbs[0]} --help`]);
 }
 
+const ERRORS = "printed on stdout as error, code, and help lines, or as JSON {error, code, help} with --json; exit 2 for a usage error, else 1";
 const GROUPS = [...new Set(Object.keys(VERBS).map((v) => v.split(" ")[0]))];
 const EXAMPLES = ["forge pr view 42", "forge pr checks 42 --logs", "forge pr merge 42 --squash --head <40-char sha>", "forge issue create --title \"Fix login\" --body-file notes.md"];
 
 export function rootHelp() {
   return renderOutput(
-    [encode({ usage: "forge <group> <verb> [args] [--full] [--json] [--repo <owner/name>]", groups: GROUPS.map((g) => ({ group: g, verbs: Object.keys(VERBS).filter((v) => v.startsWith(`${g} `)).length })) }), renderLines("examples", EXAMPLES)],
+    [encode({ usage: "forge <group> <verb> [args] [--full] [--json] [--repo <owner/name>]", errors: ERRORS, groups: GROUPS.map((g) => ({ group: g, verbs: Object.keys(VERBS).filter((v) => v.startsWith(`${g} `)).length })) }), renderLines("examples", EXAMPLES)],
     GROUPS.map((g) => `forge ${g} --help`),
   );
 }
@@ -388,10 +400,10 @@ export function withRepo(config, spec) {
   const parts = spec.split("/");
   if (parts.length < 2 || parts.length > 3 || parts.some((p) => !/^[\w.:-]+$/.test(p) || /^\.+$/.test(p))) throw new ForgeError("USAGE", `--repo must be owner/name or host/owner/name, got ${spec}`);
   const [owner, repo] = parts.slice(-2);
-  return { ...config, host: parts.length === 3 ? parts[0].toLowerCase() : config.host, owner, repo };
+  return { ...config, host: parts.length === 3 ? parts[0].toLowerCase() : config.host, pinned: { owner, repo } };
 }
 
-export async function invoke(adapter, verb, args = {}) {
+export function validate(verb, args) {
   const entry = VERBS[verb];
   if (!entry) throw new ForgeError("USAGE", `unknown verb: ${verb}`);
   if (args.body !== undefined && !args.body.trim()) {
@@ -404,15 +416,31 @@ export async function invoke(adapter, verb, args = {}) {
   }
   const blank = Object.keys(args).find((k) => typeof args[k] === "string" && !args[k].trim());
   if (blank) throw new ForgeError("USAGE", `--${kebab(blank)} is empty`, [usage(verb)]);
-  const problem = entry.check?.(args);
+  const problem = (entry.required ?? []).map((group) => requiredProblem(group, args)).find(Boolean) ?? entry.check?.(args);
   if (problem) throw new ForgeError("USAGE", problem, [usage(verb)]);
+}
+
+export async function invoke(adapter, verb, args = {}) {
+  validate(verb, args);
+  const entry = VERBS[verb];
   const missing = (entry.needs?.(args) ?? []).filter((c) => !adapter.capabilities[c]);
   if (missing.length) {
     throw new ForgeError("UNSUPPORTED", `${adapter.name} cannot ${verb}: no ${missing.join(", ")}`, missing.map((c) => FALLBACKS[c]));
   }
   const run = adapter[methodName(verb)];
   if (!run) throw new ForgeError("UNSUPPORTED", `${adapter.name} does not implement ${verb}`, entry.unimplemented ?? []);
-  return run.call(adapter, args);
+  try {
+    return await run.call(adapter, args);
+  } catch (error) {
+    throw error instanceof ForgeError && error.hints.length === 0 ? new ForgeError(error.code, error.message, nextSteps(error.code, verb)) : error;
+  }
+}
+
+function nextSteps(code, verb) {
+  const group = verb.split(" ")[0];
+  if (code !== "NOT_FOUND") return [`forge ${verb} --help`];
+  const elsewhere = "Pass --repo <owner/name> when it lives in another repository";
+  return group === "repo" ? [elsewhere] : [`forge ${group} list --state all`, elsewhere];
 }
 
 const FALLBACKS = {

@@ -1,6 +1,6 @@
 // The error and help shapes follow gh-axi (MIT, (c) 2026 Kun Chen). The
 // quoting rules follow the TOON reference encoder @toon-format/toon (MIT,
-// (c) 2025 Johann Schopplich). See NOTICE.md.
+// (c) 2025-PRESENT Johann Schopplich). See NOTICE.md.
 
 const NUMERIC_LIKE = /^[+-]?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i;
 
@@ -78,6 +78,7 @@ export function renderOutput(blocks, hints = []) {
   return [...blocks, renderHelp(hints)].filter(Boolean).join("\n");
 }
 
-export function renderError(error) {
+export function renderError(error, { json = false } = {}) {
+  if (json) return JSON.stringify({ error: error.message, code: error.code, help: error.hints ?? [] }, null, 2);
   return renderOutput([encode({ error: error.message, code: error.code })], error.hints ?? []);
 }

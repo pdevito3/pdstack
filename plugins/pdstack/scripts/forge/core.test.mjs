@@ -50,7 +50,7 @@ test("pr merge needs exactly one method and the full --head SHA, on the script p
   const merge = (args) => invokeError(merger, "pr merge", { number: 5, ...args });
   assert.match((await merge({ head: SHA })).message, /exactly one of/);
   assert.match((await merge({ squash: true, rebase: true, head: SHA })).message, /exactly one of/);
-  assert.match((await merge({ squash: true })).message, /--head <sha> is required/);
+  assert.match((await merge({ squash: true })).message, /--head is required/);
   assert.match((await merge({ squash: true, head: "abc1234" })).message, /full 40-character/);
   assert.equal((await merge({ squash: true, head: "" })).code, "USAGE");
   assert.deepEqual(await invoke(merger, "pr merge", { number: 5, squash: true, head: SHA }), { number: 5, squash: true, head: SHA });
@@ -58,8 +58,9 @@ test("pr merge needs exactly one method and the full --head SHA, on the script p
 
 test("a body comes from --body or --body-file, never both, and is required where the verb writes one", async () => {
   const commenter = { name: "testforge", capabilities: {}, prComment: () => assert.fail("must not run"), issueCreate: () => assert.fail("must not run") };
-  assert.match((await invokeError(commenter, "pr comment", { number: 1 })).message, /--body or --body-file is required/);
-  assert.match((await invokeError(commenter, "issue create", { title: "t" })).message, /--body or --body-file is required/);
+  assert.match((await invokeError(commenter, "pr comment", { number: 1 })).message, /exactly one of --body, --body-file/);
+  assert.match((await invokeError(commenter, "issue create", { title: "t" })).message, /exactly one of --body, --body-file/);
+  assert.match((await invokeError(commenter, "issue create", { body: "b" })).message, /--title is required/);
   assert.match(usageError(["pr", "comment", "1", "--body", "x", "--body-file", "f"]).message, /not both/);
   assert.equal(parseCommand(["pr", "comment", "1", "--body-file", "-"]).args.bodyFile, "-");
 });
@@ -93,8 +94,17 @@ test("forge --help lists the groups with examples", () => {
 });
 
 test("--help on a verb or group returns usage, not a call", () => {
-  assert.match(parseCommand(["pr", "merge", "--help"]).help, /forge pr merge <number> .*--head <value>/);
   assert.match(parseCommand(["issue"]).help, /issue create/);
+});
+
+test("--help marks required flags as required, and optional ones in brackets", () => {
+  for (const verb of ["merge", "auto"]) {
+    const help = parseCommand(["pr", verb, "--help"]).help;
+    assert.match(help, new RegExp(`forge pr ${verb} <number> \\(--squash \\| --merge \\| --rebase\\) --head <value> \\[--full\\]`));
+    assert.doesNotMatch(help, /\[--head/);
+  }
+  assert.match(parseCommand(["pr", "create", "--help"]).help, /forge pr create --title <value> \(--body <value> \| --body-file <value>\) \[--base <value>\]/);
+  assert.match(parseCommand(["pr", "edit", "--help"]).help, /\[--title <value>\] \[--body <value>\] \[--body-file <value>\]/);
 });
 
 const adapter = (capabilities, methods) => ({ name: "testforge", capabilities, ...methods });
@@ -126,10 +136,11 @@ test("invoke passes args to the adapter method and returns its data", async () =
   assert.deepEqual(await invoke(forge, "pr view", { number: 3 }), { number: 3 });
 });
 
-test("withRepo overrides owner and name, and the host when given", () => {
+test("withRepo pins owner and name, and the host when given, and leaves the origin fields alone", () => {
   const base = { type: "github", host: "github.com", owner: "a", repo: "b" };
-  assert.deepEqual(withRepo(base, "c/d"), { ...base, owner: "c", repo: "d" });
-  assert.deepEqual(withRepo(base, "GHE.example.com/c/d"), { ...base, host: "ghe.example.com", owner: "c", repo: "d" });
+  assert.equal(withRepo(base, undefined), base);
+  assert.deepEqual(withRepo(base, "c/d"), { ...base, pinned: { owner: "c", repo: "d" } });
+  assert.deepEqual(withRepo(base, "GHE.example.com/c/d"), { ...base, host: "ghe.example.com", pinned: { owner: "c", repo: "d" } });
   assert.throws(() => withRepo(base, "c"), ForgeError);
   assert.throws(() => withRepo(base, "c/.."), ForgeError);
   assert.throws(() => withRepo(base, "c/d?x=1"), ForgeError);
@@ -138,6 +149,34 @@ test("withRepo overrides owner and name, and the host when given", () => {
 test("summarizeChecks counts each bucket", () => {
   const checks = ["pass", "pass", "fail", "pending", "skip", "cancel"].map((bucket) => ({ name: bucket, workflow: "", bucket, link: "" }));
   assert.deepEqual(summarizeChecks(checks), { passed: 2, failed: 1, pending: 1, skipped: 1, cancelled: 1, total: 6 });
+});
+
+test("the GitHub adapter refuses a merge with no head or method itself, before it runs gh", () => {
+  const github = createGithubAdapter({ type: "github", host: "github.com" });
+  for (const method of ["prMerge", "prAuto"]) {
+    assert.throws(() => github[method]({ number: 5, squash: true }), { code: "USAGE", message: "--head is required" });
+    assert.throws(() => github[method]({ number: 5, squash: true, head: "abc" }), { code: "USAGE", message: /full 40-character/ });
+    assert.throws(() => github[method]({ number: 5, head: SHA }), { code: "USAGE", message: /exactly one of --squash/ });
+  }
+});
+
+test("an adapter error with no next step gets one from invoke", async () => {
+  const failing = (code) => adapter(none, { prView: () => { throw new ForgeError(code, "boom"); }, repoDefaultBranch: () => { throw new ForgeError(code, "boom"); } });
+  assert.deepEqual((await invoke(failing("NOT_FOUND"), "pr view", { number: 9 }).catch((e) => e)).hints, ["forge pr list --state all", "Pass --repo <owner/name> when it lives in another repository"]);
+  assert.deepEqual((await invoke(failing("NOT_FOUND"), "repo default-branch", {}).catch((e) => e)).hints, ["Pass --repo <owner/name> when it lives in another repository"]);
+  assert.deepEqual((await invoke(failing("FORGE_ERROR"), "pr view", { number: 9 }).catch((e) => e)).hints, ["forge pr view --help"]);
+  const kept = adapter(none, { prView: () => { throw new ForgeError("AUTH", "x", ["Run gh auth login"]); } });
+  assert.deepEqual((await invoke(kept, "pr view", { number: 9 }).catch((e) => e)).hints, ["Run gh auth login"]);
+});
+
+test("a list that hits its limit says more exist and names --limit", () => {
+  const prs = [{ number: 1, state: "open", draft: false, head: { ref: "a", sha: "s" }, title: "t" }];
+  const capped = render("pr list", { prs, more: true }, {}, { json: false, full: false });
+  assert.match(capped, /^count: "1 \(limit reached, more exist\)"/);
+  assert.match(capped, /forge pr list --limit 2/);
+  assert.match(render("pr list", { prs, more: false }, {}, { json: false, full: false }), /^count: 1\n/);
+  const issues = render("issue list", { issues: [{ number: 1, state: "open", labels: [], title: "t" }], more: true }, {}, { json: false, full: false });
+  assert.match(issues, /^count: "1 \(limit reached, more exist\)"[\s\S]*forge issue list --limit 2/);
 });
 
 test("the GitHub adapter has a method for every verb not marked unimplemented", () => {

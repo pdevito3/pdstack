@@ -7,8 +7,9 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
-if (process.argv.slice(2).join(" ") !== "--live-disposable") {
-  console.error("usage: node live.mjs --live-disposable");
+const [mode, reuse, ...extra] = process.argv.slice(2);
+if (mode !== "--live-disposable" || extra.length || (reuse !== undefined && !/^--reuse=[\w.-]+\/[\w.-]+$/.test(reuse))) {
+  console.error("usage: node live.mjs --live-disposable [--reuse=<owner/name>]   (--reuse runs on a fixture left by an earlier run instead of creating one)");
   process.exit(2);
 }
 
@@ -16,7 +17,10 @@ const CLI = fileURLToPath(new URL("./forge.mjs", import.meta.url));
 const gh = (...args) => execFileSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 const api = (...args) => JSON.parse(gh("api", ...args));
 const login = api("user").login;
-const repository = `${login}/forge-live-fixture-${randomUUID()}`;
+const repository = reuse ? reuse.slice("--reuse=".length) : `${login}/forge-live-fixture-${randomUUID()}`;
+const run = randomUUID().slice(0, 8);
+const branch = `fixture-${run}`;
+const file = `fixture-${run}.txt`;
 const path = `repos/${repository}`;
 const outside = mkdtempSync(join(tmpdir(), "forge-live-"));
 let created = false;
@@ -43,10 +47,11 @@ const put = (branch, file, text, message, sha) =>
   api(`${path}/contents/${file}`, "-X", "PUT", "-f", `branch=${branch}`, "-f", `message=${message}`, "-f", `content=${Buffer.from(text).toString("base64")}`, ...(sha ? ["-f", `sha=${sha}`] : []));
 
 try {
-  const repo = api("user/repos", "-X", "POST", "-f", `name=${repository.split("/")[1]}`, "-F", "private=true", "-F", "auto_init=true");
-  created = true;
+  const repo = reuse ? api(path) : api("user/repos", "-X", "POST", "-f", `name=${repository.split("/")[1]}`, "-F", "private=true", "-F", "auto_init=true");
+  created = !reuse;
   assert.equal(repo.private, true);
-  console.log(`Created private disposable fixture ${repository}`);
+  assert.match(repository, /\/forge-live-fixture-/);
+  console.log(`${reuse ? "Reusing" : "Created"} private disposable fixture ${repository}`);
   const base = repo.default_branch;
 
   assert.equal(forgeJson("repo", "default-branch"), base);
@@ -54,37 +59,37 @@ try {
   pass("repo default-branch and repo whoami");
 
   const baseSha = api(`${path}/git/ref/heads/${base}`).object.sha;
-  api(`${path}/git/refs`, "-X", "POST", "-f", "ref=refs/heads/fixture", "-f", `sha=${baseSha}`);
-  const first = put("fixture", "fixture.txt", "first\nsecond\nthird\n", "Add fixture");
+  api(`${path}/git/refs`, "-X", "POST", "-f", `ref=refs/heads/${branch}`, "-f", `sha=${baseSha}`);
+  const first = put(branch, file, "first\nsecond\nthird\n", "Add fixture");
 
-  const pr = forgeJson("pr", "create", "--title", "Disposable forge test", "--body", "Opened by forge live.mjs", "--base", base, "--head", "fixture");
+  const pr = forgeJson("pr", "create", "--title", "Disposable forge test", "--body", "Opened by forge live.mjs", "--base", base, "--head", branch);
   assert.equal(pr.created, true);
-  assert.equal(forgeJson("pr", "create", "--title", "Again", "--body", "x", "--base", base, "--head", "fixture").number, pr.number);
+  assert.equal(forgeJson("pr", "create", "--title", "Again", "--body", "x", "--base", base, "--head", branch).number, pr.number);
   pass(`pr create opened #${pr.number}, and a second create returned the same PR`);
 
   const view = forge("pr", "view", String(pr.number));
   assert.equal(view.status, 0);
   assert.ok(view.out.trim().split("\n").length < 15, view.out);
-  assert.match(view.out, new RegExp(`head: fixture ${first.commit.sha}`));
+  assert.match(view.out, new RegExp(`head: ${branch} ${first.commit.sha}`));
   console.log(view.out.trimEnd());
   pass("pr view prints state, head, base, and checks in under 15 lines");
 
   forgeJson("pr", "comment", String(pr.number), "--body", "live comment");
-  assert.equal(forgeJson("pr", "comments", String(pr.number), "--author", "@me").length, 1);
+  assert.equal(forgeJson("pr", "comments", String(pr.number), "--author", "@me").comments.length, 1);
   pass("pr comment, then pr comments --author @me finds it");
 
   assert.match(forge("pr", "checks", String(pr.number)).out, /checks: none reported/);
   pass("pr checks says none reported on a repository with no CI");
 
-  api(`${path}/pulls/${pr.number}/reviews`, "-X", "POST", "-f", "event=COMMENT", "-f", "body=review", "-f", `commit_id=${first.commit.sha}`, "-f", "comments[][path]=fixture.txt", "-F", "comments[][line]=2", "-f", "comments[][body]=please change");
-  const threads = forgeJson("pr", "threads", String(pr.number), "--unresolved");
+  api(`${path}/pulls/${pr.number}/reviews`, "-X", "POST", "-f", "event=COMMENT", "-f", "body=review", "-f", `commit_id=${first.commit.sha}`, "-f", `comments[][path]=${file}`, "-F", "comments[][line]=2", "-f", "comments[][body]=please change");
+  const { threads } = forgeJson("pr", "threads", String(pr.number), "--unresolved");
   assert.equal(threads.length, 1);
   const reply = forgeJson("pr", "reply", String(pr.number), threads[0].id, "--body", "changed", "--resolve");
   assert.equal(reply.resolved, true);
-  assert.equal(forgeJson("pr", "threads", String(pr.number), "--unresolved").length, 0);
+  assert.equal(forgeJson("pr", "threads", String(pr.number), "--unresolved").threads.length, 0);
   pass("pr threads lists the review thread, pr reply --resolve answers and resolves it");
 
-  const second = put("fixture", "fixture.txt", "first\nchanged\nthird\n", "Change after verification", first.content.sha);
+  const second = put(branch, file, "first\nchanged\nthird\n", "Change after verification", first.content.sha);
   await waitFor("new head", () => forgeJson("pr", "view", String(pr.number)), (p) => p.head.sha === second.commit.sha);
   await waitFor("mergeable", () => api(`${path}/pulls/${pr.number}`), (p) => p.mergeable === true);
 
@@ -103,9 +108,9 @@ try {
 
   const parent = forgeJson("issue", "create", "--title", "Parent", "--body", "map");
   const child = forgeJson("issue", "create", "--title", "Child", "--body", "slice", "--label", "bug");
-  assert.deepEqual(forgeJson("issue", "depend", String(child.number), "--blocked-by", String(parent.number)).map((i) => i.number), [parent.number]);
-  assert.equal(forgeJson("issue", "depend", String(child.number), "--blocked-by", String(parent.number)).length, 1);
-  assert.deepEqual(forgeJson("issue", "sub", String(parent.number), "--add", String(child.number)).map((i) => i.number), [child.number]);
+  assert.deepEqual(forgeJson("issue", "depend", String(child.number), "--blocked-by", String(parent.number)).blockers.map((i) => i.number), [parent.number]);
+  assert.equal(forgeJson("issue", "depend", String(child.number), "--blocked-by", String(parent.number)).blockers.length, 1);
+  assert.deepEqual(forgeJson("issue", "sub", String(parent.number), "--add", String(child.number)).subIssues.map((i) => i.number), [child.number]);
   forgeJson("issue", "comment", String(child.number), "--body", "note");
   forgeJson("issue", "edit", String(child.number), "--add-assignee", "@me");
   forgeJson("issue", "close", String(child.number), "--comment", "done");
@@ -113,8 +118,20 @@ try {
   assert.equal(closed.state, "closed");
   assert.deepEqual(closed.labels, ["bug"]);
   assert.equal(closed.comments.length, 2);
-  assert.equal(forgeJson("issue", "list", "--state", "all").length, 2);
+  const listed = forgeJson("issue", "list", "--state", "all", "--limit", "1000").issues.map((i) => i.number);
+  assert.ok(listed.includes(parent.number) && listed.includes(child.number), listed.join(" "));
   pass("issue create, depend (once), sub, comment, edit, close, view, and list");
+
+  const capped = forge("issue", "list", "--state", "all", "--limit", "1");
+  assert.match(capped.out, /count: "1 \(limit reached, more exist\)"/);
+  pass("issue list --limit 1 says the limit was reached");
+
+  const missing = forge("pr", "view", "999999", "--json");
+  assert.equal(missing.status, 1);
+  const error = JSON.parse(missing.out);
+  assert.equal(error.code, "NOT_FOUND");
+  assert.ok(error.help.length > 0);
+  pass("a missing PR is NOT_FOUND with a help line, as JSON under --json");
 } finally {
   rmSync(outside, { recursive: true, force: true });
   if (created) {
