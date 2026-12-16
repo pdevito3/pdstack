@@ -592,7 +592,9 @@ describe("forge CLI on Forgejo", () => {
       writeFileSync(file, inspected.out);
       const cancelled = await runNode(CLI, ["pr", "landing", "cancel-pending", "--record", file], { cwd: dir, tokenHost: fake.host });
       assert.equal(cancelled.status, 1, cancelled.out + cancelled.err);
-      assert.equal(JSON.parse(cancelled.out).kind, "still-pending");
+      const result = JSON.parse(cancelled.out);
+      assert.equal(result.kind, "still-pending");
+      assert.match(result.detail, /the cancel answered 404.*do not schedule the merge again/);
     } finally {
       await fake.close();
     }

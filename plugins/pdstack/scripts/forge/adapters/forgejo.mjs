@@ -211,7 +211,7 @@ export function createForgejoAdapter(config) {
     const forHost = host === TOKEN_HOST ? "" : `, and export FORGEJO_TOKEN_HOST=${host}`;
     if (!token) throw new ForgeError("AUTH", "FORGEJO_TOKEN is not set", [`Create a token at ${web}/user/settings/applications with the read:user, write:repository, and write:issue scopes, then export it as FORGEJO_TOKEN${forHost}`]);
     if (host !== tokenHost) {
-      throw new ForgeError("AUTH", `this checkout or --repo names ${host}, but FORGEJO_TOKEN_HOST is ${tokenHost}, and forge sends FORGEJO_TOKEN to that host only`, [
+      throw new ForgeError("AUTH", `this checkout's remote, .agents/pdstack.json, or --repo names ${host}, but FORGEJO_TOKEN_HOST is ${tokenHost}, and forge sends FORGEJO_TOKEN to that host only`, [
         `If you trust ${host}, export FORGEJO_TOKEN with a token from ${web}/user/settings/applications and FORGEJO_TOKEN_HOST=${host}`,
       ]);
     }
@@ -376,10 +376,10 @@ export function createForgejoAdapter(config) {
   // merge, and no API tells a running merge from a failed one, so a 404 from
   // the cancel proves nothing: the timeline keeps the schedule pending.
   function landingService(context) {
-    let dropped = false;
     return {
+      dropped: false,
       async inspect(at) {
-        if (dropped) await delay(DROPPED_SCHEDULE_WAIT);
+        if (this.dropped) await delay(DROPPED_SCHEDULE_WAIT);
         return inspectRecord(at);
       },
       async disableAutoMerge() {
@@ -387,7 +387,7 @@ export function createForgejoAdapter(config) {
           await request("DELETE", `/repos/${enc(context.owner)}/${enc(context.repo)}/pulls/${context.number}/merge`, { what: `scheduled merge of #${context.number}` });
         } catch (error) {
           if (error.code !== "NOT_FOUND") throw error;
-          dropped = true;
+          this.dropped = true;
         }
       },
       async dequeue() {
@@ -601,7 +601,15 @@ export function createForgejoAdapter(config) {
         } catch (error) {
           throw new ForgeError("USAGE", `cannot use the landing record ${command.record}: ${error.code ?? error.message}`, ["Save the output of forge pr landing <number> to the file first"]);
         }
-        result = await cancelPending(landingService(expected.revision.context), expected);
+        const { owner, repo: name, number } = expected.revision.context;
+        const service = landingService(expected.revision.context);
+        result = await cancelPending(service, expected);
+        if (result.kind === "still-pending" && service.dropped) {
+          result = {
+            ...result,
+            detail: `Forgejo has no scheduled merge for #${number} (the cancel answered 404), but its timeline still shows one, so the merge is running or failed. If ${web}/${owner}/${name}/pulls/${number} is still open at this head in a few minutes, the merge failed: reconcile by hand, and do not schedule the merge again to clear it, since that can merge the PR`,
+          };
+        }
       }
       process.stdout.write(`${JSON.stringify(result)}\n`);
       return { exitCode: result.kind === "inspected" || result.kind === "cancelled" ? 0 : 1 };
