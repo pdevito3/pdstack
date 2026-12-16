@@ -69,7 +69,7 @@
     "plugins/pdstack/models.json": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/models.json",
-      "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
+      "sha": "025b1d61f42e8e5670cd7a073ca47865ab644bc2",
       "status": "modified",
       "why": "The strongest tier is `opus` and the panel is `opus`, `sonnet`, `haiku`, with no `fable`, because the user wants no default to run Fable. Keeps the codex, pi, and muse blocks as upstream has them, because no pdstack code reads them."
     },
@@ -182,14 +182,14 @@
     "plugins/pdstack/skills/benchmark-checklist/SKILL.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/benchmark-checklist/SKILL.md",
-      "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
+      "sha": "1aca2258cb397950e8850da13c26e68a0ae49f17",
       "status": "renamed",
       "hide": true
     },
     "plugins/pdstack/skills/blast-radius/SKILL.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/blast-radius/SKILL.md",
-      "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
+      "sha": "2ca9094f261d16450172564f705b5964a99cd9ac",
       "status": "renamed",
       "hide": true
     },
@@ -261,7 +261,7 @@
     "plugins/pdstack/skills/figure-it-out/SKILL.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/figure-it-out/SKILL.md",
-      "sha": "88f6d39f228c4f9210d93bbf7e5e40a5c671fd5e",
+      "sha": "14b4b8fd88ff92bc494089603c9a95a524c5cc7f",
       "status": "renamed",
       "hide": true
     },
@@ -282,7 +282,7 @@
     "plugins/pdstack/skills/get-pr-comments/SKILL.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/get-pr-comments/SKILL.md",
-      "sha": "88f6d39f228c4f9210d93bbf7e5e40a5c671fd5e",
+      "sha": "2ca9094f261d16450172564f705b5964a99cd9ac",
       "status": "renamed",
       "hide": true
     },
@@ -586,7 +586,7 @@
     "plugins/pdstack/skills/pdmode/scripts/check-playbooks.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/poteto-mode/scripts/check-playbooks.mjs",
-      "sha": "dbc378f2f8c6b1c2a487c497c18ac0b4ec897bd3",
+      "sha": "25128ed972d3f2fd162fdc085216cb3ec8989064",
       "status": "verbatim"
     },
     "plugins/pdstack/skills/pdmode/scripts/codex-session-effort.mjs": {
@@ -945,15 +945,15 @@
     "plugins/pdstack/skills/reflect/scripts/find-transcript.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/reflect/scripts/find-transcript.mjs",
-      "sha": "bc09365fe61c725c486ba95157fc4048bf8a0b99",
+      "sha": "033e3bd33c85240dc48204fdb4a17d688f69ee89",
       "status": "verbatim"
     },
     "plugins/pdstack/skills/reflect/SKILL.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/reflect/SKILL.md",
-      "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
+      "sha": "3e065744513c60b121a44395bf187a845c99727b",
       "status": "modified",
-      "why": "Adds a Past sessions branch that mines named workspaces in slices, and sends approved edits to a PR when the plugin runs from a git clone."
+      "why": "Adds a Past sessions branch that mines named workspaces in slices, and sends approved edits to a PR when the plugin runs from a git clone. Leaves out the Codex, Copilot, Muse, Antigravity, OpenCode 2, Vibe, and Freehand mapping paragraphs, because pdstack ships only the Claude Code and Codex adapters and the codex-mapping hook gives the Codex pointer. Says pdstack in place of pstack in the sentence about a copied skill."
     },
     "plugins/pdstack/skills/setup-pdstack/scripts/check-sheet.mjs": {
       "source": "michael-denyer/pstack-claude",
@@ -1030,13 +1030,13 @@
     "plugins/pdstack/skills/show-me-your-work/scripts/log.sh": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/show-me-your-work/scripts/log.sh",
-      "sha": "88f6d39f228c4f9210d93bbf7e5e40a5c671fd5e",
+      "sha": "d31a39e4b1d1af14014522c6d7bbb330e06dc774",
       "status": "verbatim"
     },
     "plugins/pdstack/skills/show-me-your-work/SKILL.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/show-me-your-work/SKILL.md",
-      "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
+      "sha": "d31a39e4b1d1af14014522c6d7bbb330e06dc774",
       "status": "renamed",
       "hide": true
     },
@@ -3530,7 +3530,7 @@
     "plugins/pdstack/skills/typescript-best-practices/SKILL.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/typescript-best-practices/SKILL.md",
-      "sha": "22b5e137e945cb65dd29dac5fc703c13d83a00aa",
+      "sha": "e5adc4f36ecae3b7df48f59bbd8d8ab8ae8a0918",
       "status": "renamed",
       "hide": true
     },
@@ -3550,7 +3550,7 @@
     "plugins/pdstack/skills/what-did-i-get-done/SKILL.md": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/what-did-i-get-done/SKILL.md",
-      "sha": "88f6d39f228c4f9210d93bbf7e5e40a5c671fd5e",
+      "sha": "2ca9094f261d16450172564f705b5964a99cd9ac",
       "status": "renamed",
       "hide": true
     },
@@ -4359,6 +4359,12 @@
       "sha": "71e07983b4d5682ebbcc652fb059de6f2b6ec84a",
       "status": "renamed",
       "hide": true
+    },
+    "plugins/pdstack/skills/reflect/scripts/index-transcript.mjs": {
+      "source": "michael-denyer/pstack-claude",
+      "path": "plugins/pstack/skills/reflect/scripts/index-transcript.mjs",
+      "sha": "033e3bd33c85240dc48204fdb4a17d688f69ee89",
+      "status": "verbatim"
     }
   }
 }
