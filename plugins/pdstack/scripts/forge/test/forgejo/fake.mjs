@@ -66,8 +66,8 @@ export function checkout(root, fake, { origin = "forge/fixture", upstream, branc
   })();
 }
 
-export async function runNode(script, argv, { cwd, env = {}, input } = {}) {
-  const child = execFile(process.execPath, [script, ...argv], { cwd, encoding: "utf8", env: { ...process.env, HOME: cwd, FORGEJO_TOKEN: "test-token", ...env } }, () => {});
+export async function runNode(script, argv, { cwd, env = {}, input, tokenHost } = {}) {
+  const child = execFile(process.execPath, [script, ...argv], { cwd, encoding: "utf8", env: { ...process.env, HOME: cwd, FORGEJO_TOKEN: "test-token", FORGEJO_TOKEN_HOST: tokenHost, ...env } }, () => {});
   if (input !== undefined) child.stdin.end(input);
   else child.stdin.end();
   let out = "";
