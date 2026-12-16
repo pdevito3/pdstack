@@ -1,0 +1,51 @@
+# Disposable Forgejo servers for live.mjs and record.mjs, which start them
+# through server.mjs. Each server keeps its data inside its container, so
+# `docker compose down` deletes everything. Ports bind to 127.0.0.1 only.
+name: forge-forgejo-live
+
+x-forgejo: &forgejo
+  healthcheck:
+    test: ["CMD", "curl", "-fsS", "http://localhost:3000/api/v1/version"]
+    interval: 2s
+    timeout: 2s
+    retries: 60
+
+services:
+  forgejo17:
+    <<: *forgejo
+    image: codeberg.org/forgejo/forgejo:17.0.3
+    ports: ["127.0.0.1:3017:3000"]
+    environment: &env
+      FORGEJO__security__INSTALL_LOCK: "true"
+      FORGEJO__database__DB_TYPE: sqlite3
+      FORGEJO__service__DISABLE_REGISTRATION: "true"
+      FORGEJO__server__OFFLINE_MODE: "true"
+      FORGEJO__server__ROOT_URL: http://localhost:3017/
+
+  # 15 LTS has no Actions job or log API, so the adapter reads CI from commit statuses only.
+  forgejo15:
+    <<: *forgejo
+    image: codeberg.org/forgejo/forgejo:15.0.13
+    ports: ["127.0.0.1:3015:3000"]
+    environment:
+      <<: *env
+      FORGEJO__server__ROOT_URL: http://localhost:3015/
+
+  # Runs Actions jobs for forgejo17 on the runner's own shell (label debian:host),
+  # with no Docker socket. server.mjs registers the secret on the server first.
+  runner:
+    image: code.forgejo.org/forgejo/runner:11.3.1
+    depends_on:
+      forgejo17:
+        condition: service_healthy
+    restart: on-failure
+    environment:
+      RUNNER_SECRET: ${RUNNER_SECRET:-}
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        cd /tmp &&
+        forgejo-runner create-runner-file --instance http://forgejo17:3000 --secret "$$RUNNER_SECRET" --name live-runner &&
+        sed -i 's/"labels": *\(null\|\[\]\)/"labels": ["debian:host"]/' .runner &&
+        exec forgejo-runner daemon
