@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import os from "node:os";
 import {
-  appendFileSync, closeSync, createReadStream, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync,
+  appendFileSync, closeSync, createReadStream, existsSync, fstatSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync,
   writeFileSync,
 } from "node:fs";
 import { createServer } from "node:http";
@@ -352,10 +352,13 @@ export function route(method, pathname) {
 }
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+const BRACKETED_HOST = /^(\[[^\]]+\])(:\d+)?$/;
 
 export function hostAllowed(host, allowHosts = []) {
   if (typeof host !== "string" || host === "") return false;
-  const name = (host.startsWith("[") ? host.slice(0, host.indexOf("]") + 1) : host.replace(/:\d*$/, "")).toLowerCase();
+  const bracketed = BRACKETED_HOST.exec(host);
+  if (host.startsWith("[") && !bracketed) return false;
+  const name = (bracketed?.[1] ?? host.replace(/:\d*$/, "")).toLowerCase();
   return LOCAL_HOSTS.has(name) || name.endsWith(".ts.net") || allowHosts.includes(name);
 }
 
@@ -397,13 +400,15 @@ export function unseen(inboxText, seenCount) {
 
 const shellQuote = (value) => `'${String(value).replace(/'/g, "'\\''")}'`;
 
-export function formatForAgent(messages, { script, dir }) {
+export const heredocDelimiter = () => `DECISION_PAGE_${randomBytes(4).toString("hex")}`;
+
+export function formatForAgent(messages, { script, dir, delimiter }) {
   const count = messages.length === 1 ? "1 new message" : `${messages.length} new messages`;
   const blocks = messages.map((m) => `[${m.kind}] ${m.at}\n${m.text}`);
   const node = `node ${shellQuote(script)}`;
   return `${count} from the user on the decision page ${dir}:\n\n${blocks.join("\n\n")}\n\n` +
     `Act on answers, or reply to chat on the page. Send the reply on stdin with a quoted heredoc:\n` +
-    `${node} reply ${shellQuote(dir)} <<'EOF'\n<text>\nEOF\n` +
+    `${node} reply ${shellQuote(dir)} <<'${delimiter}'\n<text>\n${delimiter}\n` +
     `Then run ${node} wait ${shellQuote(dir)} again, in the background, to hear the next message.\n`;
 }
 
@@ -560,17 +565,25 @@ const alive = (pid) => {
   }
 };
 
+const holdsLock = (file) => readText(file).trim() === String(process.pid);
+
 function takeLock(file) {
-  for (;;) {
-    try {
-      writeFileSync(file, `${process.pid}\n`, { flag: "wx" });
-      return null;
-    } catch (error) {
-      if (error.code !== "EEXIST") throw error;
+  const temp = `${file}.${process.pid}`;
+  writeFileSync(temp, `${process.pid}\n`);
+  try {
+    for (;;) {
+      try {
+        linkSync(temp, file);
+      } catch (error) {
+        if (error.code !== "EEXIST") throw error;
+      }
+      if (holdsLock(file)) return null;
+      const holder = Number.parseInt(readText(file), 10);
+      if (Number.isInteger(holder) && holder > 0 && alive(holder)) return holder;
+      rmSync(file, { force: true });
     }
-    const holder = Number.parseInt(readText(file), 10);
-    if (Number.isInteger(holder) && holder > 0 && alive(holder)) return holder;
-    rmSync(file, { force: true });
+  } finally {
+    rmSync(temp, { force: true });
   }
 }
 
@@ -583,12 +596,16 @@ async function wait(args) {
     console.error(`decision-page: another wait (pid ${holder}) already listens on ${dir}; stop it first`);
     return 2;
   }
-  process.on("exit", () => { if (readText(lock).trim() === String(process.pid)) rmSync(lock, { force: true }); });
+  process.on("exit", () => { if (holdsLock(lock)) rmSync(lock, { force: true }); });
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => process.exit(128 + os.constants.signals[signal]));
   for (;;) {
     const { messages, seen } = unseen(readText(join(dir, "inbox.jsonl")), seenOf(dir));
     if (messages.length > 0) {
-      process.stdout.write(formatForAgent(messages, { script: SCRIPT_PATH, dir }));
+      if (!holdsLock(lock)) {
+        console.error(`decision-page: another wait took over ${dir}; this one stops without reading the new messages`);
+        return 2;
+      }
+      process.stdout.write(formatForAgent(messages, { script: SCRIPT_PATH, dir, delimiter: heredocDelimiter() }));
       writeFileSync(join(dir, "seen"), `${seen}\n`);
       return 0;
     }

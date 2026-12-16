@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import {
-  checkSpec, formatForAgent, hostAllowed, mergeThread, parseSend, parseServeArgs, renderPage, route, sendRefusal, unseen,
+  checkSpec, formatForAgent, heredocDelimiter, hostAllowed, mergeThread, parseSend, parseServeArgs, renderPage, route, sendRefusal, unseen,
 } from "./decision-page.mjs";
 
 const script = join(import.meta.dirname, "decision-page.mjs");
@@ -305,9 +305,24 @@ test("wait prints only new user messages, tells the agent how to reply, and reco
   assert.equal(result.status, 0, result.stderr);
   assert.doesNotMatch(result.stdout, /Already read/);
   assert.match(result.stdout, /\[answers\] 2026-12-15T10:01:00Z\n1\. Retry rule: A\. Backoff/);
-  assert.match(result.stdout, /decision-page\.mjs' reply '.*' <<'EOF'\n<text>\nEOF\n/);
+  assert.match(result.stdout, /decision-page\.mjs' reply '.*' <<'(DECISION_PAGE_[0-9a-f]{8})'\n<text>\n\1\n/);
   assert.match(result.stdout, /decision-page\.mjs' wait '.*' again/);
   assert.equal(readFileSync(join(dir, "seen"), "utf8").trim(), "2");
+});
+
+test("the reply command wait prints keeps a reply line of EOF as text and runs none of the reply as shell", () => {
+  const { dir } = rendered();
+  writeFileSync(join(dir, "inbox.jsonl"), line(user("2026-12-15T10:00:00Z", "hi")));
+  const printed = run(["wait", dir]).stdout;
+  const command = printed.split("\n").find((l) => l.includes("' reply '"));
+  const delimiter = command.match(/<<'(.+)'$/)[1];
+  const pwned = join(dir, "pwned");
+  const text = `Line one\nEOF\ntouch '${pwned}'`;
+  const shell = spawnSync("sh", ["-c", `${command}\n${text}\n${delimiter}\n`], { encoding: "utf8" });
+  assert.equal(shell.status, 0, shell.stderr);
+  assert.equal(existsSync(pwned), false);
+  assert.equal(JSON.parse(readFileSync(join(dir, "outbox.jsonl"), "utf8")).text, text);
+  assert.notEqual(heredocDelimiter(), heredocDelimiter());
 });
 
 const JSON_TYPE = { "content-type": "application/json" };
@@ -403,6 +418,12 @@ test("hostAllowed accepts loopback, Tailscale, and named hosts, and refuses a re
     ["localhost:18090", [], true],
     ["LOCALHOST", [], true],
     ["[::1]:18090", [], true],
+    ["[::1]", [], true],
+    ["[::1]evil.example.com", [], false],
+    ["[::1]evil.example.com:18090", [], false],
+    ["[::1]:18090evil", [], false],
+    ["[::1]:", [], false],
+    ["[fd7a::2]:18090", ["[fd7a::2]"], true],
     ["pauls-mac.tail1234.ts.net", [], true],
     ["box.example.ts.net:443", [], true],
     ["evil.example.com:18090", [], false],
@@ -448,9 +469,9 @@ test("parseServeArgs refuses a flag with no value instead of falling back to all
   assert.match(refused.stderr, /--host needs a value/);
 });
 
-test("formatForAgent quotes paths and gives the reply as a quoted heredoc", () => {
-  const out = formatForAgent([{ kind: "chat", at: "t", text: "hi" }], { script: "/a b/x.mjs", dir: "/p/it's" });
-  assert.match(out, /node '\/a b\/x\.mjs' reply '\/p\/it'\\''s' <<'EOF'\n<text>\nEOF\n/);
+test("formatForAgent quotes paths and gives the reply as a quoted heredoc with the delimiter it is given", () => {
+  const out = formatForAgent([{ kind: "chat", at: "t", text: "hi" }], { script: "/a b/x.mjs", dir: "/p/it's", delimiter: "DECISION_PAGE_0a1b2c3d" });
+  assert.match(out, /node '\/a b\/x\.mjs' reply '\/p\/it'\\''s' <<'DECISION_PAGE_0a1b2c3d'\n<text>\nDECISION_PAGE_0a1b2c3d\n/);
   assert.match(out, /node '\/a b\/x\.mjs' wait '\/p\/it'\\''s' again/);
 });
 
@@ -548,4 +569,38 @@ test("render clears the thread when a reused folder gets a new decision, and kee
   writeFileSync(specFile, JSON.stringify({ ...spec(), title: "Cache size" }));
   assert.equal(run([specFile, dir]).status, 0);
   for (const name of ["inbox.jsonl", "outbox.jsonl", "seen"]) assert.equal(existsSync(join(dir, name)), false, name);
+});
+
+test("the wait lock holds a pid from the moment it exists, and leaves no temp file behind", async (t) => {
+  const { dir } = rendered();
+  const lock = join(dir, "wait.lock");
+  const waiter = spawn(process.execPath, [script, "wait", dir], { stdio: ["ignore", "pipe", "pipe"] });
+  t.after(() => waiter.kill());
+  const reads = [];
+  while (!reads.some((text) => text !== "")) {
+    try { reads.push(readFileSync(lock, "utf8")); } catch { /* not created yet */ }
+  }
+  assert.deepEqual(reads.filter((text) => text !== `${waiter.pid}\n`), []);
+  await new Promise((done) => setTimeout(done, 200));
+  assert.deepEqual(readdirSync(dir).filter((name) => name.startsWith("wait.lock")), ["wait.lock"]);
+});
+
+test("a wait that lost its lock exits 2 before delivering, and leaves the messages unseen", async (t) => {
+  const { dir } = rendered();
+  const lock = join(dir, "wait.lock");
+  const waiter = spawn(process.execPath, [script, "wait", dir], { stdio: ["ignore", "pipe", "pipe"] });
+  t.after(() => waiter.kill());
+  let stdout = "";
+  let stderr = "";
+  waiter.stdout.on("data", (chunk) => { stdout += chunk; });
+  waiter.stderr.on("data", (chunk) => { stderr += chunk; });
+  while (!existsSync(lock)) await new Promise((done) => setTimeout(done, 20));
+  writeFileSync(lock, `${process.pid}\n`);
+  writeFileSync(join(dir, "inbox.jsonl"), line(user("2026-12-15T10:00:00Z", "hello")));
+  const [code] = await once(waiter, "exit");
+  assert.equal(code, 2);
+  assert.equal(stdout, "");
+  assert.match(stderr, /another wait took over/);
+  assert.equal(existsSync(join(dir, "seen")), false);
+  assert.equal(readFileSync(lock, "utf8"), `${process.pid}\n`);
 });

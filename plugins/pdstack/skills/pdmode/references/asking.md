@@ -53,13 +53,13 @@ Put the decision block at the end of the reply, after everything else, under the
    ```
 2. Run `node <this skill's folder>/scripts/decision-page.mjs <spec.json> <out-dir>`. If it prints errors, fix the fields they name and run it again.
 3. For `<out-dir>`, use `<pages folder>/<slug>/`, with the pages folder that the user's instructions name, and give the user its URL. If no folder is named, use `.audit/decisions/<slug>/` and give the file path.
-4. If the page went to the pages folder, run `curl -s <page URL>api/thread`. If the output contains `"live":true`, run `node <this skill's folder>/scripts/decision-page.mjs wait '<out-dir>'` as a background command, and keep working. It exits and wakes you when the user sends from the page, and it prints what they sent. If the output does not contain `"live":true`, do not start `wait`. When the user decides outside the page, or says that the decision no longer applies, stop the `wait`.
-5. On wake, act on answers per "After the answer", and say on the page what you will do next. Answer a chat message on the page too. Send each reply with the `reply` command that `wait` printed. It passes the text on stdin in a quoted heredoc. Never put the text in an argument.
+4. If the page went to the pages folder, run `curl -s <pages-folder URL>/<slug>/api/thread`. If the output contains `"live":true`, run `node <this skill's folder>/scripts/decision-page.mjs wait '<out-dir>'` as a background command, and keep working. It exits and wakes you when the user sends from the page, and it prints what they sent. If the output does not contain `"live":true`, do not start `wait`. When the user decides outside the page, or says that the decision no longer applies, stop the `wait`.
+5. On wake, act on answers per "After the answer", and say on the page what you will do next. Answer a chat message on the page too. Send each reply with the `reply` command that `wait` printed. It passes the text on stdin in a quoted heredoc. Use the delimiter that `wait` printed, which is new on each run, so that no line of your text can end the heredoc. Never put the text in an argument.
 
    ```sh
-   node '<script path>' reply '<out-dir>' <<'EOF'
+   node '<script path>' reply '<out-dir>' <<'DECISION_PAGE_<8 hex characters>'
    <text>
-   EOF
+   DECISION_PAGE_<8 hex characters>
    ```
 
    Then run `wait` again in the background.
