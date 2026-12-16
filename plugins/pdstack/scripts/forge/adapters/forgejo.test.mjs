@@ -467,7 +467,7 @@ describe("forge CLI on Forgejo", () => {
     const cancelEvent = { ...F["timeline.scheduled"].body.at(-1), id: 99, type: "pull_cancel_scheduled_merge" };
     const routes = [
       at("GET", "/pulls/1", recorded("pull.open")),
-      at("GET", "/issues/1/timeline", () => recorded("timeline.scheduled", deleted ? [...F["timeline.scheduled"].body, cancelEvent] : undefined)),
+      at("GET", "/issues/1/timeline", (call) => (/page=1\b/.test(call.path) ? recorded("timeline.scheduled", deleted ? [...F["timeline.scheduled"].body, cancelEvent] : undefined) : { status: 200, body: null })),
       at("DELETE", "/pulls/1/merge", () => ((deleted = true), recorded("merge.cancel"))),
     ];
     const fake = await fakeForgejo(routes);
