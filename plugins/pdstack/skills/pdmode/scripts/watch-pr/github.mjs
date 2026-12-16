@@ -1,6 +1,18 @@
+import {
+  betweenJobsCheck,
+  parseSuiteRead,
+  suiteReadOf,
+  unsettledSuiteChecks,
+} from "./check-suites.mjs";
 import { baseRefTargetOid, text } from "./landing.mjs";
+import {
+  agentSuiteIds,
+  mergeWorkflowRunChecks,
+  resolveWorkflowRunChecks,
+} from "./workflow-runs.mjs";
 import { spawn } from "node:child_process";
 import { DeadlineExceeded } from "./deadline.mjs";
+import { WatcherQueryError } from "./query-error.mjs";
 import { nonEmpty, parsePrNumber } from "./types.mjs";
 export const REVIEW_THREADS_QUERY =
   "\nquery ReviewThreads($owner: String!, $repo: String!, $pr: Int!, $after: String) {\n  repository(owner: $owner, name: $repo) {\n    pullRequest(number: $pr) {\n      reviewThreads(first: 100, after: $after) {\n        pageInfo {\n          hasNextPage\n          endCursor\n        }\n        nodes {\n          id\n          isResolved\n          comments(first: 10) {\n            nodes {\n              body\n              createdAt\n              path\n              line\n              author { login }\n            }\n          }\n        }\n      }\n    }\n  }\n}\n";
@@ -23,16 +35,9 @@ export const PR_FACTS_QUERY = `query PullRequestFacts($owner: String!, $repo: St
   }
 }`;
 export const PR_CHECK_ROLLUP_QUERY =
-  "\nquery PrCheckRollup($owner: String!, $repo: String!, $pr: Int!, $after: String) {\n  repository(owner: $owner, name: $repo) {\n    pullRequest(number: $pr) {\n      commits(last: 1) {\n        nodes {\n          commit {\n            statusCheckRollup {\n              contexts(first: 100, after: $after) {\n                pageInfo {\n                  hasNextPage\n                  endCursor\n                }\n                nodes {\n                  __typename\n                  ... on CheckRun {\n                    name\n                    status\n                    conclusion\n                    detailsUrl\n                  }\n                  ... on StatusContext {\n                    context\n                    state\n                    targetUrl\n                  }\n                }\n              }\n            }\n          }\n        }\n      }\n    }\n  }\n}\n";
+  "\nquery PrCheckRollup($owner: String!, $repo: String!, $pr: Int!, $after: String) {\n  repository(owner: $owner, name: $repo) {\n    pullRequest(number: $pr) {\n      commits(last: 1) {\n        nodes {\n          commit {\n            statusCheckRollup {\n              contexts(first: 100, after: $after) {\n                pageInfo {\n                  hasNextPage\n                  endCursor\n                }\n                nodes {\n                  __typename\n                  ... on CheckRun {\n                    name\n                    status\n                    conclusion\n                    detailsUrl\n                    checkSuite {\n                      app {\n                        slug\n                      }\n                    }\n                  }\n                  ... on StatusContext {\n                    context\n                    state\n                    targetUrl\n                  }\n                }\n              }\n            }\n          }\n        }\n      }\n    }\n  }\n}\n";
 
-export class WatcherQueryError extends Error {
-  failure;
-  constructor(failure) {
-    super(failure.detail);
-    this.name = "WatcherQueryError";
-    this.failure = failure;
-  }
-}
+export { WatcherQueryError };
 export class ChecksUnavailable extends WatcherQueryError {
   constructor(detail) {
     super({ kind: "checks-unavailable", retryable: true, detail });
@@ -102,16 +107,17 @@ function parseJson(text, label) {
   }
 }
 export async function runJson(argv, deadline) {
-  const result = await run(argv, deadline);
+  return commandJson(await run(argv, deadline), argv.join(" "));
+}
+function commandJson(result, label) {
   if (result.code !== 0)
     throw new WatcherQueryError({
       kind: "command-exit",
       retryable: true,
       code: result.code,
-      detail:
-        firstLine(result.stderr) || `${argv.join(" ")} exited ${result.code}`,
+      detail: firstLine(result.stderr) || `${label} exited ${result.code}`,
     });
-  return parseJson(result.stdout, argv.join(" "));
+  return parseJson(result.stdout, label);
 }
 function raw(value) {
   try {
@@ -321,6 +327,16 @@ export function mapRollupNode(value) {
       return { ...details, link, kind: "skipped", reportedState: conclusion };
     if (conclusion === "ACTION_REQUIRED")
       return gateOr("failed", { ...details, link }, conclusion);
+    const suite =
+      typeof object.checkSuite === "object" && object.checkSuite !== null
+        ? object.checkSuite
+        : null;
+    const app =
+      suite !== null && typeof suite.app === "object" && suite.app !== null
+        ? suite.app
+        : null;
+    if (conclusion === "CANCELLED" && app?.slug === "github-actions")
+      return { ...details, link, kind: "failed", reportedState: "CANCELLED" };
     return { ...details, link, kind: "failed", reportedState: "FAILURE" };
   }
   const state =
@@ -488,8 +504,10 @@ function graphqlArgs(query, context) {
 
 export class GhGitHubReader {
   deadline;
-  constructor(deadline) {
+  now;
+  constructor(deadline, now = Date.now) {
     this.deadline = deadline;
+    this.now = now;
   }
   run(argv) {
     return run(argv, this.deadline);
@@ -680,89 +698,74 @@ export class GhGitHubReader {
       };
     });
   }
-  async unsettledSuites(context, head, checksRead) {
-    return unsettledSuiteChecks(
-      await this.runJson([
-        "gh",
-        "api",
-        "--paginate",
-        "--slurp",
-        `repos/${context.owner}/${context.repo}/commits/${head}/check-suites?per_page=100`,
-      ]),
-      head,
-      checksRead
+  async unsettledSuites(context, head, checksRead, expectedApps) {
+    const result = await this.slurp(
+      `repos/${context.owner}/${context.repo}/commits/${head}/check-suites?per_page=100`
     );
+    const read = parseSuiteRead(
+      commandJson(result, "gh api check-suites"),
+      head,
+      checksRead,
+      expectedApps
+    );
+    const betweenJobs = [];
+    for (const suite of read.runningActionsSuites) {
+      const path = `repos/${context.owner}/${context.repo}/check-suites/${suite.id}/check-runs?filter=latest&per_page=100`;
+      const check = betweenJobsCheck(
+        suite,
+        commandJson(
+          await this.slurp(path),
+          `gh api --paginate --slurp ${path}`
+        ),
+        this.now()
+      );
+      if (check !== null) betweenJobs.push({ suiteId: suite.id, check });
+    }
+    // gh does not list Copilot's code review, whose job starts queued.
+    let workflowPages =
+      betweenJobs.length > 0
+        ? await this.workflowRunPages(context, head)
+        : null;
+    const agents =
+      workflowPages === null ? new Set() : agentSuiteIds(workflowPages, head);
+    const parsed = {
+      ...read,
+      entries: [
+        ...read.entries,
+        ...betweenJobs.filter((entry) => !agents.has(entry.suiteId)),
+      ],
+    };
+    if (parsed.startupFailureSuites.length === 0) return suiteReadOf(parsed);
+    workflowPages ??= await this.workflowRunPages(context, head);
+    return mergeWorkflowRunChecks(
+      parsed,
+      resolveWorkflowRunChecks(workflowPages, parsed, head)
+    );
+  }
+  async workflowRunPages(context, head) {
+    const path = `repos/${context.owner}/${context.repo}/actions/runs?head_sha=${head}&per_page=100`;
+    return commandJson(
+      await this.slurp(path),
+      `gh api --paginate --slurp ${path}`
+    );
+  }
+  // gh before 2.48 has no --slurp, which every paginated REST read here uses.
+  async slurp(path) {
+    const result = await this.run(["gh", "api", "--paginate", "--slurp", path]);
+    if (
+      result.code !== 0 &&
+      firstLine(result.stderr) === "unknown flag: --slurp"
+    )
+      throw new WatcherQueryError({
+        kind: "unsupported-gh",
+        retryable: false,
+        detail: "gh api rejected --slurp. Upgrade GitHub CLI to 2.48 or later.",
+      });
+    return result;
   }
 }
 
-// A fork workflow awaiting approval has a check suite but no check runs, so no
-// check read shows it. An app other than Actions, such as Claude, queues a suite
-// on every push and may never run it. Beside reported checks, the check read
-// shows each suite's runs and hides a run that a later run replaced, so only a
-// suite with no runs that waits for approval or for Actions to start counts.
-export function unsettledSuiteChecks(pages, head, checksRead) {
-  const checks = [];
-  const slurped = list(pages, "check suite pages");
-  if (slurped.length === 0) missing("check suite pages", slurped);
-  for (const page of slurped) {
-    for (const value of list(at(page, ["check_suites"]), "check_suites")) {
-      const suite = record(value, "check suite");
-      if (string(suite.head_sha, "check suite.head_sha") !== head)
-        missing(
-          "check suite.head_sha must match the queried head",
-          suite.head_sha
-        );
-      const status = string(suite.status, "check suite.status");
-      const conclusion = optionalString(
-        suite.conclusion,
-        "check suite.conclusion"
-      );
-      if (
-        status === "completed" &&
-        ["success", "neutral", "skipped"].includes(conclusion ?? "")
-      )
-        continue;
-      const app = isRecord(suite.app) ? suite.app : {};
-      const idleApp =
-        status === "queued" &&
-        suite.latest_check_runs_count === 0 &&
-        typeof app.slug === "string" &&
-        app.slug !== "github-actions";
-      if (idleApp) continue;
-      const unseen =
-        suite.latest_check_runs_count === 0 &&
-        (conclusion === "action_required" ||
-          (status !== "completed" && app.slug === "github-actions"));
-      if (checksRead === "reported" && !unseen) continue;
-      const details = {
-        name: `${typeof app.name === "string" ? app.name : "Unknown app"} check suite`,
-        link: "",
-        workflow: "",
-      };
-      if (status !== "completed") {
-        checks.push({
-          ...details,
-          kind: "pending",
-          reportedState: status.toUpperCase(),
-          description: "has not finished",
-        });
-        continue;
-      }
-      if (conclusion === null)
-        missing("check suite.conclusion of a completed suite", conclusion);
-      checks.push({
-        ...details,
-        kind: "failed",
-        reportedState: conclusion.toUpperCase(),
-        description:
-          conclusion === "action_required"
-            ? "waits for maintainer approval to run; approve the workflows on the pull request"
-            : `concluded ${conclusion}`,
-      });
-    }
-  }
-  return checks;
-}
+export { unsettledSuiteChecks };
 export async function resolveChecks(reader, context) {
   const fast = await reader.checksFastPath(context);
   const direct = fast.kind === "checks" ? nonEmpty(fast.checks) : null;

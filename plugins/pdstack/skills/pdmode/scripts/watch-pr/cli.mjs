@@ -65,6 +65,20 @@ function stackPrList(value) {
   if (parsed === null) throw new InvalidArgumentError("cannot be empty");
   return parsed;
 }
+function appSlugs(value, previous) {
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value))
+    throw new InvalidArgumentError(
+      "must be a GitHub App slug, such as azure-pipelines"
+    );
+  return [...(previous ?? []), value];
+}
+function commitSha(value) {
+  if (!/^[0-9a-f]{7,40}$/i.test(value))
+    throw new InvalidArgumentError(
+      "must be a commit SHA of 7 to 40 hex digits"
+    );
+  return value.toLowerCase();
+}
 
 const DESCRIPTION =
   "Watch one pull request, a connected stack, or an immutable queued stack.\nJSON (NDJSON while polling) is the default; --pretty renders human text.";
@@ -146,6 +160,20 @@ const OPTIONS = [
     default: false,
   },
   {
+    key: "expectApp",
+    flags: "--expect-app <slug>",
+    description:
+      "a GitHub App that runs CI here; a suite it has queued on the head with no runs counts as pending, and an app that never runs waits until --timeout, which is off by default (repeatable)",
+    parse: appSlugs,
+  },
+  {
+    key: "head",
+    flags: "--head <sha>",
+    description:
+      "the commit just pushed to the PR's branch; reads retry until GitHub first reports it",
+    parse: commitSha,
+  },
+  {
     key: "pretty",
     flags: "--pretty",
     description: "render human text instead of JSON",
@@ -158,6 +186,15 @@ export function parseArgs(argv, io) {
     raw = parseOptions(argv, OPTIONS);
     if (raw !== null && raw.stackPrs !== undefined && !raw.queuedStack)
       throw new CommandExit(1, "--stack-prs requires --queued-stack");
+    if (
+      raw !== null &&
+      raw.head !== undefined &&
+      (raw.stack || raw.queuedStack)
+    )
+      throw new CommandExit(
+        1,
+        "--head watches one PR, so it cannot be used with --stack or --queued-stack"
+      );
   } catch (error) {
     if (error instanceof CommandExit) io.stderr(`error: ${error.message}\n`);
     throw error;
@@ -186,6 +223,8 @@ export function parseArgs(argv, io) {
       timeout: raw.timeout,
       maxQueryErrors: raw.maxQueryErrors,
       allowDraft: raw.allowDraft,
+      expectedApps: raw.expectApp,
+      expectedHead: raw.head,
     },
   };
 }
