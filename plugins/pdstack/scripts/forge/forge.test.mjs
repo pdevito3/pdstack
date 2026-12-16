@@ -15,7 +15,7 @@ const FAKE_GH = `#!${process.execPath}
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 const args = process.argv.slice(2);
 const stdin = args.includes("-") ? readFileSync(0, "utf8") : "";
-appendFileSync(process.env.FAKE_GH_CALLS, JSON.stringify({ args, stdin, repo: process.env.GH_REPO ?? null, prompt: process.env.GH_PROMPT_DISABLED ?? null }) + "\\n");
+appendFileSync(process.env.FAKE_GH_CALLS, JSON.stringify({ args, stdin, repo: process.env.GH_REPO ?? null, host: process.env.GH_HOST ?? null, prompt: process.env.GH_PROMPT_DISABLED ?? null }) + "\\n");
 const rules = JSON.parse(readFileSync(process.env.FAKE_GH_RULES, "utf8"));
 const line = args.join(" ");
 const index = rules.findIndex((r) => new RegExp(r.when).test(line));
@@ -448,6 +448,29 @@ describe("forge CLI on GitHub", { skip }, () => {
     assert.equal(calls[0].repo, "other/thing");
   });
 
+  test("--repo with a host points gh at that host", () => {
+    const { calls } = forge(["pr", "view", "1", "--repo", "GHE.example.com/other/thing"], [{ when: "^pr view", stdout: PR }, ROLE]);
+    assert.equal(calls[0].repo, "ghe.example.com/other/thing");
+    assert.equal(calls[0].host, "ghe.example.com");
+  });
+
+  test("with an ssh Host alias as the origin host, gh picks the host, so the alias is never sent as GH_HOST", () => {
+    const alias = { remote: "git@github-alias:acme/widgets.git" };
+    for (const argv of [["pr", "view", "1"], ["repo", "whoami"], ["pr", "view", "1", "--repo", "other/thing"]]) {
+      const { status, out, calls } = forge(argv, [{ when: "^pr view", stdout: PR }, ROLE, { when: "^api user$", stdout: { login: "me" } }], alias);
+      assert.equal(status, 0, out);
+      assert.deepEqual(calls.map((c) => c.host), calls.map(() => ""), argv.join(" "));
+    }
+  });
+
+  test("a configured host the origin remote does not match is sent as GH_HOST", () => {
+    const { calls } = forge(["repo", "whoami"], [{ when: "^api user$", stdout: { login: "me" } }], {
+      remote: "git@github-alias:acme/widgets.git",
+      config: { forge: { type: "github", host: "github.com" } },
+    });
+    assert.equal(calls[0].host, "github.com");
+  });
+
   test("in a fork checkout gh picks the repository, so forge reaches the same PR as gh pr view", () => {
     const fork = { remote: "https://github.com/me/widgets.git", upstream: "https://github.com/acme/widgets.git" };
     const viewed = forge(["pr", "view"], [{ when: "^pr view --json", stdout: PR }, ROLE], fork);
@@ -546,6 +569,13 @@ describe("forge CLI on GitHub", { skip }, () => {
     const result = spawnSync(process.execPath, [link, "pr", "--help"], { encoding: "utf8" });
     assert.equal(result.status, 0);
     assert.match(result.stdout, /pr view/);
+  });
+
+  test("importing forge.mjs when argv[1] is not a file loads the module and runs nothing", () => {
+    const script = `const m = await import(${JSON.stringify(CLI)}); console.log(typeof m.openForge, typeof m.invoke);`;
+    const result = spawnSync(process.execPath, ["--input-type=module", "-e", script, "not-a-file"], { encoding: "utf8" });
+    assert.equal(result.stderr, "");
+    assert.equal(result.stdout, "function function\n");
   });
 
   test("forge with no arguments shows the resolved forge and where to go next", () => {

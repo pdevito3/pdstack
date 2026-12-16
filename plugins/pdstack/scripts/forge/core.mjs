@@ -3,7 +3,7 @@ import { encode, renderLines, renderOutput, truncate } from "./output.mjs";
 
 /**
  * @typedef {"github" | "forgejo"} ForgeType
- * @typedef {{ type: ForgeType, host: string, owner?: string, repo?: string, pinned?: { owner: string, repo: string } }} ForgeConfig
+ * @typedef {{ type: ForgeType, host: string, owner?: string, repo?: string, pinned?: { owner: string, repo: string, host?: string } }} ForgeConfig
  * @typedef {"threadReply" | "threadResolve" | "autoMergeHeadGuard" | "artifacts" | "subIssues" | "ciLogs"} Capability
  * @typedef {Record<Capability, boolean>} Capabilities
  * @typedef {"pass" | "fail" | "pending" | "skip" | "cancel"} CheckBucket
@@ -430,7 +430,9 @@ export function withRepo(config, spec) {
   const parts = spec.split("/");
   if (parts.length < 2 || parts.length > 3 || parts.some((p) => !/^[\w.:-]+$/.test(p) || /^\.+$/.test(p))) throw new ForgeError("USAGE", `--repo must be owner/name or host/owner/name, got ${spec}`, ["Pass --repo as owner/name, such as --repo octo/widgets"]);
   const [owner, repo] = parts.slice(-2);
-  return { ...config, host: parts.length === 3 ? parts[0].toLowerCase() : config.host, pinned: { owner, repo } };
+  if (parts.length === 2) return { ...config, pinned: { owner, repo } };
+  const host = parts[0].toLowerCase();
+  return { ...config, host, pinned: { owner, repo, host } };
 }
 
 export function validate(verb, args) {

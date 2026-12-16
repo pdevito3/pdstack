@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { createGithubAdapter } from "./adapters/github.mjs";
 import { loadForge } from "./config.mjs";
 import { ForgeError, VERBS, exitCodeFor, invoke, parseCommand, render, rootHelp, withRepo } from "./core.mjs";
@@ -72,7 +71,17 @@ async function main(argv) {
   return render(command.verb, await invoke(adapter, command.verb, args), args, command.output);
 }
 
-if (process.argv[1] && pathToFileURL(realpathSync(resolve(process.argv[1]))).href === import.meta.url) {
+// node may set argv[1] to a non-file (`node -e ... arg`), and realpathSync throws on it.
+function invokedDirectly() {
+  if (!process.argv[1]) return false;
+  try {
+    return fileURLToPath(import.meta.url) === realpathSync(process.argv[1]);
+  } catch {
+    return false;
+  }
+}
+
+if (invokedDirectly()) {
   try {
     process.stdout.write(`${await main(process.argv.slice(2))}\n`);
   } catch (caught) {

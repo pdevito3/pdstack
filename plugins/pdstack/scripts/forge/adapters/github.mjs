@@ -135,9 +135,13 @@ const RESOLVE_MUTATION = `mutation($thread: ID!) { resolveReviewThread(input: { 
  * @param {import("../core.mjs").ForgeConfig} config
  */
 export function createGithubAdapter(config) {
-  const env = { ...process.env, GH_PROMPT_DISABLED: "1", GH_HOST: config.host };
+  const env = { ...process.env, GH_PROMPT_DISABLED: "1" };
   const { pinned } = config;
-  if (pinned) env.GH_REPO = config.host === "github.com" ? `${pinned.owner}/${pinned.repo}` : `${config.host}/${pinned.owner}/${pinned.repo}`;
+  // The origin remote's host can be an ssh Host alias, which gh resolves and
+  // GH_HOST does not, so GH_HOST carries only a host the remote did not supply.
+  const host = pinned?.host ?? (config.owner ? undefined : config.host);
+  if (host) env.GH_HOST = host;
+  if (pinned) env.GH_REPO = pinned.host ? `${pinned.host}/${pinned.owner}/${pinned.repo}` : `${pinned.owner}/${pinned.repo}`;
 
   function spawn(args, input) {
     const result = spawnSync("gh", args, { env, input, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
