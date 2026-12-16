@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import {
-  checkSpec, hostAllowed, mergeThread, parseSend, parseServeArgs, renderPage, route, sendRefusal, unseen,
+  checkSpec, formatForAgent, hostAllowed, mergeThread, parseSend, parseServeArgs, renderPage, route, sendRefusal, unseen,
 } from "./decision-page.mjs";
 
 const script = join(import.meta.dirname, "decision-page.mjs");
@@ -305,8 +305,8 @@ test("wait prints only new user messages, tells the agent how to reply, and reco
   assert.equal(result.status, 0, result.stderr);
   assert.doesNotMatch(result.stdout, /Already read/);
   assert.match(result.stdout, /\[answers\] 2026-12-15T10:01:00Z\n1\. Retry rule: A\. Backoff/);
-  assert.match(result.stdout, /decision-page\.mjs reply /);
-  assert.match(result.stdout, /decision-page\.mjs wait .* again/);
+  assert.match(result.stdout, /decision-page\.mjs' reply '.*' <<'EOF'\n<text>\nEOF\n/);
+  assert.match(result.stdout, /decision-page\.mjs' wait '.*' again/);
   assert.equal(readFileSync(join(dir, "seen"), "utf8").trim(), "2");
 });
 
@@ -446,6 +446,12 @@ test("parseServeArgs refuses a flag with no value instead of falling back to all
   const refused = run(["serve", mkdtempSync(join(tmpdir(), "decision-page-")), "--host"]);
   assert.equal(refused.status, 2);
   assert.match(refused.stderr, /--host needs a value/);
+});
+
+test("formatForAgent quotes paths and gives the reply as a quoted heredoc", () => {
+  const out = formatForAgent([{ kind: "chat", at: "t", text: "hi" }], { script: "/a b/x.mjs", dir: "/p/it's" });
+  assert.match(out, /node '\/a b\/x\.mjs' reply '\/p\/it'\\''s' <<'EOF'\n<text>\nEOF\n/);
+  assert.match(out, /node '\/a b\/x\.mjs' wait '\/p\/it'\\''s' again/);
 });
 
 test("route treats a trailing dot like a trailing slash, so the root never redirects", () => {

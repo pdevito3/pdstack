@@ -395,12 +395,16 @@ export function unseen(inboxText, seenCount) {
   return { messages, seen: Math.max(seenCount, lines.length) };
 }
 
+const shellQuote = (value) => `'${String(value).replace(/'/g, "'\\''")}'`;
+
 export function formatForAgent(messages, { script, dir }) {
   const count = messages.length === 1 ? "1 new message" : `${messages.length} new messages`;
   const blocks = messages.map((m) => `[${m.kind}] ${m.at}\n${m.text}`);
+  const node = `node ${shellQuote(script)}`;
   return `${count} from the user on the decision page ${dir}:\n\n${blocks.join("\n\n")}\n\n` +
-    `Act on answers, or reply to chat on the page with: node ${script} reply ${dir} "<text>" (or pipe the text on stdin).\n` +
-    `Then run node ${script} wait ${dir} again, in the background, to hear the next message.\n`;
+    `Act on answers, or reply to chat on the page. Send the reply on stdin with a quoted heredoc:\n` +
+    `${node} reply ${shellQuote(dir)} <<'EOF'\n<text>\nEOF\n` +
+    `Then run ${node} wait ${shellQuote(dir)} again, in the background, to hear the next message.\n`;
 }
 
 const TYPES = {
