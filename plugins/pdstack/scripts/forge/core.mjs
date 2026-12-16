@@ -16,8 +16,6 @@ import { encode, renderLines, renderOutput, truncate } from "./output.mjs";
  * @typedef {{ published: "artifact" | "body", where: string, head: string }} EvidenceResult
  * @typedef {{ branch: string, requiredChecks: string[], checksComplete: boolean, strict: boolean | null, reviews: number | null,
  *   mergeQueue: boolean | null, unread: string[] }} RuleFacts
- *   What an adapter read about the rules on one branch. null is unknown; checksComplete is false when a
- *   source of required checks could not be read, and unread names each source that refused.
  * @typedef {{ branch: string, enforced: "yes" | "no" | "unknown", requiredChecks: string[], strict: boolean | null,
  *   reviews: number | null, mergeQueue: boolean | null, unread: string[] }} RepoRules
  * @typedef {{ name: string, capabilities: Capabilities } & Record<string, (args: object) => unknown>} Adapter

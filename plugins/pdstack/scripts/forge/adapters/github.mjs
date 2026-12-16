@@ -135,18 +135,20 @@ const RESOLVE_MUTATION = `mutation($thread: ID!) { resolveReviewThread(input: { 
 const MERGE_QUEUE_QUERY = `query($owner: String!, $name: String!, $branch: String!) {
   repository(owner: $owner, name: $name) { mergeQueue(branch: $branch) { url } } }`;
 
-// Legacy branch protection and rulesets can each require checks and reviews;
-// a source that refused to be read makes what it holds unknown (null).
-/** @returns {import("../core.mjs").RuleFacts} */
+function legacyStrict(legacyChecks, protection) {
+  if (!legacyChecks.length) return false;
+  if (protection.refused) return null;
+  return Boolean(protection.body.required_status_checks?.strict);
+}
+
+const orWithUnknown = (values) => (values.includes(true) ? true : values.includes(null) ? null : false);
+
 function ruleFacts(branch, { legacy, protection, rulesets, mergeQueue }) {
   const rules = (rulesets.body ?? []).flat();
   const params = (type) => rules.filter((r) => r.type === type).map((r) => r.parameters);
   const statusRules = params("required_status_checks");
   const legacyChecks = legacy.required_status_checks?.enforcement_level === "off" ? [] : (legacy.required_status_checks?.contexts ?? []);
-  const strict = [
-    protection.refused ? (legacyChecks.length ? null : false) : Boolean(protection.body.required_status_checks?.strict),
-    rulesets.refused ? null : statusRules.some((p) => p.strict_required_status_checks_policy),
-  ];
+  const rulesetStrict = rulesets.refused ? null : statusRules.some((p) => p.strict_required_status_checks_policy);
   const reviews = [
     protection.refused ? null : (protection.body.required_pull_request_reviews?.required_approving_review_count ?? 0),
     rulesets.refused ? null : Math.max(0, ...params("pull_request").map((p) => p.required_approving_review_count)),
@@ -155,7 +157,7 @@ function ruleFacts(branch, { legacy, protection, rulesets, mergeQueue }) {
     branch,
     requiredChecks: [...new Set([...legacyChecks, ...statusRules.flatMap((p) => p.required_status_checks.map((c) => c.context))])],
     checksComplete: !rulesets.refused,
-    strict: strict.includes(true) ? true : strict.includes(null) ? null : false,
+    strict: orWithUnknown([legacyStrict(legacyChecks, protection), rulesetStrict]),
     reviews: reviews.includes(null) ? null : Math.max(...reviews),
     mergeQueue,
     unread: [
