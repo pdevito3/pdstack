@@ -196,10 +196,13 @@ test("--json prints the adapter data unchanged", () => {
 });
 
 test("forge pr watch takes the PR first and --repo as owner/name, and the watcher's own flags as they are", () => {
-  assert.deepEqual(watchArgv(["7", "--repo", "octo/gadgets", "--status-only"]), ["--pr", "7", "--owner", "octo", "--repo", "gadgets", "--status-only"]);
-  assert.deepEqual(watchArgv(["--repo=octo/gadgets"]), ["--owner", "octo", "--repo", "gadgets"]);
-  assert.deepEqual(watchArgv(["--pr", "7", "--owner", "octo", "--repo", "gadgets"]), ["--pr", "7", "--owner", "octo", "--repo", "gadgets"]);
-  assert.deepEqual(watchArgv(["--stack", "--interval", "30"]), ["--stack", "--interval", "30"]);
+  const config = { type: "github", host: "github.com", owner: "acme", repo: "widgets" };
+  assert.deepEqual(watchArgv(["7", "--repo", "octo/gadgets", "--status-only"], config), ["--pr", "7", "--owner", "octo", "--repo", "gadgets", "--status-only"]);
+  assert.deepEqual(watchArgv(["--repo=octo/gadgets"], config), ["--owner", "octo", "--repo", "gadgets"]);
+  assert.deepEqual(watchArgv(["--pr", "7", "--owner", "octo", "--repo", "gadgets"], config), ["--pr", "7", "--owner", "octo", "--repo", "gadgets"]);
+  assert.deepEqual(watchArgv(["7", "--status-only"], config), ["--pr", "7", "--status-only", "--owner", "acme", "--repo", "widgets"]);
+  assert.deepEqual(watchArgv(["7"], { type: "github", host: "github.com" }), ["--pr", "7"]);
+  assert.deepEqual(watchArgv(["--stack", "--interval", "30"], config), ["--stack", "--interval", "30"]);
 });
 
 test("forge pr landing <number> inspects, and fills --repo from the forge config only when it is absent", () => {

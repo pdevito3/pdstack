@@ -123,8 +123,10 @@ const repoFields = ["-F", "owner={owner}", "-F", "name={repo}"];
 const WATCH_PR = new URL("../../../skills/pdmode/scripts/watch-pr/", import.meta.url);
 
 // The watcher takes --pr, and --repo as a bare name beside --owner. Every forge verb takes the PR
-// first and --repo as owner/name, so forge pr watch accepts both forms.
-export function watchArgv(argv) {
+// first and --repo as owner/name, so forge pr watch accepts both forms. With a PR named and no
+// repository, the repository comes from the forge config. Without a PR the watcher finds the
+// checkout's PR itself.
+export function watchArgv(argv, config) {
   const out = [];
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -136,6 +138,8 @@ export function watchArgv(argv) {
       if (arg === "--repo") i++;
     } else out.push(arg);
   }
+  const named = (flag) => out.some((a) => a === flag || a.startsWith(`${flag}=`));
+  if (named("--pr") && !named("--owner") && !named("--repo") && config.owner) out.push("--owner", config.owner, "--repo", config.repo);
   return out;
 }
 
@@ -490,7 +494,7 @@ export function createGithubAdapter(config) {
 
     async prWatch({ argv }) {
       const { main } = await import(new URL("cli.mjs", WATCH_PR));
-      return { exitCode: await main(watchArgv(argv)) };
+      return { exitCode: await main(watchArgv(argv, config)) };
     },
 
     async prLanding({ argv }) {
