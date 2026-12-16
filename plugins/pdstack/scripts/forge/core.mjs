@@ -148,7 +148,10 @@ export const VERBS = {
     summary: "close a PR without merging it, with an optional closing comment",
     positionals: [num("number")],
     options: { comment: text },
-    render: (pr) => ({ blocks: [encode({ pr })], hints: [`forge pr view ${pr.number}`] }),
+    render: (pr, { comment }) => ({
+      blocks: [encode({ pr })],
+      hints: pr.already && comment ? [`The PR was already closed, so the comment was not posted: forge pr comment ${pr.number} --body-file <file>`] : [`forge pr view ${pr.number}`],
+    }),
   },
   "pr comment": {
     summary: "post a comment on a PR",
@@ -170,14 +173,14 @@ export const VERBS = {
     summary: "a PR's review threads, with path, line, and first comment; --full adds every reply",
     positionals: [num("number")],
     options: { unresolved: flag },
-    render({ threads }, { number, full }) {
+    render({ threads }, { number, full, unresolved }) {
       const rows = threads.map((t) => ({ id: t.id, resolved: t.resolved, path: t.path, line: t.line, author: t.author, comments: t.comments, body: oneLine(t.body, full) }));
       const replies = threads.flatMap((t) => t.replies.map((r) => ({ thread: t.id, author: r.author, created: r.created, body: r.body })));
       const open = threads.filter((t) => !t.resolved).length;
       const blocks = [encode({ count: threads.length, unresolved: open, threads: rows })];
       if (full && replies.length) blocks.push(encode({ replies }));
       const hints = open ? [`forge pr reply ${number} <thread-id> --body-file <file> [--resolve]`] : [];
-      if (!full && replies.length) hints.push(`forge pr threads ${number} --full`);
+      if (!full && replies.length) hints.push(`forge pr threads ${number}${unresolved ? " --unresolved" : ""} --full`);
       return { blocks, hints };
     },
   },

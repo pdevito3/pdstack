@@ -104,6 +104,7 @@ try {
   assert.deepEqual(forgeJson("pr", "view", String(pr.number)).labels, [label]);
   forgeJson("pr", "edit", String(pr.number), "--remove-label", label);
   assert.deepEqual(forgeJson("pr", "view", String(pr.number)).labels, []);
+  gh("api", `${path}/labels/${label}`, "-X", "DELETE");
   pass("pr edit --add-label, then --remove-label, leaves no label");
 
   const second = put(branch, file, "first\nchanged\nthird\n", "Change after verification", first.content.sha);
@@ -135,8 +136,9 @@ try {
   console.log(closedPr.out.trimEnd());
   assert.equal(forgeJson("pr", "view", String(doomed.number)).state, "closed");
   assert.equal(forgeJson("pr", "comments", String(doomed.number)).comments.at(-1).body, "not needed");
-  const again = forge("pr", "close", String(doomed.number));
-  assert.equal(again.status, 0, again.out);
+  const again = forgeJson("pr", "close", String(doomed.number));
+  assert.equal(again.already, true);
+  gh("api", `${path}/git/refs/heads/${dropped}`, "-X", "DELETE");
   const onMerged = forge("pr", "close", String(pr.number));
   assert.equal(onMerged.status, 1, onMerged.out);
   assert.match(onMerged.out, /code: ALREADY_MERGED/);

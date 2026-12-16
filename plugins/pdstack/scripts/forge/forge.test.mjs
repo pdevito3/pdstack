@@ -148,7 +148,10 @@ describe("forge CLI on GitHub", { skip }, () => {
     const { out, status, argv } = forge(["pr", "close", "7", "--comment", "Out of scope"], [{ when: "^pr close 7 --comment Out of scope$", stdout: "" }]);
     assert.equal(status, 0, out);
     assert.deepEqual(argv, ["pr close 7 --comment Out of scope"]);
-    assert.match(out, /pr:\n {2}number: 7\n {2}state: closed/);
+    assert.match(out, /pr:\n {2}number: 7\n {2}state: closed\n {2}already: false/);
+    const again = forge(["pr", "close", "7", "--comment", "late"], [{ when: "^pr close", stderr: "! Pull request acme/widgets#7 (x) is already closed\n" }]);
+    assert.equal(again.status, 0, again.out);
+    assert.match(again.out, /already: true\nhelp\[1\]:\n {2}The PR was already closed, so the comment was not posted: forge pr comment 7 --body-file <file>/);
     assert.deepEqual(forge(["pr", "close", "7"], [{ when: "^pr close 7$", stdout: "" }]).argv, ["pr close 7"]);
     const merged = forge(["pr", "close", "7"], [{ when: "^pr close", status: 1, stderr: "X Pull request acme/widgets#7 (x) can't be closed because it was already merged\n" }]);
     assert.equal(merged.status, 1);
@@ -252,6 +255,7 @@ describe("forge CLI on GitHub", { skip }, () => {
     assert.match(compact.out, /T1,false,a.js,3,rev,3,fix this\n {2}T2,false,b.js,9,rev,1,typo/);
     assert.doesNotMatch(compact.out, /replies/);
     assert.match(compact.out, /forge pr threads 7 --full/);
+    assert.match(forge(["pr", "threads", "7", "--unresolved"], rules).out, /forge pr threads 7 --unresolved --full/);
     const full = forge(["pr", "threads", "7", "--full"], rules);
     assert.match(full.out, /replies\[2\]\{thread,author,created,body\}:\n {2}T1,me,t2,why\?\n {2}T1,rev,t3,"because\\nof the race"/);
     assert.doesNotMatch(full.out, /--full/);

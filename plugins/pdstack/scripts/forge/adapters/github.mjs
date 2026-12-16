@@ -233,8 +233,9 @@ export function createGithubAdapter(config) {
     },
 
     prClose({ number, comment: closing }) {
-      gh(["pr", "close", String(number), ...(closing ? ["--comment", closing] : [])], { number });
-      return { number, state: "closed" };
+      const result = spawn(["pr", "close", String(number), ...(closing ? ["--comment", closing] : [])]);
+      if (result.status !== 0) throw ghError(result.stderr, number);
+      return { number, state: "closed", already: /is already closed/i.test(result.stderr ?? "") };
     },
 
     prComment({ number, body }) {
