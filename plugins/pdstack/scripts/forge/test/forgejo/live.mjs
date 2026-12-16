@@ -198,6 +198,13 @@ async function live17(server) {
     const blocker = s.json(repo.dir, "issue", "create", "--title", "Blocker", "--body", "First.").number;
     for (let run = 0; run < 2; run++) assert.deepEqual(s.json(repo.dir, "issue", "depend", String(blocked), "--blocked-by", String(blocker)).blockers.map((b) => b.number), [blocker]);
     assert.equal(s.json(repo.dir, "issue", "view", String(blocked)).title, "Blocked");
+    for (let run = 0; run < 2; run++) {
+      const { out, status } = s.forge(repo.dir, "issue", "close", String(blocked), "--comment", "done");
+      assert.equal(status, 1, out);
+      assert.match(out, new RegExp(`code: DEPENDENCIES_OPEN[\\s\\S]*forge issue depend ${blocked}`));
+    }
+    const view = s.json(repo.dir, "issue", "view", String(blocked));
+    assert.deepEqual([view.state, view.comments.length], ["open", 0]);
   });
   await check("v17 forge repo view names the repository and the default branch", () => {
     const view = s.json(repo.dir, "repo", "view");
@@ -256,10 +263,14 @@ async function live15(server) {
     assert.equal(status, 1);
     assert.match(out, /forgejo 15 cannot pr checks --logs/);
   });
-  await check("v15 forge issue view, issue list, issue depend", () => {
+  await check("v15 forge issue view, issue list, issue depend, and a blocked issue close posts no comment", () => {
     assert.equal(s.json(tree, "issue", "view", String(blocked.number)).title, "Blocked");
     assert.equal(s.json(tree, "issue", "list").issues.length, 2);
     assert.deepEqual(s.json(tree, "issue", "depend", String(blocked.number)).blockers.map((b) => b.number), [blocker.number]);
+    const { out, status } = s.forge(tree, "issue", "close", String(blocked.number), "--comment", "done");
+    assert.equal(status, 1, out);
+    assert.match(out, /code: DEPENDENCIES_OPEN/);
+    assert.equal(s.json(tree, "issue", "view", String(blocked.number)).comments.length, 0);
   });
   await check("v15 forge repo view, repo rules, repo default-branch, repo whoami", () => {
     assert.equal(s.json(tree, "repo", "view").repo, "localhost:3015/forge/live");

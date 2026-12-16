@@ -280,16 +280,24 @@ describe("forge CLI on Forgejo", () => {
     assert.deepEqual(sent(calls, "PATCH", "/pulls/2")[0].body, { title: "Add two" });
   });
 
-  test("pr close comments, then closes; a closed PR is already closed; a merged one is refused", async () => {
+  test("pr close closes, then comments; a closed PR is already closed; a merged one is refused", async () => {
     const open = await forge(["pr", "close", "1", "--comment", "superseded"], [at("GET", "/pulls/1", recorded("pull.open")), at("POST", "/issues/1/comments", recorded("comment.create")), at("PATCH", "/pulls/1", recorded("pull.open"))]);
     assert.equal(open.status, 0, open.out);
-    assert.deepEqual(open.calls.map((c) => c.method), ["GET", "POST", "PATCH"]);
-    assert.deepEqual(open.calls[2].body, { state: "closed" });
+    assert.deepEqual(open.calls.map((c) => c.method), ["GET", "PATCH", "POST"]);
+    assert.deepEqual(open.calls[1].body, { state: "closed" });
     const closed = await forge(["pr", "close", "1"], [at("GET", "/pulls/1", recorded("pull.open", { state: "closed" }))]);
     assert.match(closed.out, /^ {2}already: true$/m);
     const merged = await forge(["pr", "close", "2"], [at("GET", "/pulls/2", recorded("pull.merged"))]);
     assert.equal(merged.status, 1);
     assert.match(merged.out, /code: ALREADY_MERGED/);
+  });
+
+  test("pr close that open dependencies block posts no comment and names the blockers verb", async () => {
+    const { out, status, calls } = await forge(["pr", "close", "1", "--comment", "superseded"], [at("GET", "/pulls/1", recorded("pull.open")), at("POST", "/issues/1/comments", recorded("comment.create")), at("PATCH", "/pulls/1", recorded("pull.close.blocked"))]);
+    assert.equal(status, 1, out);
+    assert.match(out, /code: DEPENDENCIES_OPEN/);
+    assert.match(out, /forge issue depend 1/);
+    assert.equal(sent(calls, "POST", "/comments").length, 0);
   });
 
   test("pr diff counts the changed files, and --patch prints the diff", async () => {
@@ -377,6 +385,31 @@ describe("forge CLI on Forgejo", () => {
     const { out, calls } = await forge(["issue", "close", "3", "--not-planned"], [at("GET", "/issues/3", recorded("issue")), at("PATCH", "/issues/3", recorded("issue"))]);
     assert.deepEqual(sent(calls, "PATCH", "/issues/3")[0].body, { state: "closed" });
     assert.match(out, /reason: "completed: Forgejo has no not-planned close reason"/);
+  });
+
+  test("issue close --comment closes, then comments", async () => {
+    const { out, status, calls } = await forge(["issue", "close", "3", "--comment", "done"], [at("GET", "/issues/3", recorded("issue")), at("PATCH", "/issues/3", recorded("issue")), at("POST", "/issues/3/comments", recorded("comment.create"))]);
+    assert.equal(status, 0, out);
+    assert.deepEqual(calls.map((c) => c.method), ["GET", "PATCH", "POST"]);
+    assert.deepEqual(sent(calls, "POST", "/comments")[0].body, { body: "done" });
+  });
+
+  test("issue close that open dependencies block posts no comment, so a retry cannot post it twice", async () => {
+    const routes = [at("GET", "/issues/3", recorded("issue")), at("PATCH", "/issues/3", recorded("issue.close.blocked")), at("POST", "/issues/3/comments", recorded("comment.create"))];
+    for (let run = 0; run < 2; run++) {
+      const { out, status, calls } = await forge(["issue", "close", "3", "--comment", "done"], routes);
+      assert.equal(status, 1, out);
+      assert.match(out, /code: DEPENDENCIES_OPEN/);
+      assert.match(out, /Close or remove the blockers first: forge issue depend 3/);
+      assert.equal(sent(calls, "POST", "/comments").length, 0);
+    }
+  });
+
+  test("issue close --comment on a closed issue says the comment was not posted", async () => {
+    const { out, status, calls } = await forge(["issue", "close", "3", "--comment", "done"], [at("GET", "/issues/3", recorded("issue", { state: "closed" }))]);
+    assert.equal(status, 0, out);
+    assert.match(out, /already closed, so the comment was not posted: forge issue comment 3 --body-file <file>/);
+    assert.equal(calls.length, 1);
   });
 
   test("issue depend adds a blocker once, since a second add answers 500", async () => {
