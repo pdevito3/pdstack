@@ -1,0 +1,134 @@
+// Opt-in live check of the forge CLI on GitHub. Creates a private disposable
+// repository under the signed-in account, drives every write verb through the
+// CLI, and deletes the repository at the end.
+// Usage: node live.mjs --live-disposable
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+
+if (process.argv.slice(2).join(" ") !== "--live-disposable") {
+  console.error("usage: node live.mjs --live-disposable");
+  process.exit(2);
+}
+
+const CLI = fileURLToPath(new URL("./forge.mjs", import.meta.url));
+const gh = (...args) => execFileSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+const api = (...args) => JSON.parse(gh("api", ...args));
+const login = api("user").login;
+const repository = `${login}/forge-live-fixture-${randomUUID()}`;
+const path = `repos/${repository}`;
+const outside = mkdtempSync(join(tmpdir(), "forge-live-"));
+let created = false;
+
+function forge(...args) {
+  const result = spawnSync(process.execPath, [CLI, ...args, "--repo", repository], { cwd: outside, encoding: "utf8" });
+  return { out: result.stdout, status: result.status };
+}
+function forgeJson(...args) {
+  const { out, status } = forge(...args, "--json");
+  assert.equal(status, 0, `forge ${args.join(" ")} failed:\n${out}`);
+  return JSON.parse(out);
+}
+async function waitFor(label, read, matches) {
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const value = read();
+    if (matches(value)) return value;
+    await delay(1000);
+  }
+  throw new Error(`fixture did not reach ${label}`);
+}
+const pass = (line) => console.log(`PASS: ${line}`);
+const put = (branch, file, text, message, sha) =>
+  api(`${path}/contents/${file}`, "-X", "PUT", "-f", `branch=${branch}`, "-f", `message=${message}`, "-f", `content=${Buffer.from(text).toString("base64")}`, ...(sha ? ["-f", `sha=${sha}`] : []));
+
+try {
+  const repo = api("user/repos", "-X", "POST", "-f", `name=${repository.split("/")[1]}`, "-F", "private=true", "-F", "auto_init=true");
+  created = true;
+  assert.equal(repo.private, true);
+  console.log(`Created private disposable fixture ${repository}`);
+  const base = repo.default_branch;
+
+  assert.equal(forgeJson("repo", "default-branch"), base);
+  assert.equal(forgeJson("repo", "whoami"), login);
+  pass("repo default-branch and repo whoami");
+
+  const baseSha = api(`${path}/git/ref/heads/${base}`).object.sha;
+  api(`${path}/git/refs`, "-X", "POST", "-f", "ref=refs/heads/fixture", "-f", `sha=${baseSha}`);
+  const first = put("fixture", "fixture.txt", "first\nsecond\nthird\n", "Add fixture");
+
+  const pr = forgeJson("pr", "create", "--title", "Disposable forge test", "--body", "Opened by forge live.mjs", "--base", base, "--head", "fixture");
+  assert.equal(pr.created, true);
+  assert.equal(forgeJson("pr", "create", "--title", "Again", "--body", "x", "--base", base, "--head", "fixture").number, pr.number);
+  pass(`pr create opened #${pr.number}, and a second create returned the same PR`);
+
+  const view = forge("pr", "view", String(pr.number));
+  assert.equal(view.status, 0);
+  assert.ok(view.out.trim().split("\n").length < 15, view.out);
+  assert.match(view.out, new RegExp(`head: fixture ${first.commit.sha}`));
+  console.log(view.out.trimEnd());
+  pass("pr view prints state, head, base, and checks in under 15 lines");
+
+  forgeJson("pr", "comment", String(pr.number), "--body", "live comment");
+  assert.equal(forgeJson("pr", "comments", String(pr.number), "--author", "@me").length, 1);
+  pass("pr comment, then pr comments --author @me finds it");
+
+  assert.match(forge("pr", "checks", String(pr.number)).out, /checks: none reported/);
+  pass("pr checks says none reported on a repository with no CI");
+
+  api(`${path}/pulls/${pr.number}/reviews`, "-X", "POST", "-f", "event=COMMENT", "-f", "body=review", "-f", `commit_id=${first.commit.sha}`, "-f", "comments[][path]=fixture.txt", "-F", "comments[][line]=2", "-f", "comments[][body]=please change");
+  const threads = forgeJson("pr", "threads", String(pr.number), "--unresolved");
+  assert.equal(threads.length, 1);
+  const reply = forgeJson("pr", "reply", String(pr.number), threads[0].id, "--body", "changed", "--resolve");
+  assert.equal(reply.resolved, true);
+  assert.equal(forgeJson("pr", "threads", String(pr.number), "--unresolved").length, 0);
+  pass("pr threads lists the review thread, pr reply --resolve answers and resolves it");
+
+  const second = put("fixture", "fixture.txt", "first\nchanged\nthird\n", "Change after verification", first.content.sha);
+  await waitFor("new head", () => forgeJson("pr", "view", String(pr.number)), (p) => p.head.sha === second.commit.sha);
+  await waitFor("mergeable", () => api(`${path}/pulls/${pr.number}`), (p) => p.mergeable === true);
+
+  const stale = forge("pr", "merge", String(pr.number), "--squash", "--head", first.commit.sha);
+  assert.equal(stale.status, 1, stale.out);
+  assert.match(stale.out, /code: HEAD_MOVED/);
+  assert.equal(forgeJson("pr", "view", String(pr.number)).state, "open");
+  console.log(stale.out.trimEnd());
+  pass("pr merge with the stale head is refused, exit 1, and the PR stays open");
+
+  const merged = forgeJson("pr", "merge", String(pr.number), "--squash", "--head", second.commit.sha);
+  assert.equal(merged.status, "merged");
+  assert.equal(forgeJson("pr", "view", String(pr.number)).state, "merged");
+  assert.equal(forgeJson("pr", "merge", String(pr.number), "--squash", "--head", second.commit.sha).already, true);
+  pass("pr merge with the current head merges, and a second merge reports already merged");
+
+  const parent = forgeJson("issue", "create", "--title", "Parent", "--body", "map");
+  const child = forgeJson("issue", "create", "--title", "Child", "--body", "slice", "--label", "bug");
+  assert.deepEqual(forgeJson("issue", "depend", String(child.number), "--blocked-by", String(parent.number)).map((i) => i.number), [parent.number]);
+  assert.equal(forgeJson("issue", "depend", String(child.number), "--blocked-by", String(parent.number)).length, 1);
+  assert.deepEqual(forgeJson("issue", "sub", String(parent.number), "--add", String(child.number)).map((i) => i.number), [child.number]);
+  forgeJson("issue", "comment", String(child.number), "--body", "note");
+  forgeJson("issue", "edit", String(child.number), "--add-assignee", "@me");
+  forgeJson("issue", "close", String(child.number), "--comment", "done");
+  const closed = forgeJson("issue", "view", String(child.number));
+  assert.equal(closed.state, "closed");
+  assert.deepEqual(closed.labels, ["bug"]);
+  assert.equal(closed.comments.length, 2);
+  assert.equal(forgeJson("issue", "list", "--state", "all").length, 2);
+  pass("issue create, depend (once), sub, comment, edit, close, view, and list");
+} finally {
+  rmSync(outside, { recursive: true, force: true });
+  if (created) {
+    try {
+      gh("repo", "delete", repository, "--yes");
+      console.log(`Deleted private disposable fixture ${repository}`);
+    } catch (error) {
+      console.error(`Could not delete private fixture ${repository}: ${String(error.stderr ?? error.message).trim()}`);
+      console.error(`Delete it by hand:\n  gh repo delete ${repository} --yes`);
+      process.exitCode = 1;
+    }
+  }
+}
