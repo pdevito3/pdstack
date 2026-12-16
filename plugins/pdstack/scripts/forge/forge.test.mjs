@@ -33,7 +33,7 @@ process.exit(reply.status ?? 0);
 
 const GIT = skip ? "" : execFileSync("which", ["git"], { encoding: "utf8" }).trim();
 let runs = 0;
-function forge(argv, rules = [], { stdin, remote = "https://github.com/acme/widgets.git", upstream, config, withGh = true } = {}) {
+function forge(argv, rules = [], { stdin, remote = "https://github.com/acme/widgets.git", upstream, config, withGh = true, sshHosts, env = {} } = {}) {
   const dir = join(root, String(runs++));
   const bin = join(dir, "bin");
   const repo = join(dir, "repo");
@@ -44,6 +44,10 @@ function forge(argv, rules = [], { stdin, remote = "https://github.com/acme/widg
   if (remote) execFileSync("git", ["-C", repo, "remote", "add", "origin", remote]);
   if (upstream) execFileSync("git", ["-C", repo, "remote", "add", "upstream", upstream]);
   if (config) writeFileSync(join(repo, ".agents", "pdstack.json"), JSON.stringify(config));
+  if (sshHosts) {
+    writeFileSync(join(bin, "ssh"), `#!${process.execPath}\nconst hosts = ${JSON.stringify(sshHosts)};\nconst host = process.argv[3];\nconsole.log("hostname " + (hosts[host] ?? host));\n`);
+    chmodSync(join(bin, "ssh"), 0o755);
+  }
   if (withGh) {
     writeFileSync(join(bin, "gh"), FAKE_GH);
     chmodSync(join(bin, "gh"), 0o755);
@@ -55,7 +59,7 @@ function forge(argv, rules = [], { stdin, remote = "https://github.com/acme/widg
     cwd: repo,
     input: stdin,
     encoding: "utf8",
-    env: { ...process.env, ...files, HOME: dir, PATH: bin, GH_REPO: "", GH_HOST: "" },
+    env: { ...process.env, ...files, HOME: dir, PATH: bin, GH_REPO: "", GH_HOST: "", ...env },
   });
   const calls = readFileSync(files.FAKE_GH_CALLS, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
   return { out: result.stdout, status: result.status, calls, argv: calls.map((c) => c.args.join(" ")) };
@@ -445,7 +449,7 @@ describe("forge CLI on GitHub", { skip }, () => {
 
   test("--repo points every call at another repository", () => {
     const { calls } = forge(["pr", "view", "1", "--repo", "other/thing"], [{ when: "^pr view", stdout: PR }, ROLE]);
-    assert.equal(calls[0].repo, "other/thing");
+    assert.equal(calls[0].repo, "github.com/other/thing");
   });
 
   test("--repo with a host points gh at that host", () => {
@@ -454,13 +458,26 @@ describe("forge CLI on GitHub", { skip }, () => {
     assert.equal(calls[0].host, "ghe.example.com");
   });
 
-  test("with an ssh Host alias as the origin host, gh picks the host, so the alias is never sent as GH_HOST", () => {
-    const alias = { remote: "git@github-alias:acme/widgets.git" };
-    for (const argv of [["pr", "view", "1"], ["repo", "whoami"], ["pr", "view", "1", "--repo", "other/thing"]]) {
-      const { status, out, calls } = forge(argv, [{ when: "^pr view", stdout: PR }, ROLE, { when: "^api user$", stdout: { login: "me" } }], alias);
+  test("with an ssh Host alias as the origin host, gh gets the server the alias names, as gh resolves it", () => {
+    const sshHosts = { "github-alias": "github.com", "ghe-alias": "ghe.example.com", "gh-443": "ssh.github.com" };
+    const rules = [{ when: "^pr view", stdout: PR }, ROLE, { when: "^api user$", stdout: { login: "me" } }];
+    const cases = [
+      ["git@github-alias:acme/widgets.git", ["repo", "whoami"], "github.com", null],
+      ["git@ghe-alias:acme/widgets.git", ["repo", "whoami"], "ghe.example.com", null],
+      ["git@gh-443:acme/widgets.git", ["repo", "whoami"], "github.com", null],
+      ["git@github-alias:acme/widgets.git", ["pr", "view", "1", "--repo", "other/thing"], "github.com", "github.com/other/thing"],
+    ];
+    for (const [remote, argv, host, repo] of cases) {
+      const { status, out, calls } = forge(argv, rules, { remote, sshHosts });
       assert.equal(status, 0, out);
-      assert.deepEqual(calls.map((c) => c.host), calls.map(() => ""), argv.join(" "));
+      assert.deepEqual(calls.map((c) => c.host), calls.map(() => host), `${remote} ${argv.join(" ")}`);
+      if (repo) assert.equal(calls[0].repo, repo);
     }
+  });
+
+  test("the forge's host replaces a GH_HOST inherited from the shell", () => {
+    const { calls } = forge(["repo", "whoami"], [{ when: "^api user$", stdout: { login: "me" } }], { env: { GH_HOST: "ghe.example.com" } });
+    assert.equal(calls[0].host, "github.com");
   });
 
   test("a configured host the origin remote does not match is sent as GH_HOST", () => {

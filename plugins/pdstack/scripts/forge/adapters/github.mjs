@@ -131,17 +131,23 @@ const REPLY_MUTATION = `mutation($thread: ID!, $body: String!) {
   addPullRequestReviewThreadReply(input: { pullRequestReviewThreadId: $thread, body: $body }) { comment { url } } }`;
 const RESOLVE_MUTATION = `mutation($thread: ID!) { resolveReviewThread(input: { threadId: $thread }) { thread { isResolved } } }`;
 
+// A host read from the origin remote can be an ssh Host alias. gh resolves it
+// through `ssh -G` and maps ssh.github.com to github.com (go-gh pkg/ssh), and
+// gh api sends requests to GH_HOST, so GH_HOST must hold the resolved name.
+function sshHostname(host) {
+  const resolved = /^hostname (\S+)$/m.exec(spawnSync("ssh", ["-G", host], { encoding: "utf8" }).stdout ?? "")?.[1]?.toLowerCase();
+  if (!resolved) return host;
+  return resolved === "github.com" || resolved.endsWith(".github.com") ? "github.com" : resolved;
+}
+
 /**
  * @param {import("../core.mjs").ForgeConfig} config
  */
 export function createGithubAdapter(config) {
-  const env = { ...process.env, GH_PROMPT_DISABLED: "1" };
   const { pinned } = config;
-  // The origin remote's host can be an ssh Host alias, which gh resolves and
-  // GH_HOST does not, so GH_HOST carries only a host the remote did not supply.
-  const host = pinned?.host ?? (config.owner ? undefined : config.host);
-  if (host) env.GH_HOST = host;
-  if (pinned) env.GH_REPO = pinned.host ? `${pinned.host}/${pinned.owner}/${pinned.repo}` : `${pinned.owner}/${pinned.repo}`;
+  const host = pinned?.host ?? (config.owner ? sshHostname(config.host) : config.host);
+  const env = { ...process.env, GH_PROMPT_DISABLED: "1", GH_HOST: host };
+  if (pinned) env.GH_REPO = `${host}/${pinned.owner}/${pinned.repo}`;
 
   function spawn(args, input) {
     const result = spawnSync("gh", args, { env, input, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
