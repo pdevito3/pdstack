@@ -151,23 +151,32 @@ async function live17(server) {
     assert.match(cancel.out, /forge pr landing cancel-pending --record <file>/);
   });
   await check("v17 forge pr landing sees an auto-merge scheduled outside forge, and cancel-pending cancels it", async () => {
-    for (let i = 0; ; i++) {
-      try {
-        await s.api("POST", `/repos/${USER}/live/pulls/${number}/merge`, { Do: "squash", head_commit_id: sha, merge_when_checks_succeed: true });
-        break;
-      } catch (error) {
-        if (i >= 30 || !/try again later/.test(error.message)) throw error;
-        await delay(1000);
+    // On an unprotected branch Forgejo merges a scheduled PR as soon as its patch recheck ends, so hold it on a status nobody posts.
+    await s.api("POST", `/repos/${USER}/live/branch_protections`, { rule_name: "main", enable_status_check: true, status_check_contexts: ["live/hold"] });
+    try {
+      for (let i = 0; ; i++) {
+        try {
+          await s.api("POST", `/repos/${USER}/live/pulls/${number}/merge`, { Do: "squash", head_commit_id: sha, merge_when_checks_succeed: true });
+          break;
+        } catch (error) {
+          if (i >= 30 || !/try again later/.test(error.message)) throw error;
+          await delay(1000);
+        }
       }
+      const inspected = s.forge(tree, "pr", "landing", String(number));
+      assert.equal(inspected.status, 0, inspected.out + inspected.err);
+      assert.equal(JSON.parse(inspected.out).record.pending.autoMerge, true);
+      writeFileSync(join(s.root, "record.json"), inspected.out);
+      const cancelled = s.forge(tree, "pr", "landing", "cancel-pending", "--record", join(s.root, "record.json"));
+      assert.equal(cancelled.status, 0, cancelled.out + cancelled.err);
+      assert.equal(JSON.parse(cancelled.out).kind, "cancelled");
+      assert.equal(JSON.parse(s.forge(tree, "pr", "landing", String(number)).out).record.pending.autoMerge, false);
+    } finally {
+      await s.api("DELETE", `/repos/${USER}/live/pulls/${number}/merge`).catch((error) => {
+        if (!/: 404 /.test(error.message)) throw error;
+      });
+      await s.api("DELETE", `/repos/${USER}/live/branch_protections/main`);
     }
-    const inspected = s.forge(tree, "pr", "landing", String(number));
-    assert.equal(inspected.status, 0, inspected.out + inspected.err);
-    assert.equal(JSON.parse(inspected.out).record.pending.autoMerge, true);
-    writeFileSync(join(s.root, "record.json"), inspected.out);
-    const cancelled = s.forge(tree, "pr", "landing", "cancel-pending", "--record", join(s.root, "record.json"));
-    assert.equal(cancelled.status, 0, cancelled.out + cancelled.err);
-    assert.equal(JSON.parse(cancelled.out).kind, "cancelled");
-    assert.equal(JSON.parse(s.forge(tree, "pr", "landing", String(number)).out).record.pending.autoMerge, false);
   });
   await check("v17 forge pr watch is refused with the polling fallback", () => {
     const { out, status } = s.forge(tree, "pr", "watch", String(number));
