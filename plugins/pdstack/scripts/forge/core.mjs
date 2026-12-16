@@ -263,6 +263,7 @@ export const VERBS = {
     summary: "publish verification evidence for a PR's head: an artifact where the forge has one, else a marked body section",
     positionals: [num("number"), files],
     unimplemented: ["Lands in a later release (plan F3)", "Until then run node <plugin>/skills/pdmode/scripts/pr-evidence.mjs <file>..."],
+    render: (evidence, { number }) => ({ blocks: [encode({ evidence })], hints: [`forge pr view ${number}`] }),
   },
   "pr watch": {
     summary: "wait until a PR's checks and reviews settle: forge pr watch <number> [watcher flags], see forge pr watch --help",
