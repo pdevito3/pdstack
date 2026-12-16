@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { checkSpec, mergeThread, parseSend, renderPage, route, unseen } from "./decision-page.mjs";
+import {
+  checkSpec, hostAllowed, mergeThread, parseSend, parseServeArgs, renderPage, route, sendRefusal, unseen,
+} from "./decision-page.mjs";
 
 const script = join(import.meta.dirname, "decision-page.mjs");
 
@@ -275,9 +277,9 @@ const rendered = () => {
   return { root, dir: join(root, "retries") };
 };
 
-test("render writes spec.json beside index.html, which marks the folder as a live decision", () => {
+test("render writes .decision-page.json beside index.html, which marks the folder as a live decision", () => {
   const { dir } = rendered();
-  assert.deepEqual(JSON.parse(readFileSync(join(dir, "spec.json"), "utf8")), spec());
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, ".decision-page.json"), "utf8")), spec());
 });
 
 const run = (args, input) => spawnSync(process.execPath, [script, ...args], { encoding: "utf8", input });
@@ -308,8 +310,10 @@ test("wait prints only new user messages, tells the agent how to reply, and reco
   assert.equal(readFileSync(join(dir, "seen"), "utf8").trim(), "2");
 });
 
-const get = (port, path, method = "GET") => new Promise((done, fail) => {
-  const req = request({ host: "127.0.0.1", port, path, method }, (res) => {
+const JSON_TYPE = { "content-type": "application/json" };
+
+const get = (port, path, method = "GET", headers = {}) => new Promise((done, fail) => {
+  const req = request({ host: "127.0.0.1", port, path, method, headers }, (res) => {
     let body = "";
     res.on("data", (c) => { body += c; });
     res.on("end", () => done({ status: res.statusCode, headers: res.headers, body }));
@@ -337,7 +341,7 @@ test("serve: chat goes to the inbox, wait hears it, reply comes back on the thre
   const empty = await (await fetch(`${base}/retries/api/thread`)).json();
   assert.deepEqual(empty, { live: true, messages: [], seen: 0 });
 
-  const sent = await fetch(`${base}/retries/api/send`, { method: "POST", body: JSON.stringify({ kind: "chat", text: "Why B?" }) });
+  const sent = await fetch(`${base}/retries/api/send`, { method: "POST", headers: JSON_TYPE, body: JSON.stringify({ kind: "chat", text: "Why B?" }) });
   assert.equal(sent.status, 200);
   assert.ok((await sent.json()).id);
 
@@ -355,7 +359,7 @@ test("serve refuses a bad send and a body over 64 KB, and keeps the inbox clean"
   const { root, dir } = rendered();
   const { child, base } = await startServer(root);
   t.after(() => child.kill());
-  const post = (body) => fetch(`${base}/retries/api/send`, { method: "POST", body });
+  const post = (body) => fetch(`${base}/retries/api/send`, { method: "POST", headers: JSON_TYPE, body });
   assert.equal((await post(JSON.stringify({ kind: "vote", text: "x" }))).status, 400);
   assert.equal((await post(JSON.stringify({ kind: "chat", text: "" }))).status, 400);
   assert.equal((await post(JSON.stringify({ kind: "chat", text: "x".repeat(70 * 1024) }))).status, 413);
@@ -386,9 +390,123 @@ test("serve is a static file server for the rest of the folder", async (t) => {
   assert.equal(redirect.headers.location, "report/?x=1");
 
   assert.equal((await get(port, "/report/api/thread")).status, 404);
-  assert.equal((await fetch(`${base}/report/api/send`, { method: "POST", body: "{}" })).status, 404);
+  assert.equal((await fetch(`${base}/report/api/send`, { method: "POST", headers: JSON_TYPE, body: "{}" })).status, 404);
   assert.equal((await get(port, "/missing.html")).status, 404);
   assert.equal((await get(port, "/retries/../../etc/passwd")).status, 403);
   assert.equal((await get(port, "/report/%2e%2e/secret.txt")).status, 403);
   assert.equal((await get(port, "/")).status, 200);
+});
+
+test("hostAllowed accepts loopback, Tailscale, and named hosts, and refuses a rebinding name", () => {
+  const table = [
+    ["127.0.0.1:18090", [], true],
+    ["localhost:18090", [], true],
+    ["LOCALHOST", [], true],
+    ["[::1]:18090", [], true],
+    ["pauls-mac.tail1234.ts.net", [], true],
+    ["box.example.ts.net:443", [], true],
+    ["evil.example.com:18090", [], false],
+    ["127.0.0.1.evil.example.com", [], false],
+    ["ts.net.evil.example.com", [], false],
+    ["192.168.1.5:18090", [], false],
+    ["192.168.1.5:18090", ["192.168.1.5"], true],
+    ["Box.Lan", ["box.lan"], true],
+    ["", [], false],
+    [undefined, [], false],
+  ];
+  for (const [host, allow, want] of table) assert.equal(hostAllowed(host, allow), want, String(host));
+});
+
+test("sendRefusal admits a same-origin JSON send and refuses a cross-site or non-JSON one", () => {
+  const host = "127.0.0.1:18090";
+  const json = "application/json";
+  const table = [
+    [{ host, "content-type": json }, null],
+    [{ host, "content-type": "application/json; charset=utf-8" }, null],
+    [{ host, "content-type": json, origin: "http://127.0.0.1:18090", "sec-fetch-site": "same-origin" }, null],
+    [{ host: "box.x.ts.net", "content-type": json, origin: "https://box.x.ts.net", "x-forwarded-proto": "https" }, null],
+    [{ host, "content-type": "text/plain" }, 415],
+    [{ host }, 415],
+    [{ host, "content-type": "application/x-www-form-urlencoded", origin: "https://evil.example" }, 415],
+    [{ host, "content-type": json, origin: "https://evil.example" }, 403],
+    [{ host, "content-type": json, origin: "null" }, 403],
+    [{ host, "content-type": json, origin: "https://127.0.0.1:18090" }, 403],
+    [{ host, "content-type": json, "sec-fetch-site": "cross-site" }, 403],
+    [{ host, "content-type": json, "sec-fetch-site": "same-site" }, 403],
+  ];
+  for (const [headers, want] of table) assert.equal(sendRefusal(headers)?.status ?? null, want, JSON.stringify(headers));
+});
+
+test("parseServeArgs refuses a flag with no value instead of falling back to all interfaces", () => {
+  assert.deepEqual(parseServeArgs(["/r"]), { options: { root: "/r", port: 18090, host: "127.0.0.1", allowHosts: [] } });
+  assert.deepEqual(parseServeArgs(["/r", "--port", "0", "--allow-host", "Box.lan", "--allow-host", "10.0.0.2"]).options.allowHosts, ["box.lan", "10.0.0.2"]);
+  for (const args of [["/r", "--host"], ["/r", "--host", "--port", "1"], ["/r", "--port"], ["/r", "--allow-host"], ["/r", "--hots", "x"], ["/r", "--port", "x"], []]) {
+    assert.ok(parseServeArgs(args).error, JSON.stringify(args));
+  }
+  const refused = run(["serve", mkdtempSync(join(tmpdir(), "decision-page-")), "--host"]);
+  assert.equal(refused.status, 2);
+  assert.match(refused.stderr, /--host needs a value/);
+});
+
+test("route treats a trailing dot like a trailing slash, so the root never redirects", () => {
+  assert.deepEqual(route("GET", "/."), { type: "static", segments: [], trailingSlash: true });
+  assert.deepEqual(route("GET", "/a/."), { type: "static", segments: ["a"], trailingSlash: true });
+});
+
+test("serve refuses a cross-site send and a rebinding Host, and admits the page's own send", async (t) => {
+  const { root, dir } = rendered();
+  const { child, port } = await startServer(root);
+  t.after(() => child.kill());
+  const body = JSON.stringify({ kind: "chat", text: "forged" });
+  const post = (headers) => new Promise((done, fail) => {
+    const req = request({ host: "127.0.0.1", port, path: "/retries/api/send", method: "POST", headers }, (res) => { res.resume(); res.on("end", () => done(res.statusCode)); });
+    req.on("error", fail);
+    req.end(body);
+  });
+  assert.equal(await post({ "content-type": "text/plain", origin: "https://evil.example", "sec-fetch-site": "cross-site" }), 415);
+  assert.equal(await post({ "content-type": "application/json", origin: "https://evil.example" }), 403);
+  assert.equal(await post({ host: "evil.example.com:80", "content-type": "application/json" }), 421);
+  assert.equal((await get(port, "/retries/api/thread", "GET", { host: "evil.example.com" })).status, 421);
+  assert.equal((await get(port, "/retries/", "GET", { host: "box.tail1234.ts.net" })).status, 200);
+  assert.equal(readFileSync(join(dir, "inbox.jsonl"), { encoding: "utf8", flag: "a+" }), "");
+  assert.equal(await post({ "content-type": "application/json", origin: `http://127.0.0.1:${port}`, "sec-fetch-site": "same-origin" }), 200);
+  assert.equal(await post({ host: "box.tail1234.ts.net", "x-forwarded-proto": "https", origin: "https://box.tail1234.ts.net", "content-type": "application/json" }), 200);
+});
+
+test("serve answers an unreadable file or folder with an error and keeps serving", async (t) => {
+  const { root } = rendered();
+  writeFileSync(join(root, "locked.txt"), "secret");
+  mkdirSync(join(root, "locked"));
+  chmodSync(join(root, "locked.txt"), 0o000);
+  chmodSync(join(root, "locked"), 0o000);
+  t.after(() => { chmodSync(join(root, "locked.txt"), 0o644); chmodSync(join(root, "locked"), 0o755); });
+  const { child, port } = await startServer(root);
+  t.after(() => child.kill());
+  assert.equal((await get(port, "/locked.txt")).status, 500);
+  assert.equal((await get(port, "/locked/")).status, 500);
+  assert.equal(child.exitCode, null);
+  assert.equal((await get(port, "/retries/")).status, 200);
+});
+
+test("serve lists the root for /. and links names that look like URLs as relative paths", async (t) => {
+  const { root } = rendered();
+  writeFileSync(join(root, "javascript:alert(1)"), "x");
+  const { child, port } = await startServer(root);
+  t.after(() => child.kill());
+  const dot = await get(port, "/.");
+  assert.equal(dot.status, 200);
+  assert.equal(dot.headers.location, undefined);
+  assert.match(dot.body, /href="retries\/"/);
+  assert.match(dot.body, /href="javascript%3Aalert\(1\)"/);
+});
+
+test("serve gives no API to a folder that holds only a spec.json", async (t) => {
+  const { root } = rendered();
+  mkdirSync(join(root, "other"));
+  writeFileSync(join(root, "other", "spec.json"), JSON.stringify(spec()));
+  const { child, port, base } = await startServer(root);
+  t.after(() => child.kill());
+  assert.equal((await get(port, "/other/api/thread")).status, 404);
+  assert.equal((await fetch(`${base}/other/api/send`, { method: "POST", headers: JSON_TYPE, body: JSON.stringify({ kind: "chat", text: "x" }) })).status, 404);
+  assert.equal(existsSync(join(root, "other", "inbox.jsonl")), false);
 });

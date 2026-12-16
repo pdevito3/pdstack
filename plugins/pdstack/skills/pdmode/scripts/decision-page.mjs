@@ -1,9 +1,13 @@
 #!/usr/bin/env node
 import { randomUUID } from "node:crypto";
-import { appendFileSync, createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync, closeSync, createReadStream, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, statSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, resolve } from "node:path";
 import process from "node:process";
+import { pipeline } from "node:stream";
 import { fileURLToPath } from "node:url";
 
 const LEVELS = new Set(["high", "medium", "low"]);
@@ -343,7 +347,26 @@ export function route(method, pathname) {
     return method === api ? { type: segments.at(-1), dir: segments.slice(0, -2) } : { type: "method-not-allowed", allow: api };
   }
   if (method !== "GET" && method !== "HEAD") return { type: "method-not-allowed", allow: "GET, HEAD" };
-  return { type: "static", segments, trailingSlash: path.endsWith("/") };
+  return { type: "static", segments, trailingSlash: parts.at(-1) === "" || parts.at(-1) === "." };
+}
+
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+export function hostAllowed(host, allowHosts = []) {
+  if (typeof host !== "string" || host === "") return false;
+  const name = (host.startsWith("[") ? host.slice(0, host.indexOf("]") + 1) : host.replace(/:\d*$/, "")).toLowerCase();
+  return LOCAL_HOSTS.has(name) || name.endsWith(".ts.net") || allowHosts.includes(name);
+}
+
+export function sendRefusal(headers) {
+  const mediaType = String(headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
+  if (mediaType !== "application/json") return { status: 415, error: "content-type must be application/json" };
+  const scheme = String(headers["x-forwarded-proto"] ?? "http").split(",")[0].trim().toLowerCase();
+  const origin = headers.origin;
+  if (origin !== undefined && origin.toLowerCase() !== `${scheme}://${String(headers.host).toLowerCase()}`) return { status: 403, error: "cross-origin send refused" };
+  const site = headers["sec-fetch-site"];
+  if (site !== undefined && site !== "same-origin") return { status: 403, error: "cross-site send refused" };
+  return null;
 }
 
 const KINDS = new Set(["answers", "chat"]);
@@ -391,7 +414,8 @@ const TYPES = {
 const contentType = (file) => TYPES[extname(file).toLowerCase()] ?? "application/octet-stream";
 const SEND_LIMIT = 64 * 1024;
 const readText = (file) => { try { return readFileSync(file, "utf8"); } catch (error) { if (error.code === "ENOENT") return ""; throw error; } };
-const isDecision = (dir) => existsSync(join(dir, "spec.json"));
+const MARKER = ".decision-page.json";
+const isDecision = (dir) => existsSync(join(dir, MARKER));
 const statOf = (file) => { try { return statSync(file); } catch { return null; } };
 const seenOf = (dir) => Number.parseInt(readText(join(dir, "seen")), 10) || 0;
 const appendLine = (file, message) => appendFileSync(file, `${JSON.stringify(message)}\n`);
@@ -411,12 +435,22 @@ function sendStatic(req, res, root, { segments, trailingSlash }, search) {
   const target = stat?.isDirectory() ? join(file, "index.html") : file;
   const targetStat = stat?.isDirectory() ? statOf(target) : stat;
   if (targetStat?.isFile()) {
-    res.writeHead(200, { "content-type": contentType(target), "content-length": targetStat.size, "cache-control": "no-cache" });
-    return req.method === "HEAD" ? res.end() : createReadStream(target).pipe(res);
+    const fd = openSync(target, "r");
+    try {
+      res.writeHead(200, { "content-type": contentType(target), "content-length": fstatSync(fd).size, "cache-control": "no-cache" });
+    } catch (error) {
+      closeSync(fd);
+      throw error;
+    }
+    if (req.method === "HEAD") {
+      closeSync(fd);
+      return res.end();
+    }
+    return pipeline(createReadStream(null, { fd }), res, () => {});
   }
   if (stat?.isDirectory()) {
-    const names = readdirSync(file, { withFileTypes: true }).map((e) => e.name + (e.isDirectory() ? "/" : "")).sort();
-    const items = names.map((n) => `<li><a href="${esc(encodeURI(n))}">${esc(n)}</a></li>`).join("");
+    const entries = readdirSync(file, { withFileTypes: true }).map((e) => (e.isDirectory() ? [`${e.name}/`, `${encodeURIComponent(e.name)}/`] : [e.name, encodeURIComponent(e.name)]));
+    const items = entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([name, href]) => `<li><a href="${esc(href)}">${esc(name)}</a></li>`).join("");
     res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" });
     return res.end(req.method === "HEAD" ? undefined : `<!doctype html><meta charset="utf-8"><title>${esc(segments.join("/") || "/")}</title><ul>${items}</ul>\n`);
   }
@@ -424,60 +458,90 @@ function sendStatic(req, res, root, { segments, trailingSlash }, search) {
   res.end("not found\n");
 }
 
-function handler(root) {
-  return (req, res) => {
-    const query = req.url.indexOf("?");
-    const pathname = query === -1 ? req.url : req.url.slice(0, query);
-    const search = query === -1 ? "" : req.url.slice(query);
-    const action = route(req.method, pathname);
-    const dir = action.dir && join(root, ...action.dir);
-    const fail = (status, error) => sendJson(res, status, { error });
-    if (action.type === "bad-request") return fail(400, "bad path");
-    if (action.type === "forbidden") return fail(403, "path leaves the root");
-    if (action.type === "method-not-allowed") { res.setHeader("allow", action.allow); return fail(405, "method not allowed"); }
-    if (action.type === "thread" && isDecision(dir)) {
-      const messages = mergeThread(readText(join(dir, "inbox.jsonl")), readText(join(dir, "outbox.jsonl")));
-      return sendJson(res, 200, { live: true, messages, seen: seenOf(dir) });
-    }
-    if (action.type === "thread") return sendStatic(req, res, root, { segments: [...action.dir, "api", "thread"], trailingSlash: false }, "");
-    if (action.type === "static") return sendStatic(req, res, root, action, search);
-    if (!isDecision(dir)) return fail(404, "not a decision page");
-    const chunks = [];
-    let size = 0;
-    req.on("data", (chunk) => {
-      size += chunk.length;
-      if (size <= SEND_LIMIT) chunks.push(chunk);
-    });
-    req.on("end", () => {
-      if (size > SEND_LIMIT) return fail(413, "body over 64 KB");
-      const parsed = parseSend(Buffer.concat(chunks).toString("utf8"), { id: randomUUID(), at: new Date().toISOString() });
-      if (parsed.error) return fail(400, parsed.error);
-      appendLine(join(dir, "inbox.jsonl"), parsed.message);
-      sendJson(res, 200, { id: parsed.message.id });
-    });
-  };
+function handle(req, res, root, allowHosts) {
+  const fail = (status, error) => sendJson(res, status, { error });
+  if (!hostAllowed(req.headers.host, allowHosts)) return fail(421, "host not allowed; serve it with --allow-host <name>");
+  const query = req.url.indexOf("?");
+  const pathname = query === -1 ? req.url : req.url.slice(0, query);
+  const search = query === -1 ? "" : req.url.slice(query);
+  const action = route(req.method, pathname);
+  const dir = action.dir && join(root, ...action.dir);
+  if (action.type === "bad-request") return fail(400, "bad path");
+  if (action.type === "forbidden") return fail(403, "path leaves the root");
+  if (action.type === "method-not-allowed") { res.setHeader("allow", action.allow); return fail(405, "method not allowed"); }
+  if (action.type === "thread" && isDecision(dir)) {
+    const messages = mergeThread(readText(join(dir, "inbox.jsonl")), readText(join(dir, "outbox.jsonl")));
+    return sendJson(res, 200, { live: true, messages, seen: seenOf(dir) });
+  }
+  if (action.type === "thread") return sendStatic(req, res, root, { segments: [...action.dir, "api", "thread"], trailingSlash: false }, "");
+  if (action.type === "static") return sendStatic(req, res, root, action, search);
+  const refusal = sendRefusal(req.headers);
+  if (refusal) return fail(refusal.status, refusal.error);
+  if (!isDecision(dir)) return fail(404, "not a decision page");
+  const chunks = [];
+  let size = 0;
+  req.on("data", (chunk) => {
+    size += chunk.length;
+    if (size <= SEND_LIMIT) chunks.push(chunk);
+  });
+  req.on("end", () => guarded(res, () => {
+    if (size > SEND_LIMIT) return fail(413, "body over 64 KB");
+    const parsed = parseSend(Buffer.concat(chunks).toString("utf8"), { id: randomUUID(), at: new Date().toISOString() });
+    if (parsed.error) return fail(400, parsed.error);
+    appendLine(join(dir, "inbox.jsonl"), parsed.message);
+    sendJson(res, 200, { id: parsed.message.id });
+  }));
+  return undefined;
+}
+
+function guarded(res, work) {
+  try {
+    work();
+  } catch (error) {
+    console.error(`decision-page: request failed: ${error.message}`);
+    if (res.headersSent) res.destroy();
+    else sendJson(res, 500, { error: "server error" });
+  }
 }
 
 const SCRIPT_PATH = fileURLToPath(import.meta.url);
 
 function decisionDir(dir) {
   if (dir && isDecision(dir)) return resolve(dir);
-  console.error(`decision-page: ${dir ?? "<dir>"} is not a rendered decision page (no spec.json)`);
+  console.error(`decision-page: ${dir ?? "<dir>"} is not a rendered decision page (no ${MARKER})`);
   return null;
 }
 
-function serve(args) {
+const SERVE_FLAGS = new Set(["--port", "--host", "--allow-host"]);
+
+export function parseServeArgs(args) {
   const [root, ...rest] = args;
-  const flag = (name, fallback) => { const i = rest.indexOf(name); return i === -1 ? fallback : rest[i + 1]; };
-  const port = Number(flag("--port", "18090"));
-  const host = flag("--host", "127.0.0.1");
-  if (!root || !statOf(root)?.isDirectory() || !Number.isInteger(port) || port < 0 || port > 65535) {
-    console.error("usage: decision-page.mjs serve <root> [--port 18090] [--host 127.0.0.1]");
+  const options = { root, port: 18090, host: "127.0.0.1", allowHosts: [] };
+  if (!root || root.startsWith("--")) return { error: "serve needs a root folder" };
+  for (let i = 0; i < rest.length; i += 2) {
+    const [name, value] = [rest[i], rest[i + 1]];
+    if (!SERVE_FLAGS.has(name)) return { error: `unknown option ${name}` };
+    if (value === undefined || value.startsWith("--")) return { error: `${name} needs a value` };
+    if (name === "--port") options.port = Number(value);
+    if (name === "--host") options.host = value;
+    if (name === "--allow-host") options.allowHosts.push(value.toLowerCase());
+  }
+  if (!Number.isInteger(options.port) || options.port < 0 || options.port > 65535) return { error: "--port must be 0-65535" };
+  return { options };
+}
+
+function serve(args) {
+  const { options, error } = parseServeArgs(args);
+  if (error || !statOf(options.root)?.isDirectory()) {
+    console.error(`decision-page: ${error ?? `${options.root} is not a folder`}`);
+    console.error("usage: decision-page.mjs serve <root> [--port 18090] [--host 127.0.0.1] [--allow-host <name>]...");
     return 2;
   }
-  const server = createServer(handler(resolve(root)));
+  const { port, host, allowHosts } = options;
+  const root = resolve(options.root);
+  const server = createServer((req, res) => guarded(res, () => handle(req, res, root, allowHosts)));
   server.on("error", (error) => { console.error(`decision-page: cannot serve: ${error.message}`); process.exitCode = 2; });
-  server.listen(port, host, () => console.log(`serving ${resolve(root)} at http://${host}:${server.address().port}/`));
+  server.listen(port, host, () => console.log(`serving ${root} at http://${host}:${server.address().port}/`));
   return undefined;
 }
 
@@ -531,7 +595,7 @@ function render(argv) {
   try {
     mkdirSync(outDir, { recursive: true });
     writeFileSync(file, renderPage(spec));
-    writeFileSync(join(outDir, "spec.json"), raw);
+    writeFileSync(join(outDir, MARKER), raw);
   } catch (error) {
     console.error(`decision-page: cannot write ${outDir}: ${error.message}`);
     return 2;
