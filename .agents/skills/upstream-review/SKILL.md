@@ -19,7 +19,7 @@ The script fetches each feed into `.upstreams/<owner>__<repo>` and prints one en
 
 - A cursor entry shows its translation state: the pstack-claude sync commit that translated it, or "not translated yet". A sync commit is one that moves the cursor pin in pstack-claude `tools/upstream.json`, whatever its subject says.
 - A pstack-claude entry is a sync of a cursor commit or a change of its own. A change of its own shows the reason from pstack-claude `tools/forks.json` for each forked file.
-- The Pin column gives the pin status of each pdstack file: `verbatim`, `renamed`, `modified`, "in a copied folder, no pin" for a file in a folder that spec section 4 copies, or "not copied".
+- The Pin column gives the pin status of each pdstack file: `verbatim`, `renamed`, or `modified`, with ", hide" after a pin that hides its skill. A file with no pin reads "pdstack file, no pin" when pdstack has the file, "new upstream file, no pin" when upstream adds it, "in a copied folder, no pin" for another file in a folder that spec section 4 copies, or "not copied".
 
 Record the `to` sha of each feed from the report header. If each `to` sha is the same as its `from` sha, tell the user and stop. If a feed moved with no change, go to step 4 and open the PR that moves its position.
 
