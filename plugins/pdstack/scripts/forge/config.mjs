@@ -40,7 +40,7 @@ const detectType = (host) => (host === "codeberg.org" || /forgejo|gitea/.test(ho
 export function resolveForge(projectCfg, globalCfg, remotes) {
   const remote = remotes.map(parseRemote).find(Boolean);
   const forge = projectCfg?.forge ?? globalCfg?.forge ?? { type: remote ? detectType(remote.host) : "github" };
-  const host = forge.host ?? remote?.host ?? DEFAULT_HOST[forge.type];
+  const host = (forge.host ?? remote?.host ?? DEFAULT_HOST[forge.type]).toLowerCase();
   if (remote?.host !== host) return { type: forge.type, host };
   return { type: forge.type, host, owner: remote.owner, repo: remote.repo };
 }

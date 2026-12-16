@@ -113,6 +113,7 @@ The project config is `.agents/pdstack.json` at the repo root. Its schema is `<p
 | `stackPacks` | `[]` |
 | `planPath` | `~/.claude/orchestrate/<slug>/docs/` |
 | `forensicsDir` | `$TMPDIR/pdstack/<repo>/<timestamp>/` |
+| `forge` | detected from the host of the origin remote, else `github` |
 
 1. If `.agents/pdstack.json` exists, read it. Its values are the current choices.
 2. Detect the stack packs from marker files. List the repo files with `git ls-files --cached --others --exclude-standard`, so ignored folders such as `node_modules` stay out.
@@ -121,7 +122,7 @@ The project config is `.agents/pdstack.json` at the repo root. Its schema is `<p
    - `ios`: a file inside a `*.xcodeproj` folder.
 3. Show the detected packs and the current packs. Ask the user to confirm the list or change it.
 4. Ask for the worktree home. Offer the current value, or `../<repo>-worktrees` when there is none.
-5. Write `.agents/pdstack.json` with only the keys that differ from the defaults. Write `worktreeHome` only when it is not `../<repo>-worktrees`. Write `stackPacks` only when it is not empty, in the order `dotnet`, `react`, `ios`. Keep the current `planPath` and `forensicsDir` values. Use the key order of the table, two-space indents, and a final newline, so a second run writes the same bytes. When no key differs and the file is absent, do not make the file.
+5. Write `.agents/pdstack.json` with only the keys that differ from the defaults. Write `worktreeHome` only when it is not `../<repo>-worktrees`. Write `stackPacks` only when it is not empty, in the order `dotnet`, `react`, `ios`. Keep the current `planPath`, `forensicsDir`, and `forge` values. Use the key order of the table, two-space indents, and a final newline, so a second run writes the same bytes. When no key differs and the file is absent, do not make the file.
 6. Run `node <this skill's directory>/scripts/check-config.mjs .agents/pdstack.json` from the repo root. It prints `config ok`, or `config invalid:` and each problem. On `config invalid`, fix the file and rerun the check.
 
 ### 12. Make the agent docs

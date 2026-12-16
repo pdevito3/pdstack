@@ -10,6 +10,11 @@ const script = join(import.meta.dirname, "config.mjs");
 const dir = mkdtempSync(join(tmpdir(), "pdstack-forge-config-"));
 after(() => rmSync(dir, { recursive: true, force: true }));
 
+// A git hook exports the GIT_ location variables, which would point every git
+// call here at the outer repo, and a repo above tmpdir would hold the temp repos.
+for (const name of ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_PREFIX"]) delete process.env[name];
+process.env.GIT_CEILING_DIRECTORIES = dir;
+
 const forgejo = { forge: { type: "forgejo", host: "git.example.com" } };
 const github = { forge: { type: "github" } };
 
@@ -38,6 +43,10 @@ describe("resolveForge", () => {
       { type: "forgejo", host: "git.corp.example", owner: "o", repo: "r" },
     ],
     "gives forgejo with no host and no remote codeberg.org": [[{ forge: { type: "forgejo" } }, undefined, []], { type: "forgejo", host: "codeberg.org" }],
+    "matches a configured host to the remote host in any letter case": [
+      [{ forge: { type: "forgejo", host: "Git.Example.com" } }, undefined, ["https://git.example.com/team/app.git"]],
+      { type: "forgejo", host: "git.example.com", owner: "team", repo: "app" },
+    ],
     "keeps owner and repo when the configured host is the remote host": [
       [forgejo, undefined, ["https://git.example.com/team/app.git"]],
       { type: "forgejo", host: "git.example.com", owner: "team", repo: "app" },
