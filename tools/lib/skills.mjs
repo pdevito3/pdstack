@@ -88,7 +88,7 @@ export function checkVersions(repoRoot) {
 const FORGE_BIN = "node <plugin>/scripts/forge/forge.mjs";
 const FORGE_COMMANDS = [
   [/(?<![\w./-])gh(?=[ `/])/, "gh"],
-  [/(?<![\w./-])glab(?= |`)/, "glab"],
+  [/(?<![\w./-])glab(?=[ `/])/, "glab"],
   [/(?<![\w./-])origin pr(?=\s)/, "origin pr"],
 ];
 // GitLab has no forge adapter yet, so its tracker template still names glab.
