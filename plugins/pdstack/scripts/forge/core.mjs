@@ -1,5 +1,5 @@
 import { parseArgs } from "node:util";
-import { encode, renderOutput, truncate } from "./output.mjs";
+import { encode, renderLines, renderOutput, truncate } from "./output.mjs";
 
 /**
  * @typedef {"github" | "forgejo"} ForgeType
@@ -343,10 +343,20 @@ function groupHelp(group) {
   return renderOutput([encode({ usage: `forge ${group} <verb> [args]`, verbs: verbs.map((v) => ({ verb: v, summary: VERBS[v].summary })) })], [`forge ${verbs[0]} --help`]);
 }
 
+const GROUPS = [...new Set(Object.keys(VERBS).map((v) => v.split(" ")[0]))];
+const EXAMPLES = ["forge pr view 42", "forge pr checks 42 --logs", "forge pr merge 42 --squash --head <40-char sha>", "forge issue create --title \"Fix login\" --body-file notes.md"];
+
+export function rootHelp() {
+  return renderOutput(
+    [encode({ usage: "forge <group> <verb> [args] [--full] [--json] [--repo <owner/name>]", groups: GROUPS.map((g) => ({ group: g, verbs: Object.keys(VERBS).filter((v) => v.startsWith(`${g} `)).length })) }), renderLines("examples", EXAMPLES)],
+    GROUPS.map((g) => `forge ${g} --help`),
+  );
+}
+
 export function parseCommand(argv) {
   const [group, name, ...rest] = argv;
-  const groups = [...new Set(Object.keys(VERBS).map((v) => v.split(" ")[0]))];
-  if (!groups.includes(group)) throw new ForgeError("USAGE", `unknown command: ${group}`, groups.map((g) => `forge ${g} --help`));
+  if (group.startsWith("-")) throw new ForgeError("USAGE", `unknown flag ${group}`, ["Valid flags here: --help", ...GROUPS.map((g) => `Try forge ${g} --help`)]);
+  if (!GROUPS.includes(group)) throw new ForgeError("USAGE", `unknown command: ${group}`, GROUPS.map((g) => `forge ${g} --help`));
   if (name === undefined || name === "--help") return { help: groupHelp(group) };
   const verb = `${group} ${name}`;
   const entry = VERBS[verb];
@@ -357,6 +367,8 @@ export function parseCommand(argv) {
   } catch (error) {
     const unknown = /Unknown option '([^']+)'/.exec(error.message)?.[1];
     const hints = /argument is ambiguous/.test(error.message) ? ["Pass a value that starts with a dash as --body=<text>, or use --body-file <file>"] : [];
+    const valid = Object.keys({ ...entry.options, ...GLOBAL_OPTIONS }).map((o) => `--${o}`).join(", ");
+    if (unknown) hints.push(`Valid flags: ${valid}`);
     throw new ForgeError("USAGE", unknown ? `unknown flag ${unknown}` : error.message.split("\n")[0], [...hints, `forge ${verb} --help`]);
   }
   if (parsed.values.help) return { help: renderOutput([encode({ usage: usage(verb), summary: entry.summary })]) };

@@ -67,10 +67,12 @@ export function truncate(text, limit) {
   return `${text.slice(0, limit)}... (truncated, ${text.length} chars total, use --full)`;
 }
 
-export function renderHelp(lines) {
+export function renderLines(label, lines) {
   if (lines.length === 0) return "";
-  return [`help[${lines.length}]:`, ...lines.map((line) => `  ${line}`)].join("\n");
+  return [`${label}[${lines.length}]:`, ...lines.map((line) => `  ${line}`)].join("\n");
 }
+
+export const renderHelp = (lines) => renderLines("help", lines);
 
 export function renderOutput(blocks, hints = []) {
   return [...blocks, renderHelp(hints)].filter(Boolean).join("\n");

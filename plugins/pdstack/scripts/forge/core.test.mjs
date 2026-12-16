@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createGithubAdapter } from "./adapters/github.mjs";
-import { ForgeError, VERBS, exitCodeFor, invoke, methodName, parseCommand, render, summarizeChecks, withRepo } from "./core.mjs";
+import { ForgeError, VERBS, exitCodeFor, invoke, methodName, parseCommand, render, rootHelp, summarizeChecks, withRepo } from "./core.mjs";
 
 function usageError(argv) {
   try {
@@ -16,7 +16,10 @@ function usageError(argv) {
 }
 
 test("parseCommand rejects an unknown flag, verb, or group with exit 2", () => {
-  assert.match(usageError(["pr", "view", "1", "--bogus"]).message, /unknown flag --bogus/);
+  const flagError = usageError(["pr", "view", "1", "--bogus"]);
+  assert.match(flagError.message, /unknown flag --bogus/);
+  assert.equal(flagError.hints[0], "Valid flags: --json, --full, --help, --repo");
+  assert.match(usageError(["--verbose"]).message, /unknown flag --verbose/);
   assert.match(usageError(["pr", "frobnicate"]).message, /unknown verb/);
   assert.match(usageError(["gist", "list"]).message, /unknown command/);
 });
@@ -83,6 +86,10 @@ test("a blank title or comment is refused before the adapter runs", async () => 
 test("a body that starts with a dash gets a hint to use --body=", () => {
   assert.match(usageError(["pr", "comment", "1", "--body", "- fixed"]).hints[0], /--body=<text>/);
   assert.equal(parseCommand(["pr", "comment", "1", "--body=- fixed"]).args.body, "- fixed");
+});
+
+test("forge --help lists the groups with examples", () => {
+  assert.match(rootHelp(), /examples\[\d\]:\n {2}forge pr view 42/);
 });
 
 test("--help on a verb or group returns usage, not a call", () => {

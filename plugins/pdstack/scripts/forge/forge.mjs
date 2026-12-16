@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createGithubAdapter } from "./adapters/github.mjs";
 import { loadForge } from "./config.mjs";
-import { ForgeError, VERBS, exitCodeFor, invoke, parseCommand, render, withRepo } from "./core.mjs";
+import { ForgeError, VERBS, exitCodeFor, invoke, parseCommand, render, rootHelp, withRepo } from "./core.mjs";
 import { encode, renderError, renderOutput } from "./output.mjs";
 
 export { invoke } from "./core.mjs";
@@ -58,7 +58,8 @@ function config() {
 }
 
 async function main(argv) {
-  if (argv.length === 0 || (argv.length === 1 && argv[0] === "--help")) return home(config());
+  if (argv.length === 0) return home(config());
+  if (argv.length === 1 && argv[0] === "--help") return rootHelp();
   const command = parseCommand(argv);
   if (command.help) return command.help;
   const adapter = openForge(withRepo(config(), command.repo));
