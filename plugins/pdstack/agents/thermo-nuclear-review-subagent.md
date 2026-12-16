@@ -25,4 +25,4 @@ Do **not** spawn nested subagents unless the user or parent explicitly asks.
 
 ## Parent orchestration
 
-Typical flow: run `git diff <base>...HEAD` (default base `main`) and read the full contents of the changed files, through the `Explore` agent when the set is large. Then invoke this agent with `subagent_type: "pdstack:thermo-nuclear-review-subagent"` and a user prompt containing `### Git / diff output` and `### Changed file contents`.
+Invoke this agent with `subagent_type: "pdstack:thermo-nuclear-review-subagent"`. Opening a PR's review gate passes only the worktree path, the base, and the head SHA. Another parent can instead run `git diff <base>...HEAD` (default base `main`), read the full contents of the changed files, through the `Explore` agent when the set is large, and pass a user prompt containing `### Git / diff output` and `### Changed file contents`.
