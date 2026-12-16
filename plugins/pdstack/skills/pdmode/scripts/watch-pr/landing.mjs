@@ -1,4 +1,4 @@
-import { WatcherQueryError } from "./github.mjs";
+import { WatcherQueryError } from "./query-error.mjs";
 import { parsePrNumber } from "./types.mjs";
 
 /**

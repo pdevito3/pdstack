@@ -127,7 +127,11 @@ export function fakeReader(options = {}) {
     },
     async unsettledSuites(_requested, head, checksRead) {
       calls.push(`unsettledSuites:${head}:${checksRead}`);
-      return options.unsettledSuites ?? [];
+      return { checks: options.unsettledSuites ?? [], queuedWithoutRuns: [] };
+    },
+    async workflowRunPages(_requested, head) {
+      calls.push(`workflowRunPages:${head}`);
+      return [{ workflow_runs: options.workflowRuns ?? [] }];
     },
   };
 }

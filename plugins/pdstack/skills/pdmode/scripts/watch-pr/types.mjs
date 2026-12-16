@@ -78,18 +78,31 @@ export function parsePrNumber(value, label = "PR number") {
 
 /**
  * `kind` is "passed", "skipped", "failed", "pending", or "code-review-gate".
- * A "code-review-gate" check is always named "Code Review Gate".
+ * A "code-review-gate" check is always named "Code Review Gate". `source`
+ * marks a check from the REST check suites, which supplement the aggregate CI
+ * source.
  *
  * @typedef {object} Check
  * @property {"passed" | "skipped" | "failed" | "pending" | "code-review-gate"} kind
  * @property {string} name
  * @property {string} reportedState
+ * @property {"check-suites"} [source]
  * @property {string} description
  * @property {string} link
  * @property {string} workflow
  */
 /** @typedef {Check & { readonly kind: "failed" }} FailedCheck */
 /** @typedef {Check & { readonly kind: "pending" }} PendingCheck */
+/** @typedef {(FailedCheck | PendingCheck) & { readonly source: "check-suites" }} SuiteCheck */
+/** @typedef {{ readonly name: string, readonly slug: string | null }} SuiteApp */
+/**
+ * `queuedWithoutRuns` lists the apps other than Actions whose unfinished suite
+ * has no runs and was not counted.
+ *
+ * @typedef {object} SuiteRead
+ * @property {readonly SuiteCheck[]} checks
+ * @property {readonly SuiteApp[]} queuedWithoutRuns
+ */
 
 /**
  * @typedef {object} ReportedChecks
@@ -97,7 +110,7 @@ export function parsePrNumber(value, label = "PR number") {
  * @property {"gh-pr-checks" | "graphql-rollup" | "check-suites"} source
  * @property {NonEmpty<Check>} checks
  */
-/** `resolveChecks` owns what counts as `no-checks`. */
+/** `resolveHeadChecks` confirms a no-checks reading against the head's suites. */
 /**
  * A `no-checks` read carries an empty checks list, so the filters in
  * readSnapshot read both kinds unchanged.
@@ -126,6 +139,7 @@ export function parsePrNumber(value, label = "PR number") {
  * - "ci-none": confirmed no checks; `github` allows the merge.
  * - "ci-unreported": no checks seen yet; not readiness proof.
  * Every kind but ci-none and ci-unreported carries `source` and `all`.
+ * ci-clean and ci-none also carry `queuedWithoutRuns`.
  *
  * @typedef {object} CiState
  * @property {"ci-failing" | "ci-github-rejected" | "ci-pending" | "ci-clean" | "ci-none" | "ci-unreported"} kind
@@ -135,6 +149,7 @@ export function parsePrNumber(value, label = "PR number") {
  * @property {readonly PendingCheck[]} pending
  * @property {boolean} hadPreviousPassingCi
  * @property {GitHubMergeAssessment} [github]
+ * @property {readonly SuiteApp[]} [queuedWithoutRuns]
  */
 
 /**
@@ -170,12 +185,12 @@ export function parsePrNumber(value, label = "PR number") {
  */
 
 /**
- * "deadline" and "spawn-failed" and "invalid-context-url" are not retryable;
- * every other kind is. "command-exit" carries `code`, and "missing-field" and
- * "invalid-context-url" can carry `rawValue`.
+ * "deadline", "spawn-failed", "unsupported-gh", and "invalid-context-url" are
+ * not retryable; every other kind is. "command-exit" carries `code`, and
+ * "missing-field" and "invalid-context-url" can carry `rawValue`.
  *
  * @typedef {object} QueryFailure
- * @property {"deadline" | "spawn-failed" | "snapshot-changed" | "invalid-stack" | "json-parse" | "missing-field" | "command-exit" | "checks-unavailable" | "invalid-context-url"} kind
+ * @property {"deadline" | "spawn-failed" | "unsupported-gh" | "snapshot-changed" | "invalid-stack" | "json-parse" | "missing-field" | "command-exit" | "checks-unavailable" | "invalid-context-url"} kind
  * @property {boolean} retryable
  * @property {string} detail
  * @property {number} [code]
@@ -277,7 +292,8 @@ export function parsePrNumber(value, label = "PR number") {
  * @property {(context: PrContext, after: string | null) => Promise<RollupPage>} checkRollupPage
  * @property {(context: PrContext, after: string | null) => Promise<ReviewThreadPage>} reviewThreadPage
  * @property {(context: PrContext) => Promise<readonly CommitRollup[]>} commitRollups
- * @property {(context: PrContext, head: string, checksRead: CheckRead["kind"]) => Promise<readonly Check[]>} unsettledSuites
+ * @property {(context: PrContext, head: string, checksRead: CheckRead["kind"], expectedApps: readonly string[]) => Promise<SuiteRead>} unsettledSuites
+ * @property {(context: PrContext, head: string) => Promise<unknown>} workflowRunPages The pages of the head's Actions workflow runs, as REST lists them.
  */
 
 /**
@@ -287,4 +303,6 @@ export function parsePrNumber(value, label = "PR number") {
  * @property {number} timeout
  * @property {number} maxQueryErrors
  * @property {boolean} allowDraft
+ * @property {readonly string[]} [expectedApps] App slugs from --expect-app, whose queued suite with no runs counts as pending.
+ * @property {string} [expectedHead] The commit from --head, a full or short SHA; a read that reports another head retries.
  */
