@@ -504,7 +504,7 @@ describe("forge CLI on GitHub", { skip }, () => {
       ];
       const got = json(rules, ["main"]);
       assert.deepEqual([got.enforced, got.requiredChecks, got.strict, got.reviews], ["yes", ["build"], null, null]);
-      assert.match(got.unread[0], /needs admin/);
+      assert.match(got.unread[0], /^branch protection is on but could not be read/);
     });
 
     test("a 404 that says the branch is not protected is a read, not a refusal", () => {

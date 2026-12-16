@@ -366,7 +366,7 @@ export const VERBS = {
       };
       const merge = "forge pr merge <number> --squash --head <verified-head>";
       const hints = {
-        yes: ["The rules hold a merge until the required checks pass, so forge pr auto <number> --squash --head <verified-head> waits for them"],
+        yes: ["The rules hold a merge until the required checks pass, so forge pr auto <number> --squash --head <verified-head> waits for them. With strict: yes it also waits for the branch to be up to date, and with reviews above 0 for approvals"],
         no: [`No rule requires checks before merge: wait for forge pr checks <number> to pass, then merge directly with ${merge}`],
         unknown: [`The rules could not be read, so treat them as not enforced: wait for forge pr checks <number> to pass, then merge directly with ${merge}`],
       }[rules.enforced];

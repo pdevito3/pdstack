@@ -161,7 +161,7 @@ function ruleFacts(branch, { legacy, protection, rulesets, mergeQueue }) {
     reviews: reviews.includes(null) ? null : Math.max(...reviews),
     mergeQueue,
     unread: [
-      ...(protection.refused ? [`branch protection is on but needs admin access to read its up-to-date rule and review count: ${protection.refused}`] : []),
+      ...(protection.refused ? [`branch protection is on but could not be read, so its up-to-date rule and review count are unknown: ${protection.refused}`] : []),
       ...(rulesets.refused ? [`rulesets: ${rulesets.refused}`] : []),
     ],
   };
