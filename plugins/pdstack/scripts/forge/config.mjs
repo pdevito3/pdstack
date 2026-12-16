@@ -33,6 +33,8 @@ function parseRemote(url) {
   return { host: host.toLowerCase(), owner: parts.at(-2), repo: parts.at(-1) };
 }
 
+const bare = (host) => host.replace(/:\d+$/, "");
+
 const detectType = (host) => (host === "codeberg.org" || /forgejo|gitea/.test(host) ? "forgejo" : "github");
 
 // projectCfg and globalCfg are parsed pdstack.json objects or undefined, and
@@ -41,7 +43,7 @@ export function resolveForge(projectCfg, globalCfg, remotes) {
   const remote = remotes.map(parseRemote).find(Boolean);
   const forge = projectCfg?.forge ?? globalCfg?.forge ?? { type: remote ? detectType(remote.host) : "github" };
   const host = (forge.host ?? remote?.host ?? DEFAULT_HOST[forge.type]).toLowerCase();
-  if (remote?.host !== host) return { type: forge.type, host };
+  if (!remote || bare(remote.host) !== bare(host)) return { type: forge.type, host };
   return { type: forge.type, host, owner: remote.owner, repo: remote.repo };
 }
 

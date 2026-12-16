@@ -43,6 +43,10 @@ describe("resolveForge", () => {
       { type: "forgejo", host: "git.corp.example", owner: "o", repo: "r" },
     ],
     "gives forgejo with no host and no remote codeberg.org": [[{ forge: { type: "forgejo" } }, undefined, []], { type: "forgejo", host: "codeberg.org" }],
+    "matches a configured web port to an ssh remote on the same host": [
+      [{ forge: { type: "forgejo", host: "git.example.com:3000" } }, undefined, ["git@git.example.com:o/r.git"]],
+      { type: "forgejo", host: "git.example.com:3000", owner: "o", repo: "r" },
+    ],
     "matches a configured host to the remote host in any letter case": [
       [{ forge: { type: "forgejo", host: "Git.Example.com" } }, undefined, ["https://git.example.com/team/app.git"]],
       { type: "forgejo", host: "git.example.com", owner: "team", repo: "app" },
