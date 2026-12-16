@@ -5,6 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { resolveForge } from "../config.mjs";
 import { ForgeError, repoRules, validate } from "../core.mjs";
@@ -23,14 +24,14 @@ const BUCKET = { success: "pass", skipped: "skip", pending: "pending", failure: 
 
 const CI_LOGS_FALLBACK = "Open the check's link from forge pr checks <number> --full";
 
-export function webUrl(host) {
+function webUrl(host) {
   const loopback = /^(?:localhost|127(?:\.\d+){3}|\[::1\])(?::\d+)?$/.test(host);
   return `${loopback ? "http" : "https"}://${host}`;
 }
 
 const sameRepo = (a, b) => a.owner.toLowerCase() === b.owner.toLowerCase() && a.repo.toLowerCase() === b.repo.toLowerCase();
 
-export function pullRequest(pr, { checks = [], review = "none" } = {}) {
+function pullRequest(pr, { checks = [], review = "none" } = {}) {
   const state = pr.merged ? "merged" : pr.state;
   return {
     number: pr.number,
@@ -55,7 +56,7 @@ export function pullRequest(pr, { checks = [], review = "none" } = {}) {
 }
 
 /** A reviewer's latest approval or change request counts, as in GitHub's review decision. */
-export function reviewDecision(reviews) {
+function reviewDecision(reviews) {
   const latest = new Map();
   for (const r of reviews) if (!r.dismissed && ["APPROVED", "REQUEST_CHANGES"].includes(r.state)) latest.set(r.user?.login, r.state);
   const states = [...latest.values()];
@@ -65,7 +66,7 @@ export function reviewDecision(reviews) {
 const ACTIONS_JOB = /\/actions\/runs\/(\d+)\/jobs\/(\d+)/;
 
 /** A commit status as a check. An Actions job's context is "<workflow> / <job> (<event>)". */
-export function statusCheck(status, web) {
+function statusCheck(status, web) {
   const link = status.target_url?.startsWith("/") ? `${web}${status.target_url}` : (status.target_url ?? "");
   const parts = ACTIONS_JOB.test(link) ? /^(.*?) ?\/ (.+)$/.exec(status.context ?? "") : null;
   return { name: parts ? parts[2] : (status.context ?? ""), workflow: parts ? parts[1] : "", bucket: BUCKET[status.status] ?? "pending", link };
@@ -74,7 +75,7 @@ export function statusCheck(status, web) {
 const REVIEW_STATE = { APPROVED: "approved", REQUEST_CHANGES: "changes_requested", COMMENT: "commented", PENDING: "pending", REQUEST_REVIEW: "review_requested" };
 
 /** Forgejo has no thread object: the comments on one path and line form one conversation. */
-export function reviewThreads(comments) {
+function reviewThreads(comments) {
   const groups = new Map();
   for (const c of [...comments].sort((a, b) => a.id - b.id)) {
     const key = `${c.path}\u0000${c.position || 0}\u0000${c.original_position || 0}`;
@@ -96,7 +97,7 @@ export function reviewThreads(comments) {
  * Forgejo with status checks on and no context named requires every reported
  * status to pass, and passes a PR with none, so no named check holds a merge.
  */
-export function ruleFacts(branch, { protected: isProtected, enable_status_check: checksOn, status_check_contexts: contexts = [], required_approvals: reviews }, protection) {
+function ruleFacts(branch, { protected: isProtected, enable_status_check: checksOn, status_check_contexts: contexts, required_approvals: reviews }, protection) {
   if (!isProtected) return { branch, requiredChecks: [], checksComplete: true, strict: false, reviews: 0, mergeQueue: false, unread: [] };
   const named = checksOn ? (contexts ?? []) : [];
   const anyStatus = checksOn && named.length === 0;
@@ -115,12 +116,12 @@ export function ruleFacts(branch, { protected: isProtected, enable_status_check:
 }
 
 /** True when the timeline's last auto-merge event schedules one. */
-export function scheduledMerge(timeline) {
+function scheduledMerge(timeline) {
   const events = timeline.filter((e) => e.type === "pull_scheduled_merge" || e.type === "pull_cancel_scheduled_merge");
   return events.at(-1)?.type === "pull_scheduled_merge";
 }
 
-export function logTail(log) {
+function logTail(log) {
   const lines = log.trimEnd().split("\n").map((line) => line.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z /, ""));
   return lines.slice(-60).join("\n");
 }
@@ -170,11 +171,8 @@ function httpError(status, message, what, web) {
   return new ForgeError("FORGE_ERROR", `HTTP ${status}: ${text}`);
 }
 
-/**
- * @param {import("../core.mjs").ForgeConfig} config
- * @param {{ sleep?: (ms: number) => Promise<void> }} [options]
- */
-export function createForgejoAdapter(config, { sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+/** @param {import("../core.mjs").ForgeConfig} config */
+export function createForgejoAdapter(config) {
   const host = config.pinned?.host ?? config.host;
   const web = webUrl(host);
   const origin = config.owner ? { owner: config.owner, repo: config.repo } : undefined;
@@ -284,7 +282,7 @@ export function createForgejoAdapter(config, { sleep = (ms) => new Promise((r) =
     const run = (runs.workflow_runs ?? []).find((r) => r.index_in_repo === runIndex);
     if (!run) return { name: check.name, text: `run ${runIndex} not found; open ${check.link}` };
     const jobs = await get(`${repoPath()}/actions/runs/${run.id}/jobs`);
-    const job = (Array.isArray(jobs) ? jobs : (jobs.jobs ?? [])).find((j) => ACTIONS_JOB.exec(j.html_url ?? "")?.[2] === String(jobIndex));
+    const job = jobs.find((j) => ACTIONS_JOB.exec(j.html_url ?? "")?.[2] === String(jobIndex));
     if (!job) return { name: check.name, text: `job ${jobIndex} of run ${runIndex} not found; open ${check.link}` };
     return { name: check.name, text: logTail(await get(`${repoPath()}/actions/jobs/${job.id}/logs`, { raw: true })) };
   }
@@ -329,7 +327,7 @@ export function createForgejoAdapter(config, { sleep = (ms) => new Promise((r) =
         return await request("POST", `${repoPath()}/pulls/${number}/merge`, { body, what: pullWhat(number) });
       } catch (error) {
         if (error.status !== 405 || !/try again later/i.test(error.message) || attempt >= MERGE_RETRIES) throw error;
-        await sleep(1000);
+        await delay(1000);
       }
     }
   }
@@ -532,7 +530,7 @@ export function createForgejoAdapter(config, { sleep = (ms) => new Promise((r) =
         throw new ForgeError("VALIDATION", error.message, [`Fix the markers in the body with forge pr edit ${number} --body-file <file>`]);
       }
       await request("PATCH", `${repoPath()}/pulls/${number}`, { body: { body }, what: pullWhat(number) });
-      return { published: "body", where: `${pr.html_url}`, head: pr.head.sha };
+      return { published: "body", where: pr.html_url, head: pr.head.sha };
     },
 
     async prWatch() {
