@@ -12,7 +12,7 @@ Branch or PR CI is failing and needs a fast, iterative path to green checks.
 
 ## Workflow
 
-Run every PR operation through `forge`, which means `node <plugin>/scripts/forge/forge.mjs`, the pdstack forge CLI.
+Run every PR operation through `forge`, which means `node <plugin>/scripts/forge/forge.mjs`, the pdstack forge CLI, with `<plugin>` two folders above this skill's folder.
 
 1. Resolve the active PR with `forge pr view`, which reads the current branch's PR, and inspect `forge pr checks <pr>`.
 2. Inspect failed jobs and extract the first actionable error. `forge pr checks <pr> --logs` prints the tail of each failed job's log; otherwise use the check link to identify the failing command or service.

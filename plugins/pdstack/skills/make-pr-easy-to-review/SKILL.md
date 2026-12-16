@@ -10,9 +10,9 @@ Prepare a PR so a reviewer can quickly understand the intent, important files, a
 
 ## Workflow
 
-Run every PR operation through `forge`, which means `node <plugin>/scripts/forge/forge.mjs`, the pdstack forge CLI.
+Run every PR operation through `forge`, which means `node <plugin>/scripts/forge/forge.mjs`, the pdstack forge CLI, with `<plugin>` two folders above this skill's folder.
 
-1. Resolve the target PR from the user-provided URL, or from the current branch with `forge pr view`.
+1. Resolve the target PR from the number in the user-provided URL, or from the current branch with `forge pr view`.
 2. Inspect commits, diff size, changed paths, generated files, and PR description.
 3. Identify reviewability issues: noisy commits, stale description, unrelated changes, mixed mechanical and logic changes, missing tests, or unclear reviewer entry points.
 4. Propose a plan before rewriting history or force-pushing.

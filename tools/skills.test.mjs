@@ -67,6 +67,7 @@ test("lintForgeProse fails on a forge CLI named in skill, playbook, and tracker 
     "plugins/pdstack/skills/pdmode/playbooks/p.md": "Read it with `gh api user`, `glab mr view`, or origin pr view 4.\n",
     "plugins/pdstack/agents/r.md": "Use `gh` or gh/glab to read the discussion.\n",
     "docs/agents/issue-tracker.md": "Run gh issue list.\n",
+    "adapters/x/crew.md": "Use the GitHub CLI (gh).\n",
   });
   assert.deepEqual(lintForgeProse(root).map((e) => e.split(";")[0]), [
     "plugins/pdstack/agents/r.md:1: names gh",
@@ -75,6 +76,7 @@ test("lintForgeProse fails on a forge CLI named in skill, playbook, and tracker 
     "plugins/pdstack/skills/pdmode/playbooks/p.md:1: names glab",
     "plugins/pdstack/skills/pdmode/playbooks/p.md:1: names origin pr",
     "docs/agents/issue-tracker.md:1: names gh",
+    "adapters/x/crew.md:1: names gh",
   ]);
 });
 

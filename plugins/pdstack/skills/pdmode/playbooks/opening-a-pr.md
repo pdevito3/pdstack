@@ -31,7 +31,7 @@ Invoked at the end of every other playbook, and before each push to the branch o
 
 8. Open the PR, or push to the open PR. A playbook that opens the PR early, as Autopilot-full does, runs steps 1, 7, and 8 first, and steps 2 to 6 and 9 at its code-ready head.
 
-   Stack follow-ups by base branch. Open PRs ready, through the run's PR tool with `draft: false`. Without one, use `forge pr create --title <title> --body-file <file> --base <base>`, which opens the PR ready. Open a draft only when the user asks for one. Opening a PR does not start a babysit.
+   Stack follow-ups by base branch. Open PRs ready, through the run's PR tool with `draft: false`. Without one, use `forge pr create --title <title> --body-file <file> --base <base>`, which opens the PR ready. `forge` targets the `origin` remote. When the PR belongs in another repository, such as a fork's upstream parent, add `--repo <owner/name> --head <fork-owner>:<branch>`, and pass the same `--repo` to every later `forge` call for that PR. Open a draft only when the user asks for one. Opening a PR does not start a babysit.
 
    After a push to a lower PR, rebase each child onto its parent's new tip per `references/merge-safety.md`. Inside a babysit, report that restack instead, per `playbooks/babysit.md`.
 

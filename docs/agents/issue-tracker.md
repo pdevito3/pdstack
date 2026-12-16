@@ -1,6 +1,6 @@
 # Issue tracker: GitHub
 
-Issues and specs for this repo live as GitHub issues. Run every operation through `forge`, which means `node <plugin>/scripts/forge/forge.mjs`, the pdstack forge CLI. `forge issue --help` lists the verbs, and `forge issue <verb> --help` lists a verb's flags. Pass a multi-line body as a file with `--body-file <file>`.
+Issues and specs for this repo live as GitHub issues. Run every operation through `forge`, which means `node <plugin>/scripts/forge/forge.mjs`, the pdstack forge CLI, with `<plugin>` the installed pdstack plugin folder. `forge issue --help` lists the verbs, and `forge issue <verb> --help` lists a verb's flags. Pass a multi-line body as a file with `--body-file <file>`.
 
 ## Conventions
 
@@ -16,16 +16,16 @@ Issues and specs for this repo live as GitHub issues. Run every operation throug
 
 `forge` reads the repo from `git remote`. Run `forge` with no arguments to see the forge and repository it targets.
 
-File issues only into the user's own repo. Never file into `mattpocock/skills` (the repo these skills come from) unless the user owns it. Before the first `forge issue create` of a session, check the repository `forge` prints with no arguments, and confirm it with the user if it is not their repo. Pass `--repo <owner/name>` to target another one.
+File issues only into the user's own repo. Never file into `mattpocock/skills` (the repo these skills come from) unless the user owns it. `forge` targets the `origin` remote, which in a fork is the fork, not its upstream parent. Before the first `forge issue create` of a session, check the repository `forge` prints with no arguments, and confirm it with the user if it is not their repo. Pass `--repo <owner/name>` to target another one.
 
 ## Pull requests as a triage surface
 
 **PRs as a request surface: no.** _(Set to `yes` if this repo treats external PRs as feature requests; `/triage` reads this flag.)_
 
-When set to `yes`, PRs run through the same labels and states as issues, using the `forge pr` equivalents:
+When set to `yes`, PRs run through the same labels as issues, using the `forge pr` equivalents. `forge` has no verb to close a PR or remove its label, so leave those to the user.
 
 - **Read a PR**: `forge pr view <number> --full`, then `forge pr comments <number>`, and `forge pr diff <number> --patch` for the diff.
-- **List PRs for triage**: `forge pr list --state open --full`, which shows each author. Treat a PR as external when its author is not an owner, member, or collaborator of the repo.
+- **List PRs for triage**: `forge pr list --state open --full --limit 100`, which shows each author. Treat a PR as external when its author is not an owner, member, or collaborator of the repo. `forge` does not print that role, so ask the user when an author is unknown.
 - **Comment / label**: `forge pr comment <number> --body-file <file>`, `forge pr edit <number> --add-label "..."`.
 
 GitHub shares one number space across issues and PRs, so a bare `#42` may be either: resolve with `forge pr view 42` and fall back to `forge issue view 42`.
@@ -45,6 +45,6 @@ Used by `/wayfinder`. The **map** is a single issue with **child** issues as tic
 - **Map**: a single issue labelled `wayfinder:map`, holding the Notes / Decisions-so-far / Fog body. `forge issue create --label wayfinder:map --title "..." --body-file <file>`.
 - **Child ticket**: an issue linked to the map as a GitHub sub-issue (see **Make an issue a sub-issue of a parent**). Where sub-issues aren't enabled, add the child to a task list in the map body and put `Part of #<map>` at the top of the child body. Labels: `wayfinder:<type>` (`research`/`prototype`/`grilling`/`task`). Once claimed, the ticket is assigned to the driving dev.
 - **Blocking**: see **Blocking** under Conventions.
-- **Frontier query**: list the map's sub-issues with `forge issue sub <map>`, in map order. Keep the open ones whose `forge issue depend <n>` shows no open blocker and that no one has claimed; the first wins. Without sub-issues, read the children from the map's task list instead, and drop any with an open issue in its `Blocked by` line.
-- **Claim**: `forge issue edit <n> --add-assignee @me`, the session's first write.
+- **Frontier query**: list the map's sub-issues with `forge issue sub <map>`, in map order. Keep the open ones whose `forge issue view <n>` labels lack `wayfinder:claimed` and whose `forge issue depend <n>` shows no open blocker; the first wins. Without sub-issues, read the children from the map's task list instead, and drop any labelled `wayfinder:claimed` or with an open issue in its `Blocked by` line.
+- **Claim**: `forge issue edit <n> --add-assignee @me --add-label wayfinder:claimed`, the session's first write. The label is what the frontier query reads, because `forge` does not print assignees.
 - **Resolve**: `forge issue comment <n> --body-file <file>`, then `forge issue close <n>`, then add a context pointer (gist + link) under the map's `## Decisions so far` heading.

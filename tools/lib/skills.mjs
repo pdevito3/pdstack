@@ -87,15 +87,15 @@ export function checkVersions(repoRoot) {
 
 const FORGE_BIN = "node <plugin>/scripts/forge/forge.mjs";
 const FORGE_COMMANDS = [
-  [/(?<![\w./-])gh(?=[ `/])/, "gh"],
-  [/(?<![\w./-])glab(?=[ `/])/, "glab"],
+  [/(?<![\w./-])gh(?=[ `/.,;:)]|$)/, "gh"],
+  [/(?<![\w./-])glab(?=[ `/.,;:)]|$)/, "glab"],
   [/(?<![\w./-])origin pr(?=\s)/, "origin pr"],
 ];
 const TRACKERS_WITHOUT_FORGE_ADAPTER = new Set(["plugins/pdstack/skills/setup-pdstack/templates/issue-tracker-gitlab.md"]);
 
 function proseFiles(repoRoot) {
   const under = (dir) => listFiles(join(repoRoot, dir)).filter((rel) => rel.endsWith(".md")).map((rel) => `${dir}/${rel}`);
-  return [...under("plugins/pdstack"), ...under(".agents/skills"), ...under("docs/agents")].filter(
+  return [...under("plugins/pdstack"), ...under(".agents/skills"), ...under("docs/agents"), ...under("adapters")].filter(
     (path) => !path.startsWith("plugins/pdstack/scripts/forge/") && !TRACKERS_WITHOUT_FORGE_ADAPTER.has(path),
   );
 }
