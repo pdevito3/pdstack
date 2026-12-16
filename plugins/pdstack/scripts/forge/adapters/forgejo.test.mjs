@@ -317,6 +317,27 @@ describe("forge CLI on Forgejo", () => {
     assert.match(out, /^count: "3 \(limit reached, more exist\)"$/m);
   });
 
+  test("lists keep reading pages until an empty one, so a server that caps pages below 50 loses nothing", async () => {
+    const pr = (n) => ({ ...F["pull.open"].body, id: n, number: n });
+    const page = (call) => {
+      const at = Number(/page=(\d+)/.exec(call.path)[1]);
+      return { status: 200, body: at === 1 ? Array.from({ length: 30 }, (_, i) => pr(i + 1)) : at === 2 ? [pr(31)] : [] };
+    };
+    const { out } = await forge(["pr", "list", "--limit", "100"], [at("GET", "/pulls", page)]);
+    assert.match(out, /^count: 31$/m);
+  });
+
+  test("pr diff counts files past the first page, though changed files carry no id", async () => {
+    const file = (n) => ({ filename: `f${n}.txt`, status: "added", additions: 1, deletions: 0, changes: 1 });
+    const page = (call) => {
+      const at = Number(/page=(\d+)/.exec(call.path)[1]);
+      return { status: 200, body: at === 1 ? Array.from({ length: 50 }, (_, i) => file(i)) : at === 2 ? Array.from({ length: 10 }, (_, i) => file(50 + i)) : [] };
+    };
+    const { out } = await forge(["pr", "diff", "1"], [at("GET", "/pulls/1/files", page)]);
+    assert.match(out, /^count: 60$/m);
+    assert.match(out, /^additions: 60$/m);
+  });
+
   test("issue create resolves label names to ids", async () => {
     const { out, status, calls } = await forge(["issue", "create", "--title", "Blocked work", "--body", "b", "--label", "bug"], [at("GET", "/labels", recorded("labels")), at("POST", "/issues", recorded("issue.create"))]);
     assert.equal(status, 0, out);
@@ -442,10 +463,12 @@ describe("forge CLI on Forgejo", () => {
   });
 
   test("pr landing inspects a scheduled auto-merge, and cancel-pending cancels it and reads back", async () => {
+    let deleted = false;
+    const cancelEvent = { ...F["timeline.scheduled"].body.at(-1), id: 99, type: "pull_cancel_scheduled_merge" };
     const routes = [
       at("GET", "/pulls/1", recorded("pull.open")),
-      at("GET", "/issues/1/timeline", [recorded("timeline.scheduled"), recorded("timeline.scheduled"), recorded("timeline.scheduled", [...F["timeline.scheduled"].body, { ...F["timeline.scheduled"].body.at(-1), id: 99, type: "pull_cancel_scheduled_merge" }])]),
-      at("DELETE", "/pulls/1/merge", recorded("merge.cancel")),
+      at("GET", "/issues/1/timeline", () => recorded("timeline.scheduled", deleted ? [...F["timeline.scheduled"].body, cancelEvent] : undefined)),
+      at("DELETE", "/pulls/1/merge", () => ((deleted = true), recorded("merge.cancel"))),
     ];
     const fake = await fakeForgejo(routes);
     try {
@@ -465,6 +488,34 @@ describe("forge CLI on Forgejo", () => {
     } finally {
       await fake.close();
     }
+  });
+
+  test("pr landing cancel-pending trusts a 404 from the cancel when Forgejo dropped a schedule without a timeline event", async () => {
+    const fake = await fakeForgejo([
+      at("GET", "/pulls/1", recorded("pull.open")),
+      at("GET", "/issues/1/timeline", recorded("timeline.scheduled")),
+      at("DELETE", "/pulls/1/merge", recorded("merge.cancel.none")),
+    ]);
+    try {
+      const dir = await checkout(root, fake);
+      const inspected = await runNode(CLI, ["pr", "landing", "1"], { cwd: dir });
+      const file = join(dir, "record.json");
+      writeFileSync(file, inspected.out);
+      const cancelled = await runNode(CLI, ["pr", "landing", "cancel-pending", "--record", file], { cwd: dir });
+      assert.equal(cancelled.status, 0, cancelled.out + cancelled.err);
+      assert.equal(JSON.parse(cancelled.out).kind, "cancelled");
+    } finally {
+      await fake.close();
+    }
+  });
+
+  test("pr landing refuses a malformed --repo and an unreadable record as usage errors", async () => {
+    const repo = await forge(["pr", "landing", "inspect", "--repo", "a/b/c", "--pr", "1"], []);
+    assert.equal(repo.status, 2);
+    assert.match(repo.out, /--repo must be owner\/name/);
+    const record = await forge(["pr", "landing", "cancel-pending", "--record", "/nonexistent.json"], []);
+    assert.match(record.out, /code: USAGE/);
+    assert.match(record.out, /cannot read the landing record/);
   });
 
   test("pr watch is refused with the polling fallback", async () => {
