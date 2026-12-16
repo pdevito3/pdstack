@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { checkVersions, lintSkills, parseFrontmatter } from "./lib/skills.mjs";
+import { checkVersions, lintForgeProse, lintSkills, parseFrontmatter } from "./lib/skills.mjs";
 
 function repo(files) {
   const root = mkdtempSync(join(tmpdir(), "pdstack-lint-"));
@@ -57,4 +57,39 @@ test("checkVersions compares the three manifests", () => {
 test("lintSkills reports a user-only skill that is hidden", () => {
   const root = repo({ "plugins/pdstack/skills/a/SKILL.md": "---\nname: a\ndescription: d\ndisable-model-invocation: true\nuser-invocable: false\n---\n" });
   assert.deepEqual(lintSkills(root), ["plugins/pdstack/skills/a/SKILL.md: a skill that only the user can call must not be hidden"]);
+});
+
+const FORGE = "`forge` means `node <plugin>/scripts/forge/forge.mjs`.\n";
+
+test("lintForgeProse fails on a forge CLI named in skill, playbook, and tracker prose", () => {
+  const root = repo({
+    "plugins/pdstack/skills/a/SKILL.md": `${skill("a")}Run \`gh pr view 42\` first.\n`,
+    "plugins/pdstack/skills/pdmode/playbooks/p.md": "Read it with `gh api user`, `glab mr view`, or origin pr view 4.\n",
+    "plugins/pdstack/agents/r.md": "Use `gh` or gh/glab to read the discussion.\n",
+    "docs/agents/issue-tracker.md": "Run gh issue list.\n",
+    "adapters/x/crew.md": "Use the GitHub CLI (gh).\n",
+  });
+  assert.deepEqual(lintForgeProse(root).map((e) => e.split(";")[0]), [
+    "plugins/pdstack/agents/r.md:1: names gh",
+    "plugins/pdstack/skills/a/SKILL.md:6: names gh",
+    "plugins/pdstack/skills/pdmode/playbooks/p.md:1: names gh",
+    "plugins/pdstack/skills/pdmode/playbooks/p.md:1: names glab",
+    "plugins/pdstack/skills/pdmode/playbooks/p.md:1: names origin pr",
+    "docs/agents/issue-tracker.md:1: names gh",
+    "adapters/x/crew.md:1: names gh",
+  ]);
+});
+
+test("lintForgeProse passes forge verbs with their definition, the forge's own docs, and words that contain gh", () => {
+  const root = repo({
+    "plugins/pdstack/skills/a/SKILL.md": `${skill("a")}${FORGE}Run \`forge pr view 42\`, high and thorough, then git push origin pr-branch.\n`,
+    "plugins/pdstack/scripts/forge/README.md": "The adapter runs gh pr view.\n",
+    "plugins/pdstack/skills/setup-pdstack/templates/issue-tracker-gitlab.md": "Run `glab issue list`.\n",
+  });
+  assert.deepEqual(lintForgeProse(root), []);
+});
+
+test("lintForgeProse fails on forge verbs with no definition of forge", () => {
+  const root = repo({ "plugins/pdstack/skills/a/SKILL.md": `${skill("a")}Run \`forge pr checks 42\`.\n` });
+  assert.deepEqual(lintForgeProse(root), ["plugins/pdstack/skills/a/SKILL.md: uses forge verbs but never says that forge means node <plugin>/scripts/forge/forge.mjs"]);
 });

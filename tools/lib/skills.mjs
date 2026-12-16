@@ -84,3 +84,34 @@ export function checkVersions(repoRoot) {
   if (codex.version !== plugin.version) errors.push(`version mismatch: plugin.json ${plugin.version}, .codex-plugin/plugin.json ${codex.version}`);
   return errors;
 }
+
+const FORGE_BIN = "node <plugin>/scripts/forge/forge.mjs";
+const FORGE_COMMANDS = [
+  [/(?<![\w./-])gh(?![\w-])/, "gh"],
+  [/(?<![\w./-])glab(?![\w-])/, "glab"],
+  [/(?<![\w./-])origin pr(?=\s)/, "origin pr"],
+];
+const TRACKERS_WITHOUT_FORGE_ADAPTER = new Set(["plugins/pdstack/skills/setup-pdstack/templates/issue-tracker-gitlab.md"]);
+
+function proseFiles(repoRoot) {
+  const under = (dir) => listFiles(join(repoRoot, dir)).filter((rel) => rel.endsWith(".md")).map((rel) => `${dir}/${rel}`);
+  return [...under("plugins/pdstack"), ...under(".agents/skills"), ...under("docs/agents"), ...under("adapters")].filter(
+    (path) => !path.startsWith("plugins/pdstack/scripts/forge/") && !TRACKERS_WITHOUT_FORGE_ADAPTER.has(path),
+  );
+}
+
+export function lintForgeProse(repoRoot) {
+  const errors = [];
+  for (const path of proseFiles(repoRoot)) {
+    const lines = readFileSync(join(repoRoot, path), "utf8").split("\n");
+    lines.forEach((line, i) => {
+      for (const [pattern, name] of FORGE_COMMANDS) {
+        if (pattern.test(line)) errors.push(`${path}:${i + 1}: names ${name}; use a forge verb (${FORGE_BIN} --help)`);
+      }
+    });
+    if (lines.some((line) => /`forge (pr|issue|repo)\b/.test(line)) && !lines.some((line) => line.includes(FORGE_BIN))) {
+      errors.push(`${path}: uses forge verbs but never says that forge means ${FORGE_BIN}`);
+    }
+  }
+  return errors;
+}
