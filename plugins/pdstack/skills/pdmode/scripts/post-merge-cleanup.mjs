@@ -5,6 +5,8 @@ import { join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
+import { loadForge } from "../../../scripts/forge/config.mjs";
+import { invoke, openForge } from "../../../scripts/forge/forge.mjs";
 import { DISPOSABLE } from "./worktree-audit.mjs";
 import { foldersForWorktree } from "./xcode-derived-data.mjs";
 
@@ -146,9 +148,16 @@ function submoduleWork(path) {
     });
 }
 
-function readFacts(cwd, number) {
-  const pr = JSON.parse(execFileSync("gh", ["pr", "view", number, "--json",
-    "number,state,headRefName,headRefOid,baseRefName,isCrossRepository"], { cwd, encoding: "utf8" }));
+async function readFacts(cwd, number) {
+  const view = await invoke(openForge(loadForge(cwd)), "pr view", { number: Number(number) });
+  const pr = {
+    number: view.number,
+    state: view.state.toUpperCase(),
+    headRefName: view.head.ref,
+    headRefOid: view.head.sha,
+    baseRefName: view.base.ref,
+    isCrossRepository: view.crossRepository,
+  };
   const records = parseWorktrees(git(cwd, "worktree", "list", "--porcelain", "-z"));
   const repo = records[0].path;
   const worktrees = records
@@ -212,7 +221,7 @@ const ACTIONS = {
       : git(repo, "fetch", "origin", `refs/heads/${branch}:refs/heads/${branch}`),
 };
 
-function main(argv) {
+async function main(argv) {
   if (argv.length !== 1 || !/^\d+$/.test(argv[0])) {
     console.error("usage: post-merge-cleanup.mjs <pr>");
     return 2;
@@ -221,7 +230,7 @@ function main(argv) {
   let facts;
   let rewritten;
   try {
-    ({ repo, facts, rewritten } = readFacts(process.cwd(), argv[0]));
+    ({ repo, facts, rewritten } = await readFacts(process.cwd(), argv[0]));
   } catch (error) {
     console.error(`post-merge-cleanup: ${error.stderr?.toString().trim() || error.message}`);
     return 2;
@@ -251,4 +260,4 @@ function invokedDirectly() {
   }
 }
 
-if (invokedDirectly()) process.exitCode = main(process.argv.slice(2));
+if (invokedDirectly()) process.exitCode = await main(process.argv.slice(2));

@@ -5,6 +5,9 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
+import { loadForge } from "../../../scripts/forge/config.mjs";
+import { invoke, openForge } from "../../../scripts/forge/forge.mjs";
+
 const KINDS = [
 	["test", [/(^|\/)(tests?|__tests__|spec)\//i, /(^|\/)test_[^/]+\.py$/, /[._-](test|spec)\.[^/]+$/i, /[a-z0-9]Tests?\.[^/.]+$/]],
 	["migration", [/(^|\/)(migrations?|migrate)\//i, /(^|\/)alembic\/versions\//, /(^|\/)(schema\.prisma|db\/schema\.rb|db\/structure\.sql)$/]],
@@ -97,13 +100,14 @@ function git(args) {
 	});
 }
 
-function viewPr(number) {
-	const args = ["pr", "view", ...(number ? [number] : []), "--json", "number,title,body,labels,baseRefName,headRefOid,url"];
+// Without a number, a branch with no PR, or any failed read, leaves the PR out of the signals.
+async function viewPr(number) {
+	const forge = openForge(loadForge());
 	try {
-		const pr = JSON.parse(execFileSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }));
-		return { ...pr, labels: pr.labels.map((label) => label.name) };
+		const pr = await invoke(forge, "pr view", number ? { number: Number(number) } : {});
+		return { number: pr.number, title: pr.title, body: pr.body, labels: pr.labels, baseRefName: pr.base.ref, headRefOid: pr.head.sha, url: pr.url };
 	} catch (error) {
-		if (number) throw new Error(`gh pr view ${number} failed: ${error.stderr || error.message}`);
+		if (number) throw new Error(`forge pr view ${number} failed: ${error.message}`);
 		return null;
 	}
 }
@@ -118,9 +122,9 @@ function defaultBase() {
 	throw new Error("no origin/HEAD, main, or master: pass --base <ref>");
 }
 
-function main() {
+async function main() {
 	const { values } = parseArgs({ options: { pr: { type: "string" }, base: { type: "string" }, head: { type: "string" } } });
-	const pr = values.pr || !(values.base || values.head) ? viewPr(values.pr) : null;
+	const pr = values.pr || !(values.base || values.head) ? await viewPr(values.pr) : null;
 
 	let base = values.base;
 	let head = values.head ?? "HEAD";
@@ -150,4 +154,11 @@ function invokedDirectly() {
 	}
 }
 
-if (invokedDirectly()) main();
+if (invokedDirectly()) {
+	try {
+		await main();
+	} catch (error) {
+		console.error(`signals: ${error.message}`);
+		process.exitCode = 1;
+	}
+}
