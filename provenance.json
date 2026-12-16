@@ -962,16 +962,16 @@
     "plugins/pdstack/skills/setup-pdstack/scripts/read-sheet.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/setup-pstack/scripts/read-sheet.sh",
-      "sha": "5851c89613e2ddc3a6b7f4af02a42363b30ef8d3",
+      "sha": "a49c9c20b74fbed395129dc271ec812939173501",
       "status": "modified",
-      "why": "Node port, because pdstack scripts are Node only (spec sections 9 and 13). Same CLI, output, and exit codes. The decoder lives in sheet.mjs."
+      "why": "Node port, because pdstack scripts are Node only (spec sections 9 and 13). Same CLI, output, and exit codes. The decoder lives in sheet.mjs. The decoder drops a CR only before an LF, as read-sheet.sh does, so a lone CR at the end of the file stays in its line."
     },
     "plugins/pdstack/skills/setup-pdstack/scripts/sheet.mjs": {
       "source": "michael-denyer/pstack-claude",
       "path": "plugins/pstack/skills/setup-pstack/scripts/sheet.awk",
       "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
       "status": "modified",
-      "why": "Node port, because pdstack scripts are Node only (spec sections 9 and 13). Also holds the decoder of read-sheet.sh. Reads the roles from models.json at run time in place of the stamped list. Drops the shell reader hooks (`sheet_read`, `sheet_quote`), because v1 has no hook. Accepts `family <name>: <command>` lines and `<family>:<model>` role values (spec section 10): a family entry needs a family line, a family line needs a valid name and `{model}` in its command, and a family counts as one vendor in a panel. Accepts a missing role line, because the sheet says that a deleted line falls back to the skill default, and the upstream rule is for the Copilot hook that v1 does not ship."
+      "why": "Node port, because pdstack scripts are Node only (spec sections 9 and 13). Also holds the decoder of read-sheet.sh. Reads the roles from models.json at run time in place of the stamped list. Drops the shell reader hooks (`sheet_read`, `sheet_quote`), because v1 has no hook. Accepts `family <name>: <command>` lines and `<family>:<model>` role values (spec section 10): a family entry needs a family line, a family line needs a valid name and `{model}` in its command, and a family counts as one vendor in a panel. Accepts a missing role line, because the sheet says that a deleted line falls back to the skill default, and the upstream rule is for the Copilot hook that v1 does not ship. Has no hook comments, so a change to the hook names in the comments of sheet.awk needs no port."
     },
     "plugins/pdstack/skills/setup-pdstack/SKILL.md": {
       "source": "michael-denyer/pstack-claude",
