@@ -623,6 +623,7 @@ describe("forge CLI on GitHub", { skip }, () => {
     const { out, calls } = forge(["repo", "view", "--repo", "ghe.example.com/c/d", "--json"], rules);
     assert.equal(calls[0].host, "ghe.example.com");
     assert.deepEqual(JSON.parse(out), { repo: "ghe.example.com/c/d", origin: "github.com/acme/widgets", defaultBranch: "main" });
+    assert.equal(JSON.parse(forge(["--repo", "ghe.example.com/c/d", "--json"], rules).out).forge.host, "ghe.example.com");
   });
 
   test("repo view prints origin only when it is not the target", () => {
@@ -637,8 +638,8 @@ describe("forge CLI on GitHub", { skip }, () => {
   });
 
   test("the home view rejects flags other than --repo and --json, exit 2", () => {
-    const { out, status } = forge(["--repo"]);
+    const { out, status } = forge(["--repo", "c/d", "pr", "list"]);
     assert.equal(status, 2);
-    assert.match(out, /code: USAGE/);
+    assert.match(out, /code: USAGE\nhelp\[2\]:\n {2}Put --repo and --json after the verb, as in forge pr list --repo <owner\/name>/);
   });
 });

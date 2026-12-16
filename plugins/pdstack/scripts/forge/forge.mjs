@@ -31,7 +31,7 @@ async function home(config, output) {
   const view = {
     bin: `node ${bin}`,
     description: "Runs PR, issue, and repository operations on the forge that hosts this checkout",
-    forge: { type: config.type, host: config.host },
+    forge: { type: config.type, host: config.pinned?.host ?? config.host },
     capabilities: adapter ? adapter.capabilities : "none: no adapter for this forge yet",
   };
   const hints = [...(target ? [pinHint(target)] : []), "forge pr list", ...groups.map((g) => `forge ${g} --help`)];
@@ -44,7 +44,7 @@ function homeOptions(argv) {
   try {
     return parseArgs({ args: argv, options: { json: { type: "boolean" }, repo: { type: "string" } }, strict: true }).values;
   } catch (error) {
-    throw new ForgeError("USAGE", error.message.split("\n")[0], ["Run forge [--repo <owner/name>] [--json] for the home view", "forge --help"]);
+    throw new ForgeError("USAGE", error.message.split("\n")[0], ["Put --repo and --json after the verb, as in forge pr list --repo <owner/name>", "Bare forge takes only [--repo <owner/name>] [--json]"]);
   }
 }
 
