@@ -55,7 +55,6 @@ function pullRequest(pr, { checks = [], review = "none" } = {}) {
   };
 }
 
-/** A reviewer's latest approval or change request counts, as in GitHub's review decision. */
 function reviewDecision(reviews) {
   const latest = new Map();
   for (const r of reviews) if (!r.dismissed && ["APPROVED", "REQUEST_CHANGES"].includes(r.state)) latest.set(r.user?.login, r.state);
@@ -65,7 +64,7 @@ function reviewDecision(reviews) {
 
 const ACTIONS_JOB = /\/actions\/runs\/(\d+)\/jobs\/(\d+)/;
 
-/** A commit status as a check. An Actions job's context is "<workflow> / <job> (<event>)". */
+/** An Actions job's context is "<workflow> / <job> (<event>)". */
 function statusCheck(status, web) {
   const link = status.target_url?.startsWith("/") ? `${web}${status.target_url}` : (status.target_url ?? "");
   const parts = ACTIONS_JOB.test(link) ? /^(.*?) ?\/ (.+)$/.exec(status.context ?? "") : null;
@@ -93,10 +92,6 @@ function reviewThreads(comments) {
   }));
 }
 
-/**
- * Forgejo with status checks on and no context named requires every reported
- * status to pass, and passes a PR with none, so no named check holds a merge.
- */
 function ruleFacts(branch, { protected: isProtected, enable_status_check: checksOn, status_check_contexts: contexts, required_approvals: reviews }, protection) {
   if (!isProtected) return { branch, requiredChecks: [], checksComplete: true, strict: false, reviews: 0, mergeQueue: false, unread: [] };
   const named = checksOn ? (contexts ?? []) : [];
@@ -115,7 +110,6 @@ function ruleFacts(branch, { protected: isProtected, enable_status_check: checks
   };
 }
 
-/** True when the timeline's last auto-merge event schedules one. */
 function scheduledMerge(timeline) {
   const events = timeline.filter((e) => e.type === "pull_scheduled_merge" || e.type === "pull_cancel_scheduled_merge");
   return events.at(-1)?.type === "pull_scheduled_merge";
@@ -193,8 +187,7 @@ export function createForgejoAdapter(config) {
     return found?.owner ? { owner: found.owner, repo: found.repo } : undefined;
   }
 
-  // --repo, else an upstream remote on the forge's host (a fork checkout), else
-  // origin. gh picks upstream before origin too, so a fork checkout reaches the
+  // gh picks an upstream remote before origin, so a fork checkout reaches the
   // same repository on both forges.
   function repo() {
     target ??= config.pinned ?? upstreamRemote() ?? origin;
@@ -236,7 +229,6 @@ export function createForgejoAdapter(config) {
 
   const get = (path, options) => request("GET", path, options);
 
-  /** Reads pages until one is short or repeats, keeping items that pass keep, and stops past max kept. */
   async function collect(path, { what, keep = () => true, max = Infinity } = {}) {
     const kept = [];
     const seen = new Set();
@@ -357,8 +349,6 @@ export function createForgejoAdapter(config) {
 
   return {
     name: "forgejo",
-    // ciLogs reads true until the server version is known: forge repo view
-    // and forge pr checks --logs read it.
     get capabilities() {
       return { threadReply: false, threadResolve: false, autoMergeHeadGuard: false, artifacts: false, subIssues: false, ciLogs: major === undefined || major >= LOGS_SINCE, repoRules: true };
     },
@@ -540,9 +530,6 @@ export function createForgejoAdapter(config) {
       ]);
     },
 
-    // The same commands and record as ship-pr, so merge-safety.md runs unchanged.
-    // Forgejo has no merge queue; the one pending merge is an auto-merge
-    // scheduled in the web UI, which a restack must cancel first.
     async prLanding({ argv }) {
       const command = landingCommand(argv);
       if (command.extra.length) throw new ForgeError("USAGE", `unexpected argument: ${command.extra[0]}`, ["forge pr landing <number>"]);

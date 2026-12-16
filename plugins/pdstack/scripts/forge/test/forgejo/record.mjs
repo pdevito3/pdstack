@@ -1,8 +1,4 @@
 #!/usr/bin/env node
-// Records the Forgejo responses the adapter's unit tests replay. Starts the
-// compose.yaml servers, builds one scenario on each, writes fixtures.json, and
-// stops the servers. Rerun it to refresh the recordings for a new release:
-//   node record.mjs
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

@@ -1,8 +1,4 @@
 #!/usr/bin/env node
-// Runs forge against real Forgejo 17.0.3 and 15.0.13 servers in docker compose,
-// then deletes the servers. Opt-in, so CI never needs Docker:
-//   node live.mjs           run, then tear down
-//   node live.mjs --keep    leave the servers up for a look
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
