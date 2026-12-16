@@ -579,7 +579,7 @@ describe("forge CLI on Forgejo", () => {
     }
   });
 
-  test("pr landing cancel-pending trusts a 404 from the cancel when Forgejo dropped a schedule without a timeline event", async () => {
+  test("pr landing cancel-pending does not call a 404 cancelled while the PR stays open, since Forgejo cannot say whether the merge still runs", async () => {
     const fake = await fakeForgejo([
       at("GET", "/pulls/1", recorded("pull.open")),
       at("GET", "/issues/1/timeline", recorded("timeline.scheduled")),
@@ -591,8 +591,8 @@ describe("forge CLI on Forgejo", () => {
       const file = join(dir, "record.json");
       writeFileSync(file, inspected.out);
       const cancelled = await runNode(CLI, ["pr", "landing", "cancel-pending", "--record", file], { cwd: dir, tokenHost: fake.host });
-      assert.equal(cancelled.status, 0, cancelled.out + cancelled.err);
-      assert.equal(JSON.parse(cancelled.out).kind, "cancelled");
+      assert.equal(cancelled.status, 1, cancelled.out + cancelled.err);
+      assert.equal(JSON.parse(cancelled.out).kind, "still-pending");
     } finally {
       await fake.close();
     }
