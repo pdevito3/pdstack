@@ -98,6 +98,11 @@ describe("after-merge", () => {
     assert.equal(pr("forge pr merge 58", "merge:\n  status: merged\n"), "58");
   });
 
+  test("still reminds when another command in the same call printed a forge error", () => {
+    const notFound = "merge:\n  status: merged\nerror: #99 does not exist in this repository\ncode: NOT_FOUND\n";
+    assert.match(reminder({ ...bash("forge pr merge 58 --squash --head abc; forge pr view 99"), tool_response: notFound }), /post-merge-cleanup\.mjs" 58`/);
+  });
+
   test("stays quiet after a help request or a merge forge refused", () => {
     assert.equal(reminder(bash("gh pr merge --help")), null);
     assert.equal(reminder(bash("forge pr merge -h")), null);
@@ -105,6 +110,7 @@ describe("after-merge", () => {
     const refused = "error: the PR head is no longer the SHA you passed with --head, so the forge refused the merge\ncode: HEAD_MOVED\nhelp[1]:\n  forge pr view 58\n";
     assert.equal(reminder({ ...bash("forge pr merge 58 --squash --head abc"), tool_response: { stdout: refused, stderr: "" } }), null);
     assert.equal(reminder({ ...bash("forge pr merge 58 --squash --head abc"), tool_response: refused }), null);
+    assert.equal(reminder({ ...bash("forge pr merge 58 --squash --head abc --json"), tool_response: { stdout: '{\n  "error": "the head moved",\n  "code": "HEAD_MOVED",\n  "help": []\n}', stderr: "" } }), null);
     assert.equal(reminder(bash("forge pr view 58")), null);
     assert.equal(reminder(bash("echo forge pr merge 58")), null);
     assert.equal(reminder(bash("node other.mjs pr merge 58")), null);

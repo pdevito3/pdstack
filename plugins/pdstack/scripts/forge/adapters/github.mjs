@@ -122,27 +122,25 @@ const repoFields = ["-F", "owner={owner}", "-F", "name={repo}"];
 
 const WATCH_PR = new URL("../../../skills/pdmode/scripts/watch-pr/", import.meta.url);
 
-export function watchArgv(argv, config) {
+export function watchArgv(argv) {
   const out = [];
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     const repo = arg === "--repo" ? argv[i + 1] : arg.startsWith("--repo=") ? arg.slice("--repo=".length) : undefined;
     const parts = repo?.split("/");
     if (i === 0 && /^\d+$/.test(arg)) out.push("--pr", arg);
-    else if (parts?.length === 2) {
-      out.push("--owner", parts[0], "--repo", parts[1]);
+    else if (parts?.length === 2 || parts?.length === 3) {
+      out.push("--owner", parts.at(-2), "--repo", parts.at(-1));
       if (arg === "--repo") i++;
     } else out.push(arg);
   }
-  const named = (flag) => out.some((a) => a === flag || a.startsWith(`${flag}=`));
-  if (named("--pr") && !named("--owner") && !named("--repo") && config.owner) out.push("--owner", config.owner, "--repo", config.repo);
   return out;
 }
 
-export function landingArgv(argv, config) {
+export function landingArgv(argv, currentRepo) {
   const args = /^\d+$/.test(argv[0] ?? "") ? ["inspect", "--pr", ...argv] : [...argv];
   const named = args.some((a) => a === "--repo" || a.startsWith("--repo="));
-  if (args[0] === "inspect" && !named && config.owner) args.push("--repo", `${config.owner}/${config.repo}`);
+  if (args[0] === "inspect" && !named) args.push("--repo", currentRepo());
   return args;
 }
 
@@ -488,12 +486,13 @@ export function createGithubAdapter(config) {
 
     async prWatch({ argv }) {
       const { main } = await import(new URL("cli.mjs", WATCH_PR));
-      return { exitCode: await main(watchArgv(argv, config)) };
+      return { exitCode: await main(watchArgv(argv)) };
     },
 
     async prLanding({ argv }) {
       const { main } = await import(new URL("shipping-cli.mjs", WATCH_PR));
-      return { exitCode: await main(landingArgv(argv, config)) };
+      const currentRepo = () => json(["repo", "view", "--json", "nameWithOwner"]).nameWithOwner;
+      return { exitCode: await main(landingArgv(argv, currentRepo)) };
     },
 
     // Not gh repo view: with no argument it ignores GH_REPO, so --repo would not show.

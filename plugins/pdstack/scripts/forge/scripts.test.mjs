@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -42,5 +42,27 @@ describe("scripts on a forge with no adapter", () => {
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /^SIZE\tAGE/);
     assert.match(result.stderr, /warn: forge pr list failed; PR column will be empty: no forgejo adapter yet/);
+  });
+});
+
+describe("scripts on GitHub", { skip: process.platform === "win32" ? "needs a shebang script as gh" : false }, () => {
+  test("worktree-audit fills the PR column from forge pr list", () => {
+    const dir = join(root, "github");
+    const bin = join(dir, "bin");
+    const main = join(dir, "repo");
+    mkdirSync(bin, { recursive: true });
+    execFileSync("git", ["init", "-q", "--initial-branch=main", main]);
+    execFileSync("git", ["-C", main, "remote", "add", "origin", "https://github.com/acme/widgets.git"]);
+    execFileSync("git", ["-C", main, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "base"]);
+    execFileSync("git", ["-C", main, "worktree", "add", "-q", "-b", "feat/x", join(dir, "feat")]);
+    const prs = [{ number: 5, title: "x", state: "OPEN", isDraft: false, author: { login: "octo" }, headRefName: "feat/x", headRefOid: "a".repeat(40) }];
+    writeFileSync(join(bin, "gh"), `#!${process.execPath}\nif (process.argv[2] === "pr" && process.argv[3] === "list") process.stdout.write(${JSON.stringify(JSON.stringify(prs))});\nelse process.exit(1);\n`);
+    chmodSync(join(bin, "gh"), 0o755);
+    const result = spawnSync(process.execPath, [join(skills, "pdmode/scripts/worktree-audit.mjs"), main, transcripts], {
+      cwd: main, encoding: "utf8", env: { ...process.env, HOME: root, PATH: `${bin}${delimiter}${process.env.PATH}` },
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.doesNotMatch(result.stderr, /forge pr list failed/);
+    assert.match(result.stdout, /\t#5\/OPEN\t.*\thold-open-pr\t.*feat\n/);
   });
 });

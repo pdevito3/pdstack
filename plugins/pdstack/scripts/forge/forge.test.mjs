@@ -758,19 +758,29 @@ describe("passthrough verbs", { skip }, () => {
     },
   };
 
-  test("pr landing <number> inspects the PR in the checkout's repository and prints the watcher's record", () => {
-    const { out, status, argv } = forge(["pr", "landing", "7"], [{ when: "^api graphql", stdout: landing }]);
+  test("pr landing <number> inspects the PR in the repository gh picks, which in a fork checkout is not origin", () => {
+    const { out, status, argv } = forge(["pr", "landing", "7"], [
+      { when: "^repo view", stdout: { nameWithOwner: "upstream/widgets" } },
+      { when: "^api graphql", stdout: landing },
+    ]);
     assert.equal(status, 0);
-    assert.match(argv[0], /owner=acme -f repo=widgets -F pr=7$/);
+    assert.equal(argv[0], "repo view --json nameWithOwner");
+    assert.match(argv[1], /owner=upstream -f repo=widgets -F pr=7$/);
     const result = JSON.parse(out);
     assert.equal(result.kind, "inspected");
-    assert.deepEqual(result.record.revision.context, { owner: "acme", repo: "widgets", number: 7 });
+    assert.deepEqual(result.record.revision.context, { owner: "upstream", repo: "widgets", number: 7 });
   });
 
   test("pr landing exits 1 when the forge read fails, as ship-pr does", () => {
-    const { out, status } = forge(["pr", "landing", "7"], [{ when: ".", stderr: "HTTP 502", status: 1 }]);
+    const { out, status } = forge(["pr", "landing", "7", "--repo", "acme/widgets"], [{ when: ".", stderr: "HTTP 502", status: 1 }]);
     assert.equal(status, 1);
     assert.equal(JSON.parse(out).kind, "unavailable");
+  });
+
+  test("pr landing gives forge's usage error when gh cannot name the repository", () => {
+    const { out, status } = forge(["pr", "landing", "7"], [{ when: "^repo view", stderr: "No default remote repository has been set", status: 1 }]);
+    assert.equal(status, 2);
+    assert.match(out, /^error: this checkout has several remotes/);
   });
 
   test("pr watch passes the watcher's own exit code through", () => {

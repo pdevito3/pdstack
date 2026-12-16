@@ -98,11 +98,12 @@ function mergeArgs(words, start) {
 }
 
 function findMerge(command) {
-  for (const words of simpleCommands(command)) {
+  const commands = simpleCommands(command).filter((words) => words.length);
+  for (const words of commands) {
     const start = words.findIndex((word) => !PREFIXES.has(word) && !ASSIGNMENT.test(word));
     const merge = mergeArgs(words, start);
     if (!merge || merge.args.some((word) => word === "--help" || word === "-h")) continue;
-    return { forge: merge.forge, pr: merge.args.find((word) => /^\d+$/.test(word)) };
+    return { forge: merge.forge, alone: commands.length === 1, pr: merge.args.find((word) => /^\d+$/.test(word)) };
   }
   return null;
 }
@@ -117,7 +118,7 @@ export function reminder(event) {
   const command = event?.tool_input?.command;
   if (event?.tool_name !== "Bash" || typeof command !== "string") return null;
   const merge = findMerge(command);
-  if (!merge || (merge.forge && isErrorOutput(toolOutput(event.tool_response)))) return null;
+  if (!merge || (merge.forge && merge.alone && isErrorOutput(toolOutput(event.tool_response)))) return null;
   return [
     "pdstack plugin hook (PostToolUse): a PR merge command ran.",
     `pdstack's post-merge rule: once the PR reads merged, the agent that merged it runs \`node "${CLEANUP}" ${merge.pr ?? "<pr>"}\` in the repository itself.`,
