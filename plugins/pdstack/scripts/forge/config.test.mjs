@@ -83,6 +83,20 @@ describe("resolveForge", () => {
       [undefined, { forge: { type: "forgejo" } }, ["https://git.corp.example/o/r.git"]],
       { type: "forgejo", host: "git.corp.example", owner: "o", repo: "r" },
     ],
+    "detects forgejo from a git+ssh:// alias for codeberg.org": [[undefined, undefined, ["git+ssh://git@cb/o/r.git"], { cb: "codeberg.org" }], { type: "forgejo", host: "codeberg.org", owner: "o", repo: "r" }],
+    "keeps the remote host when ssh names an IP address for it": [
+      [undefined, undefined, ["git@gitea.example.com:o/r.git"], { "gitea.example.com": "10.1.2.3" }],
+      { type: "forgejo", host: "gitea.example.com", owner: "o", repo: "r" },
+    ],
+    "keeps codeberg.org when ssh names an IPv6 address for it": [[undefined, undefined, ["git@codeberg.org:o/r.git"], { "codeberg.org": "fd00::1" }], { type: "forgejo", host: "codeberg.org", owner: "o", repo: "r" }],
+    "detects forgejo from an alias named for forgejo whose server is not": [
+      [undefined, undefined, ["git@forgejo-home:o/r.git"], { "forgejo-home": "ssh.home.example" }],
+      { type: "forgejo", host: "ssh.home.example", owner: "o", repo: "r" },
+    ],
+    "keeps owner and repo when the configured host is the alias and ssh names another server": [
+      [{ forge: { type: "forgejo", host: "git.corp" } }, undefined, ["git@git.corp:o/r.git"], { "git.corp": "git-ssh.corp" }],
+      { type: "forgejo", host: "git.corp", owner: "o", repo: "r" },
+    ],
     "applies a user key with no host when there is no remote": [[undefined, { forge: { type: "forgejo" } }, []], { type: "forgejo", host: "codeberg.org" }],
   };
   for (const [name, [args, expected]] of Object.entries(cases)) {
@@ -129,8 +143,6 @@ function home(name, config) {
   return path;
 }
 
-// A fake ssh on PATH answers `ssh -G` from FAKE_SSH_HOSTS and logs each call,
-// so no test reads the user's ssh config. Windows cannot run it as `ssh`.
 const sshBin = join(dir, "bin");
 const sshCalls = join(dir, "ssh-calls");
 mkdirSync(sshBin);

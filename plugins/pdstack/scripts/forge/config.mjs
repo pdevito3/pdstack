@@ -28,7 +28,7 @@ function parseRemote(url) {
     }
     host = parsed.protocol.startsWith("http") ? parsed.host : parsed.hostname;
     path = parsed.pathname;
-    ssh = parsed.protocol === "ssh:";
+    ssh = parsed.protocol.includes("ssh");
   }
   const parts = path.replace(/\.git\/?$/, "").split("/").filter(Boolean);
   if (!host || parts.length < 2) return undefined;
@@ -39,17 +39,27 @@ const bare = (host) => host.replace(/:\d+$/, "");
 
 const KNOWN_TYPE = { "github.com": "github", "codeberg.org": "forgejo" };
 
-const detectType = (host) => KNOWN_TYPE[bare(host)] ?? (/forgejo|gitea/.test(host) ? "forgejo" : "github");
+const detectType = ({ host, alias = "" }) => KNOWN_TYPE[bare(host)] ?? (/forgejo|gitea/.test(`${host} ${alias}`) ? "forgejo" : "github");
 
 // gh maps these ssh servers to github.com (go-gh pkg/ssh and its host normalizer).
 const sshServer = (host) => (host === "github.com" || host.endsWith(".github.com") ? "github.com" : host);
+
+const IP = /^(\d+\.){3}\d+$|:/;
+
+// An ssh HostName that is an IP address says nothing about the forge, so the
+// remote keeps the name the user wrote.
+function resolveSshHost(remote, sshHosts) {
+  const server = sshServer(sshHosts[remote.host]?.toLowerCase() ?? remote.host);
+  const host = IP.test(server) ? sshServer(remote.host) : server;
+  return host === remote.host ? remote : { ...remote, host, alias: remote.host };
+}
 
 // projectCfg and globalCfg are parsed pdstack.json objects or undefined,
 // remotes is a list of remote URLs, origin first, and sshHosts maps an ssh
 // remote host to the hostname `ssh -G` gives for it.
 export function resolveForge(projectCfg, globalCfg, remotes, sshHosts = {}) {
-  const remote = remotes.map(parseRemote).find(Boolean);
-  if (remote?.ssh) remote.host = sshServer(sshHosts[remote.host]?.toLowerCase() ?? remote.host);
+  const parsed = remotes.map(parseRemote).find(Boolean);
+  const remote = parsed?.ssh ? resolveSshHost(parsed, sshHosts) : parsed;
   const known = remote && KNOWN_TYPE[bare(remote.host)];
   const retypes = (config) => config?.forge && !config.forge.host && known && config.forge.type !== known;
   if (retypes(projectCfg)) {
@@ -57,9 +67,9 @@ export function resolveForge(projectCfg, globalCfg, remotes, sshHosts = {}) {
       `.agents/pdstack.json: forge.type ${projectCfg.forge.type} has no host, and origin is on ${remote.host}, a ${known} host. Add forge.host with the ${projectCfg.forge.type} server, or remove the forge key`,
     );
   }
-  const forge = projectCfg?.forge ?? (retypes(globalCfg) ? undefined : globalCfg?.forge) ?? { type: remote ? detectType(remote.host) : "github" };
+  const forge = projectCfg?.forge ?? (retypes(globalCfg) ? undefined : globalCfg?.forge) ?? { type: remote ? detectType(remote) : "github" };
   const host = (forge.host ?? remote?.host ?? DEFAULT_HOST[forge.type]).toLowerCase();
-  if (!remote || bare(remote.host) !== bare(host)) return { type: forge.type, host };
+  if (![remote?.host, remote?.alias].some((name) => name && bare(name) === bare(host))) return { type: forge.type, host };
   return { type: forge.type, host, owner: remote.owner, repo: remote.repo };
 }
 
