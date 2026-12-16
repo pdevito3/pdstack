@@ -506,6 +506,25 @@ describe("forge CLI on Forgejo", () => {
     assert.doesNotMatch(written, /old/);
   });
 
+  test("pr evidence on a rerun deletes the attachments the old section linked, after the new body is written", async () => {
+    const shot = join(root, "again.png");
+    writeFileSync(shot, Buffer.from("89504e470d0a1a0a", "hex"));
+    const [old] = F.assets.body;
+    const kept = "0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b";
+    const body = `Intro ![kept](http://x/attachments/${kept})\n\n${EVIDENCE_START}\n![shot.png](${old.browser_download_url})\n${EVIDENCE_END}\n`;
+    const assets = { status: 200, body: [old, { ...old, id: 9, uuid: kept }, { ...old, id: 10, uuid: "1c1c1c1c-1c1c-4c1c-8c1c-1c1c1c1c1c1c" }] };
+    const { out, status, calls } = await forge(["pr", "evidence", "1", shot], [
+      at("GET", "/pulls/1", recorded("pull.open", { body })),
+      at("POST", "/issues/1/assets", recorded("asset.create", { id: 2, uuid: "2d2d2d2d-2d2d-4d2d-8d2d-2d2d2d2d2d2d", browser_download_url: "http://localhost:3017/attachments/2d2d2d2d-2d2d-4d2d-8d2d-2d2d2d2d2d2d" })),
+      at("GET", "/issues/1/assets", assets),
+      at("DELETE", `/issues/1/assets/${old.id}`, recorded("asset.delete")),
+      at("PATCH", "/pulls/1", recorded("pull.open")),
+    ]);
+    assert.equal(status, 0, out);
+    const order = calls.map((c) => `${c.method} ${c.path.replace(/\?.*/, "")}`);
+    assert.deepEqual(order.slice(order.indexOf("PATCH /api/v1/repos/forge/fixture/pulls/1")), ["PATCH /api/v1/repos/forge/fixture/pulls/1", "GET /api/v1/repos/forge/fixture/issues/1/assets", `DELETE /api/v1/repos/forge/fixture/issues/1/assets/${old.id}`]);
+  });
+
   test("pr evidence prints which path ran without --json", async () => {
     const report = join(root, "plain.md");
     writeFileSync(report, "ok\n");
