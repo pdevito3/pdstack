@@ -20,7 +20,7 @@ export const PSTACK_CLAUDE_COPIES = [
   ["skills/", true],
   ["skills/bro/", false],
   ["skills/make-bot-ui/", false],
-  ...["agy-tools.md", "copilot-tools.md", "grok.md", "kimi-tools.md", "minimax-tools.md", "muse-tools.md", "omp-tools.md", "opencode-tools.md"]
+  ...["agy-tools.md", "cloud-session-pr-reads.md", "copilot-tools.md", "dsh-tools.md", "freehand-tools.md", "grok.md", "kimi-tools.md", "minimax-tools.md", "muse-tools.md", "omp-tools.md", "opencode-tools.md", "orca-seats.md", "vibe-tools.md"]
     .map((name) => [`skills/poteto-mode/references/${name}`, false]),
   ["skills/setup-pstack/copilot.md", false],
   ["skills/setup-pstack/references/runtimes.md", false],
