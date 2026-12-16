@@ -479,9 +479,9 @@ export function createForgejoAdapter(config) {
 
     async prChecks({ number, logs }) {
       const pr = await pull(number);
-      const checks = await statusChecks(pr.head.sha);
+      const [checks] = await Promise.all([statusChecks(pr.head.sha), serverMajor()]);
       if (!logs) return { checks };
-      if ((await serverMajor()) < LOGS_SINCE) {
+      if (major < LOGS_SINCE) {
         throw new ForgeError("UNSUPPORTED", `forgejo ${major} cannot pr checks --logs: Forgejo before ${LOGS_SINCE} has no Actions job log API`, [CI_LOGS_FALLBACK]);
       }
       const failing = checks.filter((c) => c.bucket === "fail");

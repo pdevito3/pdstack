@@ -131,6 +131,7 @@ async function live17(server) {
       await delay(2000);
     }
     assert.deepEqual(checks.map((c) => `${c.name}=${c.bucket}`).sort(), ["ci/live=pass", "lint (pull_request)=pass", "test (pull_request)=fail"]);
+    assert.match(s.forge(tree, "pr", "checks", String(number)).out, new RegExp(`forge pr checks ${number} --logs`));
     const { out, status } = s.forge(tree, "pr", "checks", String(number), "--logs");
     assert.equal(status, 0, out);
     assert.match(out, /^assert failed: expected 2 got 3$/m);
@@ -257,8 +258,13 @@ async function live15(server) {
     assert.deepEqual(s.json(tree, "pr", "diff", n).files.map((f) => f.path), ["read.txt"]);
     assert.equal(s.json(tree, "pr", "comments", n).comments.length, 1);
   });
-  await check("v15 forge pr checks reads the commit status, and --logs is refused because 15 has no job log API", () => {
+  await check("v15 forge pr checks reads the commit status, hints no --logs, and --logs is refused because 15 has no job log API", () => {
     assert.deepEqual(s.json(tree, "pr", "checks", n).checks.map((c) => `${c.name}=${c.bucket}`), ["ci/read=fail"]);
+    for (const full of [[], ["--full"]]) {
+      const text = s.forge(tree, "pr", "checks", n, ...full).out;
+      assert.doesNotMatch(text, /--logs/);
+      assert.match(text, new RegExp(`Open the failing check's link from forge pr checks ${n} --full`));
+    }
     const { out, status } = s.forge(tree, "pr", "checks", n, "--logs");
     assert.equal(status, 1);
     assert.match(out, /forgejo 15 cannot pr checks --logs/);
