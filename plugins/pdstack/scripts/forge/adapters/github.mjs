@@ -201,6 +201,9 @@ export function createGithubAdapter(config) {
   const env = { ...process.env, GH_PROMPT_DISABLED: "1", GH_HOST: host };
   if (pinned) env.GH_REPO = `${host}/${pinned.owner}/${pinned.repo}`;
 
+  function passHost() {
+    Object.assign(process.env, { GH_PROMPT_DISABLED: env.GH_PROMPT_DISABLED, GH_HOST: env.GH_HOST });
+  }
   function spawn(args, input) {
     const result = spawnSync("gh", args, { cwd: config.cwd, env, input, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
     if (result.error?.code === "ENOENT") throw new ForgeError("FORGE_CLI_MISSING", "gh is not installed", ["Install the GitHub CLI from https://cli.github.com"]);
@@ -486,11 +489,13 @@ export function createGithubAdapter(config) {
     },
 
     async prWatch({ argv }) {
+      passHost();
       const { main } = await import(new URL("cli.mjs", WATCH_PR));
       return { exitCode: await main(watchArgv(argv)) };
     },
 
     async prLanding({ argv }) {
+      passHost();
       const { main } = await import(new URL("shipping-cli.mjs", WATCH_PR));
       const currentRepo = () => json(["repo", "view", "--json", "nameWithOwner"]).nameWithOwner;
       return { exitCode: await main(landingArgv(argv, currentRepo)) };

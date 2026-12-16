@@ -771,6 +771,15 @@ describe("passthrough verbs", { skip }, () => {
     assert.deepEqual(result.record.revision.context, { owner: "upstream", repo: "widgets", number: 7 });
   });
 
+  test("pr landing sends every gh call to the forge's host, not a GH_HOST inherited from the shell", () => {
+    const { status, calls } = forge(["pr", "landing", "7"], [
+      { when: "^repo view", stdout: { nameWithOwner: "acme/widgets" } },
+      { when: "^api graphql", stdout: landing },
+    ], { env: { GH_HOST: "ghe.example.com" } });
+    assert.equal(status, 0);
+    assert.deepEqual(calls.map((c) => [c.host, c.prompt]), [["github.com", "1"], ["github.com", "1"]]);
+  });
+
   test("pr landing exits 1 when the forge read fails, as ship-pr does", () => {
     const { out, status } = forge(["pr", "landing", "7", "--repo", "acme/widgets"], [{ when: ".", stderr: "HTTP 502", status: 1 }]);
     assert.equal(status, 1);
