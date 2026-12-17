@@ -39,6 +39,7 @@ Use these rules for the verdict:
 - adopt copies the upstream text. adapt changes it for pdstack, so the pin is `modified` with a `why`.
 - A change to a file with a `modified` pin is adapt.
 - A change that touches only "not copied" files is skip.
+- pdstack runs every forge operation through its `forge` CLI and has no adapter for Origin or GitLab, as `docs/adr/0001-forge-abstraction.md` records. Text about Origin (`origin pr`) or GitLab is dropped on purpose: leave it out and apply the rest of the change. A change that names a forge's own CLI is adapt, with the matching `forge` verb in its place.
 - A new upstream file is adopt only when spec section 4 copies its folder. Otherwise it is skip.
 - Every entry gets a verdict, also an entry with only `verbatim` files.
 
