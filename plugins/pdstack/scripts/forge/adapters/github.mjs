@@ -36,7 +36,7 @@ const STDERR_PATTERNS = [
 ];
 
 // What gh says when the host is not a GitHub server it can use.
-const NOT_GITHUB = /not a git repository|unable to expand placeholder|point to a known GitHub host|correspond to the GH_HOST|error connecting to|invalid character '<'/i;
+const NOT_GITHUB = /not a git repository|unable to expand placeholder|point to a known GitHub host|correspond to the GH_HOST|error connecting to|invalid character '<'|HTTP 405\b.*\/api\/graphql/i;
 
 function ghError(stderr, number) {
   const line = stderr.trim().split("\n").find(Boolean) ?? "gh failed with no message";
@@ -230,7 +230,7 @@ export function createGithubAdapter(config) {
   const env = { ...process.env, GH_PROMPT_DISABLED: "1", GH_HOST: host };
   if (pinned) env.GH_REPO = `${host}/${pinned.owner}/${pinned.repo}`;
 
-  const guessed = config.guessed && !pinned?.host;
+  const guessed = config.guessed && (!pinned?.host || pinned.host === config.host);
   function fail(stderr, number) {
     return guessed ? onGuessedHost(ghError(stderr, number), stderr) : ghError(stderr, number);
   }

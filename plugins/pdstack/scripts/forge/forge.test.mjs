@@ -971,6 +971,15 @@ describe("a host forge took for GitHub Enterprise", { skip }, () => {
     assert.ok(out.trimEnd().endsWith(forgejoKey), out);
   });
 
+  test("names the forge key when a Forgejo server refuses gh's GraphQL call", () => {
+    const stderr = "HTTP 405: 405 Method Not Allowed (https://git.example.org/api/graphql)\n";
+    for (const argv of [["pr", "view", "1"], ["pr", "view", "1", "--repo", "git.example.org/team/app"]]) {
+      const { out } = forge(argv, [{ when: "^pr view", stderr, status: 1 }], selfHosted);
+      assert.match(out, /code: CONFIG/, argv.join(" "));
+      assert.ok(out.includes(forgejoKey), out);
+    }
+  });
+
   test("names the real host under --repo host/owner/name, so no guess applies", () => {
     const { out } = forge(["repo", "view", "--repo", "github.com/o/r"], [{ when: "^api", stderr: "error connecting to api.github.com\n", status: 1 }], selfHosted);
     assert.doesNotMatch(out, /forge key|did not answer/);
