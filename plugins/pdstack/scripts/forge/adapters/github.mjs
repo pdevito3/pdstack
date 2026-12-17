@@ -35,6 +35,9 @@ const STDERR_PATTERNS = [
   [/HTTP 422/, "VALIDATION", (m, line) => line],
 ];
 
+// What gh says when the host is not a GitHub server it can use.
+const NOT_GITHUB = /not a git repository|unable to expand placeholder|point to a known GitHub host|correspond to the GH_HOST|error connecting to|invalid character '<'/i;
+
 function ghError(stderr, number) {
   const line = stderr.trim().split("\n").find(Boolean) ?? "gh failed with no message";
   for (const [pattern, code, message, hints] of STDERR_PATTERNS) {
@@ -227,12 +230,13 @@ export function createGithubAdapter(config) {
   const env = { ...process.env, GH_PROMPT_DISABLED: "1", GH_HOST: host };
   if (pinned) env.GH_REPO = `${host}/${pinned.owner}/${pinned.repo}`;
 
+  const guessed = config.guessed && !pinned?.host;
   function fail(stderr, number) {
-    return config.guessed ? onGuessedHost(ghError(stderr, number)) : ghError(stderr, number);
+    return guessed ? onGuessedHost(ghError(stderr, number), stderr) : ghError(stderr, number);
   }
-  function onGuessedHost(error) {
+  function onGuessedHost(error, said) {
     const forgejo = `If ${host} runs Forgejo, add {"forge":{"type":"forgejo","host":"${host}"}} to .agents/pdstack.json`;
-    if (!["USAGE", "FORGE_ERROR"].includes(error.code)) return new ForgeError(error.code, error.message, [forgejo, ...error.hints]);
+    if (!NOT_GITHUB.test(said)) return new ForgeError(error.code, error.message, [...error.hints, forgejo]);
     return new ForgeError("CONFIG", `${host} did not answer as GitHub; forge took it for GitHub Enterprise because no forge key names its forge (gh: ${error.message})`, [
       forgejo,
       `If ${host} runs GitHub Enterprise, run gh auth login --hostname ${host}`,
@@ -259,7 +263,7 @@ export function createGithubAdapter(config) {
       return JSON.parse(out);
     } catch {
       const error = new ForgeError("FORGE_ERROR", `gh printed something other than JSON: ${out.trim().split("\n")[0].slice(0, 80)}`);
-      throw config.guessed ? onGuessedHost(error) : error;
+      throw guessed ? onGuessedHost(error, "invalid character '<'") : error;
     }
   }
   const pages = (path, number) => json(["api", "--paginate", "--slurp", `${repoPath}/${path}`], { number }).flat();

@@ -76,6 +76,14 @@ describe("write-config.mjs", () => {
     assert.equal(run(cwd, []).out, second.out, "a run with no choices keeps the current values");
   });
 
+  test("writes the other keys on a GitLab origin, which has no detected forge", () => {
+    const cwd = repo("gitlab", "https://gitlab.com/team/app.git");
+    assert.equal(run(cwd, ["--detect"]).status, 1);
+    assert.equal(run(cwd, ["--stack-packs", "react"]).status, 0);
+    assert.equal(config(cwd), '{\n  "stackPacks": [\n    "react"\n  ]\n}\n');
+    assert.equal(run(cwd, ["--forge", "github"]).status, 2, "a forge key needs --forge-host with no detected host");
+  });
+
   test("refuses an unknown forge type and writes nothing", () => {
     const cwd = repo("bad-type", "https://git.example.org/team/app.git");
     const r = run(cwd, ["--forge", "gitlab"]);

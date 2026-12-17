@@ -101,9 +101,8 @@ function git(args) {
 }
 
 async function viewPr(number) {
-	const forge = openForge(loadForge());
 	try {
-		const pr = await invoke(forge, "pr view", number ? { number: Number(number) } : {});
+		const pr = await invoke(openForge(loadForge()), "pr view", number ? { number: Number(number) } : {});
 		return { number: pr.number, title: pr.title, body: pr.body, labels: pr.labels, baseRefName: pr.base.ref, headRefOid: pr.head.sha, url: pr.url };
 	} catch (error) {
 		if (number) throw new Error(`forge pr view ${number} failed: ${error.message}`);

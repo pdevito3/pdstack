@@ -965,6 +965,17 @@ describe("a host forge took for GitHub Enterprise", { skip }, () => {
     assert.ok(out.includes(forgejoKey), out);
   });
 
+  test("keeps gh's own error for a GitHub Enterprise answer, such as a detached HEAD, and adds the forge key hint last", () => {
+    const { out } = forge(["pr", "merge", "7", "--squash", "--head", HEAD], [{ when: "^pr merge", stderr: "X Pull request #7 is not mergeable: the merge commit cannot be cleanly created.\n", status: 1 }], selfHosted);
+    assert.doesNotMatch(out, /code: CONFIG|did not answer as GitHub/);
+    assert.ok(out.trimEnd().endsWith(forgejoKey), out);
+  });
+
+  test("names the real host under --repo host/owner/name, so no guess applies", () => {
+    const { out } = forge(["repo", "view", "--repo", "github.com/o/r"], [{ when: "^api", stderr: "error connecting to api.github.com\n", status: 1 }], selfHosted);
+    assert.doesNotMatch(out, /forge key|did not answer/);
+  });
+
   test("leaves a configured host's errors alone", () => {
     const config = { forge: { type: "github", host: "git.example.org" } };
     const { out } = forge(["repo", "view"], [{ when: "^api", stderr: "failed to run git: fatal: not a git repository\n", status: 1 }], { ...selfHosted, config });

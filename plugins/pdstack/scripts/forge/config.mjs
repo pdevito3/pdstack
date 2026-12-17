@@ -41,7 +41,7 @@ const KNOWN_TYPE = { "github.com": "github", "codeberg.org": "forgejo" };
 
 function detectType({ host, alias = "" }) {
   const names = `${host} ${alias}`;
-  if (/gitlab/.test(names)) throw new Error(`origin is on ${host}, a GitLab host, and forge supports only GitHub and Forgejo`);
+  if (/^gitlab\./.test(bare(host))) throw new Error(`origin is on ${host}, a GitLab host, and forge supports only GitHub and Forgejo`);
   const type = KNOWN_TYPE[bare(host)] ?? (/forgejo|gitea/.test(names) ? "forgejo" : undefined);
   return type ? { type } : { type: "github", guessed: true };
 }
