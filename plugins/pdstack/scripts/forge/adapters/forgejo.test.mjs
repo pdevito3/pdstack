@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { EVIDENCE_END, EVIDENCE_START } from "../evidence.mjs";
@@ -252,6 +253,27 @@ describe("forge CLI on Forgejo", () => {
     }
   });
 
+  test("in a fork checkout an upstream remote through an ssh Host alias is the target", { skip: process.platform === "win32" && "needs a shebang script as ssh" }, async () => {
+    const fake = await fakeForgejo([at("GET", "", { status: 200, body: { ...F.repo.body, full_name: "acme/fixture" } }, "acme/fixture"), top("GET", "/version", recorded("version"))]);
+    try {
+      const host = fake.host.replace("127.0.0.1", "localhost");
+      const dir = await checkout(root, fake, { origin: "forge/fixture", config: false });
+      mkdirSync(join(dir, ".agents"));
+      writeFileSync(join(dir, ".agents", "pdstack.json"), JSON.stringify({ forge: { type: "forgejo", host } }));
+      execFileSync("git", ["-C", dir, "remote", "set-url", "origin", `http://${host}/forge/fixture.git`]);
+      execFileSync("git", ["-C", dir, "remote", "add", "upstream", "git@fj-alias:acme/fixture.git"]);
+      const bin = join(dir, "bin");
+      mkdirSync(bin);
+      writeFileSync(join(bin, "ssh"), `#!${process.execPath}\nconsole.log(process.argv.at(-1) === "fj-alias" ? "hostname localhost" : "hostname " + process.argv.at(-1));\n`);
+      chmodSync(join(bin, "ssh"), 0o755);
+      const view = await runNode(CLI, ["repo", "view"], { cwd: dir, tokenHost: host, env: { PATH: `${bin}${delimiter}${process.env.PATH}` } });
+      assert.equal(view.status, 0, view.out);
+      assert.match(view.out, /^repo: "[^"]+\/acme\/fixture"$/m);
+    } finally {
+      await fake.close();
+    }
+  });
+
   test("repo view prints the target, and origin only when it differs", async () => {
     const { out, status } = await forge(["repo", "view"], [at("GET", "", recorded("repo")), top("GET", "/version", recorded("version"))]);
     assert.equal(status, 0, out);
@@ -400,6 +422,14 @@ describe("forge CLI on Forgejo", () => {
     const { status, calls } = await forge(["issue", "edit", "3", "--add-assignee", "cy", "--remove-assignee", "bo"], [at("GET", "/issues/3", issue), at("PATCH", "/issues/3", issue)]);
     assert.equal(status, 0);
     assert.deepEqual(sent(calls, "PATCH", "/issues/3")[0].body, { assignees: ["ana", "cy"] });
+  });
+
+  test("issue edit --add-assignee @me assigns the token's login, as gh does", async () => {
+    const issue = recorded("issue", { assignees: [] });
+    const login = F.user.body.login;
+    const { status, calls } = await forge(["issue", "edit", "3", "--add-assignee", "@me"], [top("GET", "/user", recorded("user")), at("GET", "/issues/3", issue), at("PATCH", "/issues/3", issue)]);
+    assert.equal(status, 0);
+    assert.deepEqual(sent(calls, "PATCH", "/issues/3")[0].body, { assignees: [login] });
   });
 
   test("issue close --not-planned closes and says Forgejo has no not-planned reason", async () => {

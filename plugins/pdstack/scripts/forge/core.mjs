@@ -3,7 +3,7 @@ import { encode, renderLines, renderOutput, truncate } from "./output.mjs";
 
 /**
  * @typedef {"github" | "forgejo"} ForgeType
- * @typedef {{ type: ForgeType, host: string, owner?: string, repo?: string, pinned?: { owner: string, repo: string, host?: string }, cwd?: string }} ForgeConfig
+ * @typedef {{ type: ForgeType, host: string, owner?: string, repo?: string, guessed?: true, pinned?: { owner: string, repo: string, host?: string }, cwd?: string }} ForgeConfig
  *   cwd is the checkout the forge CLI runs in, when it is not the process's directory.
  * @typedef {"threadReply" | "threadResolve" | "autoMergeHeadGuard" | "artifacts" | "subIssues" | "ciLogs" | "repoRules"} Capability
  * @typedef {Record<Capability, boolean>} Capabilities

@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
-import { resolveForge } from "../config.mjs";
+import { resolveForge, sshHostsFor } from "../config.mjs";
 import { ForgeError, repoRules, validate } from "../core.mjs";
 import { evidenceKind, evidenceSection, withEvidenceSection } from "../evidence.mjs";
 import { cancelPending, inspectLanding, parseLandingRecord } from "../../../skills/pdmode/scripts/watch-pr/shipping.mjs";
@@ -188,7 +188,7 @@ export function createForgejoAdapter(config) {
 
   function upstreamRemote() {
     const url = git(["remote", "get-url", "upstream"]);
-    const found = url && resolveForge({ forge: { type: "forgejo", host: config.host } }, undefined, [url]);
+    const found = url && resolveForge({ forge: { type: "forgejo", host: config.host } }, undefined, [url], sshHostsFor(url));
     return found?.owner ? { owner: found.owner, repo: found.repo } : undefined;
   }
 
@@ -655,8 +655,10 @@ export function createForgejoAdapter(config) {
     async issueEdit({ number, title, body, addLabel = [], removeLabel = [], addAssignee = [], removeAssignee = [] }) {
       const fields = Object.fromEntries(Object.entries({ title, body }).filter(([, v]) => v !== undefined));
       if (addAssignee.length || removeAssignee.length) {
+        const me = [...addAssignee, ...removeAssignee].includes("@me") ? await whoami() : undefined;
+        const login = (name) => (name === "@me" ? me : name);
         const current = logins((await get(`${repoPath()}/issues/${number}`, { what: `issue #${number} in ${named()}` })).assignees);
-        fields.assignees = [...new Set([...current, ...addAssignee])].filter((a) => !removeAssignee.includes(a));
+        fields.assignees = [...new Set([...current, ...addAssignee.map(login)])].filter((a) => !removeAssignee.map(login).includes(a));
       }
       const issue = Object.keys(fields).length
         ? await request("PATCH", `${repoPath()}/issues/${number}`, { body: fields, what: `issue #${number} in ${named()}` })

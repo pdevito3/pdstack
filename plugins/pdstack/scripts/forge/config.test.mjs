@@ -4,7 +4,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { after, describe, test } from "node:test";
-import { loadForge, resolveForge } from "./config.mjs";
+import { detectForge, loadForge, resolveForge } from "./config.mjs";
 
 const script = join(import.meta.dirname, "config.mjs");
 const dir = mkdtempSync(join(tmpdir(), "pdstack-forge-config-"));
@@ -35,7 +35,11 @@ describe("resolveForge", () => {
     "detects github from github.com": [[undefined, undefined, ["git@github.com:pdevito3/pdstack.git"]], { type: "github", host: "github.com", owner: "pdevito3", repo: "pdstack" }],
     "detects forgejo from a host named for gitea": [[undefined, undefined, ["https://gitea.example.com/o/r.git"]], { type: "forgejo", host: "gitea.example.com", owner: "o", repo: "r" }],
     "detects forgejo from a host named for forgejo": [[undefined, undefined, ["ssh://git@forgejo.lan:2222/o/r.git"]], { type: "forgejo", host: "forgejo.lan", owner: "o", repo: "r" }],
-    "detects github from any other host": [[undefined, undefined, ["https://git.corp.example/o/r"]], { type: "github", host: "git.corp.example", owner: "o", repo: "r" }],
+    "guesses github from any other host, and says it guessed": [[undefined, undefined, ["https://git.corp.example/o/r"]], { type: "github", host: "git.corp.example", owner: "o", repo: "r", guessed: true }],
+    "does not guess when a config names the type of an unknown host": [
+      [{ forge: { type: "github", host: "git.corp.example" } }, undefined, ["https://git.corp.example/o/r"]],
+      { type: "github", host: "git.corp.example", owner: "o", repo: "r" },
+    ],
     "falls back to github with no config and no remote": [[undefined, undefined, []], { type: "github", host: "github.com" }],
     "falls back to github for a local-path remote": [[undefined, undefined, ["/srv/git/r.git"]], { type: "github", host: "github.com" }],
     "gives a configured type with no host the remote host": [
@@ -65,10 +69,10 @@ describe("resolveForge", () => {
     ],
     "maps ssh.github.com to github.com, as gh does": [[undefined, undefined, ["git@gh-443:o/r.git"], { "gh-443": "ssh.github.com" }], { type: "github", host: "github.com", owner: "o", repo: "r" }],
     "maps any github.com subdomain over ssh to github.com": [[undefined, undefined, ["git@eu.github.com:o/r.git"]], { type: "github", host: "github.com", owner: "o", repo: "r" }],
-    "keeps the alias when ssh names no server for it": [[undefined, undefined, ["git@github-alias:o/r.git"], {}], { type: "github", host: "github-alias", owner: "o", repo: "r" }],
+    "keeps the alias when ssh names no server for it": [[undefined, undefined, ["git@github-alias:o/r.git"], {}], { type: "github", host: "github-alias", owner: "o", repo: "r", guessed: true }],
     "never maps an https host through the ssh config": [
       [undefined, undefined, ["https://github-alias/o/r.git"], { "github-alias": "codeberg.org" }],
-      { type: "github", host: "github-alias", owner: "o", repo: "r" },
+      { type: "github", host: "github-alias", owner: "o", repo: "r", guessed: true },
     ],
     "ignores a user key with no host that would retype github.com": [
       [undefined, { forge: { type: "forgejo" } }, ["https://github.com/o/r.git"]],
@@ -109,6 +113,16 @@ describe("resolveForge", () => {
     });
   });
 
+  test("takes an ssh alias named for gitlab whose server is github.com for github", () => {
+    assert.deepEqual(resolveForge(undefined, undefined, ["git@gitlab-work:o/r.git"], { "gitlab-work": "github.com" }), { type: "github", host: "github.com", owner: "o", repo: "r" });
+  });
+
+  for (const url of ["https://gitlab.com/o/r.git", "git@gitlab.corp.example:o/r.git", "https://code.gitlab-ce.example/o/r.git"]) {
+    test(`refuses a GitLab remote with no forge key: ${url}`, () => {
+      assert.throws(() => resolveForge(undefined, undefined, [url]), /a GitLab host, and forge supports only GitHub and Forgejo/);
+    });
+  }
+
   const remotes = {
     "https with .git": ["https://github.com/o/r.git", "github.com"],
     "https with credentials": ["https://user:token@github.com/o/r", "github.com"],
@@ -119,7 +133,8 @@ describe("resolveForge", () => {
   };
   for (const [name, [url, host]] of Object.entries(remotes)) {
     test(`reads the host, owner, and repo of ${name}`, () => {
-      assert.deepEqual(resolveForge(undefined, undefined, [url]), { type: host === "codeberg.org" ? "forgejo" : "github", host, owner: "o", repo: "r" });
+      const guessed = host === "localhost:3000" ? { guessed: true } : {};
+      assert.deepEqual(resolveForge(undefined, undefined, [url]), { type: host === "codeberg.org" ? "forgejo" : "github", host, owner: "o", repo: "r", ...guessed });
     });
   }
 });
@@ -245,4 +260,9 @@ describe("config.mjs --print", () => {
 
 test("loadForge takes the cwd and home as arguments", () => {
   assert.deepEqual(loadForge(repo("load", "https://git.example.com/o/r.git"), home("home-load", forgejo)), { type: "forgejo", host: "git.example.com", owner: "o", repo: "r" });
+});
+
+test("detectForge reads only the remote, never a forge key", () => {
+  const cwd = repo("detect", "https://codeberg.org/o/r.git", { forge: { type: "github", host: "github.com" } });
+  assert.deepEqual(detectForge(cwd), { type: "forgejo", host: "codeberg.org", owner: "o", repo: "r" });
 });

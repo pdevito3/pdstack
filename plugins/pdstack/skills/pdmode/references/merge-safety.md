@@ -4,18 +4,18 @@ Use this reference with [Shipping](../playbooks/shipping.md) and before topology
 
 ## Read both pending mechanisms
 
-Use `ship-pr` under the installed plugin's `skills/pdmode/scripts/watch-pr/` directory. It owns GitHub transport, parsing, cancellation order, and readback. The watcher and this command share one `LandingRevision` containing the repository, PR number, head OID, base branch, and base OID.
+Use `forge pr landing`, where `forge` means `node <plugin>/scripts/forge/forge.mjs`, the pdstack forge CLI. Each forge adapter owns its transport, parsing, cancellation order, and readback. The watcher and this command share one `LandingRevision` containing the repository, PR number, head OID, base branch, and base OID.
 
 ```sh
-ship-pr inspect --repo "$owner/$repo" --pr "$pr" > "$record_file"
-ship-pr cancel-pending --record "$record_file"
+forge pr landing inspect --repo "$owner/$repo" --pr "$pr" > "$record_file"
+forge pr landing cancel-pending --record "$record_file"
 ```
 
-Run the installed command by its full path when it is not on PATH. Inspect emits `kind: inspected` with a parsed landing record, including both pending mechanisms and the merge commit when present. Save that record with the verification evidence. Cancellation accepts the saved record, rereads current state, disables auto-merge when present, rereads queue membership, dequeues when needed, and verifies both mechanisms are absent on the same open landing revision. It does not merge, push, retarget, or grant landing authority.
+Inspect emits `kind: inspected` with a parsed landing record, including both pending mechanisms and the merge commit when present. Save that record with the verification evidence. Cancellation accepts the saved record, rereads current state, disables auto-merge when present, rereads queue membership, dequeues when needed, and verifies both mechanisms are absent on the same open landing revision. A forge with no merge queue, such as Forgejo, has only the auto-merge mechanism. It does not merge, push, retarget, or grant landing authority.
 
 Only exit 0 with `kind: cancelled` permits the planned topology operation. `changed`, `not-open`, and `still-pending` return exit 1 with the observed record. `unavailable` returns exit 1 with the read or mutation failure. Missing fields and unsupported APIs never mean an absent request. Reconcile those outcomes before rewriting; do not replace the saved record merely to bypass a mismatch.
 
-Establish the affected dependency chain and coordinate with the owner of each branch the operation rewrites first. Inspect and cancel each affected PR, including descendants whose context will change; leave unrelated PRs alone. Cancellation is an observed condition, not a lock against another actor rearming afterward. If state changes, stop and reconcile. This command is GitHub-specific; on another forge, stop before the topology change and report that no validated cancellation exists.
+Establish the affected dependency chain and coordinate with the owner of each branch the operation rewrites first. Inspect and cancel each affected PR, including descendants whose context will change; leave unrelated PRs alone. Cancellation is an observed condition, not a lock against another actor rearming afterward. If state changes, stop and reconcile. On a forge whose `forge pr landing` refuses, stop before the topology change and report that no validated cancellation exists.
 
 ## Preserve concurrent writes and child changes
 
@@ -36,7 +36,7 @@ Run the rebase in the child's clean worktree, where `HEAD` is the prepared child
 
 Merge with `forge pr merge <pr> --squash --head <verified-sha>`, where `forge` means `node <plugin>/scripts/forge/forge.mjs`, the pdstack forge CLI. On GitHub, `--head` becomes the immediate merge head condition, the same one as `expectedHeadOid` in GraphQL `mergePullRequest` or `sha` in the REST merge endpoint. It carries the exact verified SHA. None of these supplies an expected base-branch condition. Observe the base immediately before and after and coordinate retargeting; do not call those observations atomic.
 
-A queue or automatic request may outlive its admission revision. Use it only when existing repository rules enforce the required verification for the eventual revision and merge context. Read the rules with `forge repo rules <base>`. They are established only when it prints `enforced: yes`, `strict: yes`, and no `unread` line. It also lists the required checks, the review count, and whether a merge queue is on. A prose verdict or a green check on an older head is not such a gate. If those guarantees cannot be established, request no queue or auto-merge, and once the checks pass merge directly with `forge pr merge <pr> --squash --head <verified-sha>`. If the repository requires a queue, stop at that unmet gate rather than bypassing protection.
+A queue or automatic request may outlive its admission revision. Use it only when existing repository rules enforce the required verification for the eventual revision and merge context. Read the rules with `forge repo rules <base>`. They are established only when it prints `enforced: yes`, `strict: yes`, and no `unread` line. It also lists the required checks, the review count, and whether a merge queue is on. A prose verdict or a green check on an older head is not such a gate. If those guarantees cannot be established, request no queue or auto-merge, and once the checks pass merge directly with `forge pr merge <pr> --squash --head <verified-sha>`. If the repository requires a queue, stop at that unmet gate rather than bypassing protection. A forge may also lack head-guarded auto-merge. Forgejo accepts an auto-merge request with a stale head, so `forge pr auto` refuses there, and a merge on Forgejo is always a direct `forge pr merge <pr> --squash --head <verified-sha>` once the checks pass. A Forgejo auto-merge set in the web UI has no head guard, so cancel it with `forge pr landing` before a restack.
 
 After a merge, confirm with `forge pr view <pr>` the state `merged`, the approved final head, the intended base, and a non-null `mergeCommit`. Fetch the destination and run `git merge-base --is-ancestor <mergeCommit> "$destination_tip"`; then check resulting content before advancing. If the service cannot report the relevant facts, the outcome remains unconfirmed.
 
