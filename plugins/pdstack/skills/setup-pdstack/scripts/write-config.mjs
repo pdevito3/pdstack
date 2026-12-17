@@ -1,7 +1,4 @@
 #!/usr/bin/env node
-// Writes the project config .agents/pdstack.json with only the keys that
-// differ from their defaults, or the forge key of the user config
-// ~/.agents/pdstack.json. A second run with the same choices writes the same bytes.
 // Usage:
 //   node write-config.mjs --detect
 //   node write-config.mjs [--worktree-home <path>] [--stack-packs <a,b>] [--forge <type>] [--forge-host <host>]
@@ -18,14 +15,10 @@ import { SCHEMA_PATH, validate } from "./check-config.mjs";
 const KEY_ORDER = ["worktreeHome", "stackPacks", "planPath", "forensicsDir", "forge"];
 const PACK_ORDER = ["dotnet", "react", "ios"];
 
-// A forge key that names what detection already finds says nothing. A guess
-// is not a finding, so a key that confirms a guessed type stays.
-function sameForge(forge, detected) {
+function restatesConfirmedDetection(forge, detected) {
   return !detected.guessed && forge.type === detected.type && (forge.host === undefined || forge.host.toLowerCase() === detected.host);
 }
 
-// current is the parsed file or {}, choices hold the values the user picked
-// (undefined keeps the current value), detected is the forge with no key.
 export function projectConfig(current, choices, { repo, detected }) {
   const pick = (key) => choices[key] ?? current[key];
   const packs = PACK_ORDER.filter((pack) => pick("stackPacks")?.includes(pack));
@@ -35,7 +28,7 @@ export function projectConfig(current, choices, { repo, detected }) {
     stackPacks: packs.length ? packs : undefined,
     planPath: current.planPath,
     forensicsDir: current.forensicsDir,
-    forge: forge && !sameForge(forge, detected) ? forge : undefined,
+    forge: forge && !restatesConfirmedDetection(forge, detected) ? forge : undefined,
   };
   return Object.fromEntries(KEY_ORDER.filter((key) => values[key] !== undefined).map((key) => [key, values[key]]));
 }
@@ -102,7 +95,6 @@ export function main(argv, { cwd = process.cwd(), home = homedir() } = {}) {
   const choices = {
     worktreeHome: values["worktree-home"],
     stackPacks: values["stack-packs"]?.split(",").filter(Boolean),
-    // A project key always names its host, so it means the same in every clone.
     forge: values.forge && { type: values.forge, host: (values["forge-host"] ?? detected.host).toLowerCase() },
   };
   return write(file, ".agents/pdstack.json", projectConfig(current ?? {}, choices, { repo: basename(root), detected }), current !== undefined);

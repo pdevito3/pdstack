@@ -227,9 +227,6 @@ export function createGithubAdapter(config) {
   const env = { ...process.env, GH_PROMPT_DISABLED: "1", GH_HOST: host };
   if (pinned) env.GH_REPO = `${host}/${pinned.owner}/${pinned.repo}`;
 
-  // forge takes a host that names no forge for GitHub Enterprise, so on that
-  // guess gh's failure can mean the host runs Forgejo, and its own words
-  // (a missing checkout, a page that is not JSON) point the wrong way.
   function fail(stderr, number) {
     return config.guessed ? onGuessedHost(ghError(stderr, number)) : ghError(stderr, number);
   }

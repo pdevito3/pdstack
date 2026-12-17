@@ -39,8 +39,6 @@ const bare = (host) => host.replace(/:\d+$/, "");
 
 const KNOWN_TYPE = { "github.com": "github", "codeberg.org": "forgejo" };
 
-// A host that names no forge is taken for GitHub Enterprise. The resolved
-// config says so with `guessed`, because a self-hosted Forgejo looks the same.
 function detectType({ host, alias = "" }) {
   const names = `${host} ${alias}`;
   if (/gitlab/.test(names)) throw new Error(`origin is on ${host}, a GitLab host, and forge supports only GitHub and Forgejo`);
@@ -113,7 +111,7 @@ function git(cwd, args) {
 }
 
 // An ssh remote host can be a Host alias in the ssh config. Only ssh knows
-// the server it names. Returns the sshHosts argument of resolveForge for url.
+// the server it names.
 export function sshHostsFor(url) {
   const remote = parseRemote(url);
   if (!remote?.ssh) return {};
@@ -131,8 +129,6 @@ export function loadForge(cwd = process.cwd(), home = homedir()) {
   return resolveForge(readConfig(join(root, ".agents", "pdstack.json")), readConfig(join(home, ".agents", "pdstack.json")), ...originRemotes(cwd));
 }
 
-// The forge that every clone of the repository resolves to with no forge key
-// in any config, the one that a project key needs to differ from.
 export function detectForge(cwd = process.cwd()) {
   return resolveForge(undefined, undefined, ...originRemotes(cwd));
 }
