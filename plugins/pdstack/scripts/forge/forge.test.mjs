@@ -380,12 +380,157 @@ describe("forge CLI on GitHub", { skip }, () => {
     assert.match(forge(["pr", "diff", "7", "--patch"], rules).out, /diff --git a\/a.js b\/a.js/);
   });
 
-  test("pr evidence is defined but not built yet, and says what to run instead", () => {
-    const { out, status, calls } = forge(["pr", "evidence", "7", "shot.png"]);
-    assert.equal(status, 1);
-    assert.match(out, /error: github does not implement pr evidence\ncode: UNSUPPORTED/);
-    assert.match(out, /pr-evidence\.mjs/);
-    assert.equal(calls.length, 0);
+  describe("pr evidence", () => {
+    const dir = mkdtempSync(join(root, "evidence-"));
+    const shot = join(dir, "after.png");
+    const page = join(dir, "coverage.html");
+    const notes = join(dir, "notes.md");
+    writeFileSync(shot, "png");
+    writeFileSync(page, "<p>coverage</p>");
+    writeFileSync(notes, "Ran node --test: 229 pass.\n");
+    const URL_1 = "https://github.com/acme/widgets/pull/101/artifacts/1";
+    const view = (extra = {}) => ({ when: "^pr view 101 --json url,headRefOid,body,statusCheckRollup$", stdout: { ...PR, ...extra } });
+    const ready = [
+      { when: "^--version$", stdout: "gh version 2.107.0 (2026-12-10)\n" },
+      { when: "^extension list$", stdout: "gh pr-artifact\tgithub/gh-pr-artifact\tv0.5.1\n" },
+    ];
+    const published = (status) => ({ when: `^pr-artifact publish 101 --body-file - --name verification-report --commit ${HEAD}`, stdout: `${status}\t1\tverification-report\t-\t\n` });
+    const listed = (commitOid = HEAD) => ({ when: `^pr-artifact list 101 --commit ${HEAD} --json number,name,commitOid,url$`, stdout: [{ number: 1, name: "verification-report", commitOid, url: URL_1 }] });
+    const edit = { when: "^pr edit 101 --body-file -", stdout: "https://github.com/acme/widgets/pull/101\n" };
+
+    test("publishes the report as an artifact pinned to the head, and the core image inline in the body", () => {
+      const { out, status, calls, argv } = forge(["pr", "evidence", "101", notes, shot, `${dir}/./after.png`], [...ready, view(), published("created"), listed(), edit]);
+      assert.equal(status, 0, out);
+      const publish = calls.find((c) => c.args[0] === "pr-artifact" && c.args[1] === "publish");
+      assert.deepEqual(publish.args, ["pr-artifact", "publish", "101", "--body-file", "-", "--name", "verification-report", "--commit", HEAD, "--attach", shot]);
+      assert.match(publish.stdin, new RegExp(`Verified at head \`${HEAD}\``));
+      assert.match(publish.stdin, /Checks at this head:\n- pass: CI \/ test\n- pending: CI \/ lint\n- pass: deploy/);
+      assert.match(publish.stdin, /Ran node --test: 229 pass\./);
+      assert.equal(publish.stdin.split(`![after.png](<${shot}>)`).length, 2, "the same file twice is one image");
+      const body = calls.find((c) => c.args[0] === "pr" && c.args[1] === "edit");
+      assert.deepEqual(body.args.slice(-2), ["--attach", shot]);
+      assert.ok(body.stdin.startsWith("Adds widgets.\n\nLong body.\n\n<!-- forge:evidence -->"), body.stdin);
+      assert.ok(body.stdin.includes(`[verification-report](${URL_1})`));
+      assert.equal(body.stdin.split(`![after.png](<${shot}>)`).length, 2, "one inline image in the body");
+      assert.doesNotMatch(body.stdin, /Ran node --test/);
+      assert.match(out, /published: artifact/);
+      assert.ok(out.includes(`where: "${URL_1}"`), out);
+      assert.ok(out.includes(`head: "${HEAD}"`), out);
+      assert.doesNotMatch(out, /Published to the PR body/);
+      assert.ok(argv.indexOf(argv.find((a) => a.startsWith("pr-artifact list"))) < argv.indexOf(argv.find((a) => a.startsWith("pr edit"))));
+    });
+
+    test("a second run updates the same artifact by name and replaces only the marked body section", () => {
+      const before = "Adds widgets.\n\n<!-- forge:evidence -->\nold evidence\n<!-- /forge:evidence -->\n\nFooter.";
+      const { status, calls } = forge(["pr", "evidence", "101", notes], [...ready, view({ body: before }), published("updated"), listed(), edit]);
+      assert.equal(status, 0);
+      const body = calls.find((c) => c.args[0] === "pr" && c.args[1] === "edit");
+      assert.doesNotMatch(body.stdin, /old evidence/);
+      assert.ok(body.stdin.startsWith("Adds widgets.\n\n<!-- forge:evidence -->"));
+      assert.ok(body.stdin.endsWith("<!-- /forge:evidence -->\n\nFooter."), body.stdin);
+      assert.ok(!body.args.includes("--attach"));
+    });
+
+    test("a marker quoted inside a line of the body is text, not the section", () => {
+      const quoted = "Adds widgets between `<!-- forge:evidence -->` markers.";
+      const { status, calls } = forge(["pr", "evidence", "101", notes], [...ready, view({ body: quoted }), published("created"), listed(), edit]);
+      assert.equal(status, 0);
+      const body = calls.find((c) => c.args[0] === "pr" && c.args[1] === "edit");
+      assert.ok(body.stdin.startsWith(`${quoted}\n\n<!-- forge:evidence -->\n`), body.stdin);
+    });
+
+    test("publishes an HTML page as its own artifact at the head", () => {
+      const html = { when: `^pr-artifact publish 101 ${page.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} --commit ${HEAD}$`, stdout: "created\t2\tcoverage.html\t-\t\n" };
+      const { status, argv } = forge(["pr", "evidence", "101", notes, page], [...ready, view(), published("created"), html, listed(), edit]);
+      assert.equal(status, 0);
+      assert.ok(argv.includes(`pr-artifact publish 101 ${page} --commit ${HEAD}`), argv.join("\n"));
+    });
+
+    test("refuses when the artifact it published is not pinned to the head, and leaves the body alone", () => {
+      const { out, status, argv } = forge(["pr", "evidence", "101", notes], [...ready, view(), published("updated"), listed(STALE), edit]);
+      assert.equal(status, 1);
+      assert.match(out, new RegExp(`artifact 1 on #101 is not pinned to head ${HEAD}`));
+      assert.ok(!argv.some((a) => a.startsWith("pr edit")));
+    });
+
+    test("falls back to the marked body section when gh pr-artifact refuses, and says why", () => {
+      const refused = { when: "^pr-artifact publish", stdout: "failed\t\tverification-report\t\tcould not upsert artifact: HTTP 404\n", status: 1 };
+      const { out, status, calls } = forge(["pr", "evidence", "101", notes, shot], [...ready, view(), refused, edit]);
+      assert.equal(status, 0, out);
+      const body = calls.find((c) => c.args[0] === "pr" && c.args[1] === "edit");
+      assert.match(body.stdin, /Ran node --test: 229 pass\./);
+      assert.match(body.stdin, /Checks at this head:/);
+      assert.ok(body.stdin.includes(`![after.png](<${shot}>)`));
+      assert.deepEqual(body.args.slice(-2), ["--attach", shot]);
+      assert.match(out, /published: body/);
+      assert.match(out, /help\[2\]:\n  Published to the PR body, not an artifact, because gh pr-artifact refused the report: could not upsert artifact: HTTP 404\n/);
+    });
+
+    test("an artifact saved with a failed attachment is an error, not a fallback, and the body is left alone", () => {
+      const partial = { when: "^pr-artifact publish", stdout: "created\t1\tverification-report\t-\tcould not upload after.png: file too large\n", status: 1 };
+      const { out, status, argv } = forge(["pr", "evidence", "101", notes, shot], [...ready, view(), partial, edit]);
+      assert.equal(status, 1);
+      assert.match(out, /saved artifact 1 on #101 but failed part of it: could not upload after\.png: file too large/);
+      assert.ok(!argv.some((a) => a.startsWith("pr edit")));
+    });
+
+    test("an upload that saves no artifact is an error, not a refusal", () => {
+      const failed = { when: "^pr-artifact publish", stdout: "failed\t\tverification-report\t-\tcould not upload after.png: HTTP 429\n", status: 1 };
+      const { out, status, argv } = forge(["pr", "evidence", "101", notes, shot], [...ready, view(), failed, edit]);
+      assert.equal(status, 1);
+      assert.match(out, /gh pr-artifact could not publish the report: could not upload after\.png: HTTP 429/);
+      assert.ok(!argv.some((a) => a.startsWith("pr edit")));
+    });
+
+    test("an image path with a space is wrapped so gh can find and rewrite it", () => {
+      const spaced = join(dir, "Screen Shot 1.png");
+      writeFileSync(spaced, "png");
+      const { status, calls } = forge(["pr", "evidence", "101", spaced], [...ready, view(), published("created"), listed(), edit]);
+      assert.equal(status, 0);
+      const publish = calls.find((c) => c.args[0] === "pr-artifact" && c.args[1] === "publish");
+      assert.ok(publish.stdin.includes(`![Screen Shot 1.png](<${spaced}>)`), publish.stdin);
+    });
+
+    test("falls back without calling gh pr-artifact when the extension is missing or gh is too old", () => {
+      const missing = forge(["pr", "evidence", "101", notes], [ready[0], { when: "^extension list$", stdout: "" }, view(), edit]);
+      assert.equal(missing.status, 0);
+      assert.match(missing.out, /because the gh-pr-artifact extension is not installed \(gh extension install github\/gh-pr-artifact\)/);
+      assert.ok(!missing.argv.some((a) => a.startsWith("pr-artifact")));
+      const old = forge(["pr", "evidence", "101", notes], [{ when: "^--version$", stdout: "gh version 2.88.1 (2026-01-01)\n" }, ready[1], view(), edit]);
+      assert.match(old.out, /because gh 2\.88\.1 is older than 2\.99\.0/);
+    });
+
+    test("an HTML page with no artifact path is refused before the body is written", () => {
+      const { out, status, argv } = forge(["pr", "evidence", "101", page], [ready[0], { when: "^extension list$", stdout: "" }, view(), edit]);
+      assert.equal(status, 1);
+      assert.match(out, /the PR body cannot hold .*coverage\.html/);
+      assert.ok(!argv.some((a) => a.startsWith("pr edit")));
+    });
+
+    test("refuses an empty body read and never writes the body", () => {
+      for (const body of ["", "  \n"]) {
+        const { out, status, argv } = forge(["pr", "evidence", "101", notes], [...ready, view({ body }), published("created"), listed(), edit]);
+        assert.equal(status, 1);
+        assert.match(out, /#101 has an empty body/);
+        assert.ok(!argv.some((a) => a.startsWith("pr edit") || a.startsWith("pr-artifact")), argv.join("\n"));
+      }
+    });
+
+    test("an unreadable or unsupported file is a usage error before any gh call", () => {
+      const gone = forge(["pr", "evidence", "101", join(dir, "gone.png")], [...ready, view()]);
+      assert.equal(gone.status, 2);
+      assert.match(gone.out, /cannot read .*gone\.png: ENOENT/);
+      const video = forge(["pr", "evidence", "101", join(dir, "flow.mp4")], [...ready, view()]);
+      assert.match(video.out, /github takes \.md reports, \.html pages, and images as evidence/);
+      assert.deepEqual([...gone.argv, ...video.argv], []);
+    });
+
+    test("capabilities show artifacts only when the extension and gh are present", () => {
+      const on = forge(["--json"], [...ready, { when: "^api repos/\\{owner\\}/\\{repo\\}$", stdout: { html_url: "https://github.com/acme/widgets", full_name: "acme/widgets", default_branch: "main" } }]);
+      assert.equal(JSON.parse(on.out).capabilities.artifacts, true, on.out);
+      const off = forge(["--json"], [ready[0], { when: "^extension list$", stdout: "" }, { when: "^api repos/\\{owner\\}/\\{repo\\}$", stdout: { html_url: "https://github.com/acme/widgets", full_name: "acme/widgets", default_branch: "main" } }]);
+      assert.equal(JSON.parse(off.out).capabilities.artifacts, false);
+    });
   });
 
   test("issue create, comment, edit, and close replace the gh issue commands in wayfinder and issue-tracker.md", () => {

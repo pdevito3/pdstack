@@ -14,7 +14,7 @@ import { encode, renderLines, renderOutput, truncate } from "./output.mjs";
  *   author: string, head: { ref: string, sha: string }, base: { ref: string }, crossRepository: boolean,
  *   mergeable: "yes" | "no" | "unknown", mergeState: string, review: string, checks: Check[],
  *   labels: string[], body: string, mergedAt: string | null, mergeCommit: string | null, authorRole: string | null }} PullRequest
- * @typedef {{ published: "artifact" | "body", where: string, head: string }} EvidenceResult
+ * @typedef {{ published: "artifact" | "body", where: string, head: string, reason?: string }} EvidenceResult
  * @typedef {{ branch: string, requiredChecks: string[], checksComplete: boolean, strict: boolean | null, reviews: number | null,
  *   mergeQueue: boolean | null, unread: string[] }} RuleFacts
  * @typedef {{ branch: string, enforced: "yes" | "no" | "unknown", requiredChecks: string[], strict: boolean | null,
@@ -266,8 +266,10 @@ export const VERBS = {
   "pr evidence": {
     summary: "publish verification evidence for a PR's head: an artifact where the forge has one, else a marked body section",
     positionals: [num("number"), files],
-    unimplemented: ["Lands in a later release (plan F3)", "Until then run node <plugin>/skills/pdmode/scripts/pr-evidence.mjs <file>..."],
-    render: (evidence, { number }) => ({ blocks: [encode({ evidence })], hints: [`forge pr view ${number}`] }),
+    render: ({ reason, ...evidence }, { number }) => ({
+      blocks: [encode({ evidence })],
+      hints: [...(evidence.published === "body" ? [`Published to the PR body, not an artifact, because ${reason ?? "this forge has no PR artifacts"}`] : []), `forge pr view ${number}`],
+    }),
   },
   "pr watch": {
     summary: "wait until a PR's checks and reviews settle: forge pr watch <number> [watcher flags], see forge pr watch --help",
@@ -524,7 +526,7 @@ export async function invoke(adapter, verb, args = {}) {
     throw new ForgeError("UNSUPPORTED", `${adapter.name} cannot ${verb}: no ${missing.join(", ")}`, entry.unsupported ?? missing.map((c) => FALLBACKS[c]));
   }
   const run = adapter[methodName(verb)];
-  if (!run) throw new ForgeError("UNSUPPORTED", `${adapter.name} does not implement ${verb}`, entry.unimplemented ?? []);
+  if (!run) throw new ForgeError("UNSUPPORTED", `${adapter.name} does not implement ${verb}`);
   try {
     return await run.call(adapter, args);
   } catch (error) {
