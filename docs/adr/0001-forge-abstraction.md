@@ -1,0 +1,11 @@
+# One forge CLI with one adapter per forge
+
+Skills, playbooks, and scripts run every PR, issue, CI-check, and merge operation through one CLI, `plugins/pdstack/scripts/forge/forge.mjs`, and never name a forge's own CLI. One forge adapter for each forge implements the verbs: GitHub over the GitHub CLI, the default, and Forgejo over its REST API. A verb that needs a capability the forge lacks refuses and names the fallback, so the prose stays the same on every forge. `tools/lint-skills.mjs` fails on a forge CLI named in prose. The forge comes from the `forge` key of `.agents/pdstack.json`, then of `~/.agents/pdstack.json`, then from the server of the origin remote, then `github`.
+
+## Considered Options
+
+- **Keep the Origin branches of the upstream playbooks.** pstack names `origin pr` for the Origin forge, but Origin has no CLI to test against and no pdstack script calls it, so pdstack has no Origin adapter and drops that text. pdstack's copies therefore differ from upstream on purpose, and `upstream-review` treats an upstream hunk about Origin as dropped, not as drift to adopt. If Origin comes back, it needs an adapter first.
+- **A GitLab adapter.** Dropped as out of scope. The GitLab tracker template is gone, and a GitLab origin with no `forge` key is a config error rather than a GitHub guess.
+- **Auto-merge on Forgejo.** Forgejo accepts an auto-merge request with a stale `head_commit_id` and merges whatever head is ready later, while a plain merge with a stale head answers 409. `forge pr auto` therefore refuses on Forgejo, and Shipping merges directly with `forge pr merge --head` once the checks pass.
+- **Act on `origin` in a fork checkout.** The GitHub CLI acts on the `upstream` remote's repository in a fork, and agents read its output, so `forge` follows it. The Forgejo adapter picks the same way, so `forge repo view` reads alike on both forges. `--repo <owner/name>` names another repository.
+- **Refuse an origin on a host that names no forge.** Rejected, because a GitHub Enterprise host can have any name. Such an origin resolves to GitHub, and the resolved config marks the type as guessed. When the GitHub CLI fails on a guessed host, `forge` names the `forge` key that makes it Forgejo, because a self-hosted Forgejo looks the same from its URL.

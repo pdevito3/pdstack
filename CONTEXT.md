@@ -58,7 +58,23 @@ _Avoid_: Platform, client, IDE
 
 **Adapter**:
 The thin harness-specific packaging around the harness-neutral content.
-_Avoid_: Port, integration
+_Avoid_: Port, integration, and **Forge adapter**, which is a different thing
+
+**Forge**:
+The service that hosts a repository with its PRs, issues, and CI checks: GitHub or Forgejo. pdstack reaches it only through the `forge` CLI, and picks it from the `forge` key of the project or user config, else from the server of the origin remote.
+_Avoid_: Host, git provider, platform
+
+**Forge adapter**:
+The module of the `forge` CLI that runs each verb on one forge: GitHub through the GitHub CLI, Forgejo through its REST API.
+_Avoid_: Driver, backend, provider
+
+**Capability**:
+A forge feature that some verbs need and some forges lack, such as head-guarded auto-merge, review-thread replies, or sub-issues. A verb that needs a missing capability refuses with `code: UNSUPPORTED` and names the fallback.
+_Avoid_: Feature flag, support level
+
+**Target repo**:
+The repository that every `forge` verb acts on, which `forge repo view` prints. In a fork checkout it is the `upstream` remote's repository, as the GitHub CLI picks it, not `origin`. `--repo <owner/name>` names another.
+_Avoid_: Origin, default repo
 
 **Worktree home**:
 The folder where a project keeps its worktrees, by default the sibling `<repo>-worktrees/` folder.
