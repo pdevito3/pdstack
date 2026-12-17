@@ -63,6 +63,7 @@ const FORGE = "`forge` means `node <plugin>/scripts/forge/forge.mjs`.\n";
 
 test("lintForgeProse fails on a forge CLI named in skill, playbook, and tracker prose", () => {
   const root = repo({
+    "plugins/pdstack/skills/setup-pdstack/templates/issue-tracker-x.md": "Run `glab issue list`.\n",
     "plugins/pdstack/skills/a/SKILL.md": `${skill("a")}Run \`gh pr view 42\` first.\n`,
     "plugins/pdstack/skills/pdmode/playbooks/p.md": "Read it with `gh api user`, `glab mr view`, or origin pr view 4.\n",
     "plugins/pdstack/agents/r.md": "Use `gh` or gh/glab to read the discussion.\n",
@@ -75,6 +76,7 @@ test("lintForgeProse fails on a forge CLI named in skill, playbook, and tracker 
     "plugins/pdstack/skills/pdmode/playbooks/p.md:1: names gh",
     "plugins/pdstack/skills/pdmode/playbooks/p.md:1: names glab",
     "plugins/pdstack/skills/pdmode/playbooks/p.md:1: names origin pr",
+    "plugins/pdstack/skills/setup-pdstack/templates/issue-tracker-x.md:1: names glab",
     "docs/agents/issue-tracker.md:1: names gh",
     "adapters/x/crew.md:1: names gh",
   ]);
@@ -84,7 +86,6 @@ test("lintForgeProse passes forge verbs with their definition, the forge's own d
   const root = repo({
     "plugins/pdstack/skills/a/SKILL.md": `${skill("a")}${FORGE}Run \`forge pr view 42\`, high and thorough, then git push origin pr-branch.\n`,
     "plugins/pdstack/scripts/forge/README.md": "The adapter runs gh pr view.\n",
-    "plugins/pdstack/skills/setup-pdstack/templates/issue-tracker-gitlab.md": "Run `glab issue list`.\n",
   });
   assert.deepEqual(lintForgeProse(root), []);
 });

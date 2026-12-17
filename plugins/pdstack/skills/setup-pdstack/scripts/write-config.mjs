@@ -85,7 +85,7 @@ export function main(argv, { cwd = process.cwd(), home = homedir() } = {}) {
   });
   if (values.detect) {
     const detected = detectForge(cwd);
-    return `${detected.type} ${detected.host}${detected.guessed ? " guessed: no forge names this host, so forge takes it for GitHub Enterprise" : ""}`;
+    return `${detected.type} ${detected.host}${detected.guessed ? " (guessed: the host names no forge, so forge takes it for GitHub Enterprise)" : ""}`;
   }
   if (values["forge-host"] && !values.forge) throw usage("--forge-host needs --forge");
   if (values.user) {

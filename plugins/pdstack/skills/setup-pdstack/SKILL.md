@@ -9,7 +9,7 @@ Write the current runtime's per-role model override sheet. Each pstack skill nam
 
 pdstack supports only the runtimes in the [Other runtimes](#other-runtimes) table. On any runtime other than Claude Code, read that section first. Its table gives the sheet path, how the sheet loads, and how to list models. On Codex, also read [Codex](#codex). The rest of this file describes Claude Code.
 
-In a git repo, this skill also writes the project config and the agent docs (steps 11 and 12). Outside a git repo, skip steps 11 and 12.
+In a git repo, this skill also writes the project config, which names the repo's forge, and the agent docs (steps 11 and 12). Outside a git repo, skip steps 11 and 12.
 
 A second run updates each file in place and never duplicates a line, a key, or a file.
 
@@ -113,7 +113,9 @@ The project config is `.agents/pdstack.json` at the repo root. Its schema is `<p
 | `stackPacks` | `[]` |
 | `planPath` | `~/.claude/orchestrate/<slug>/docs/` |
 | `forensicsDir` | `$TMPDIR/pdstack/<repo>/<timestamp>/` |
-| `forge` | detected from the host of the origin remote, else `github` |
+| `forge` | detected from the server of the origin remote, else `github` |
+
+`<writer>` below means `node <this skill's directory>/scripts/write-config.mjs`, run from the repo root.
 
 1. If `.agents/pdstack.json` exists, read it. Its values are the current choices.
 2. Detect the stack packs from marker files. List the repo files with `git ls-files --cached --others --exclude-standard`, so ignored folders such as `node_modules` stay out.
@@ -122,14 +124,19 @@ The project config is `.agents/pdstack.json` at the repo root. Its schema is `<p
    - `ios`: a file inside a `*.xcodeproj` folder.
 3. Show the detected packs and the current packs. Ask the user to confirm the list or change it.
 4. Ask for the worktree home. Offer the current value, or `../<repo>-worktrees` when there is none.
-5. Write `.agents/pdstack.json` with only the keys that differ from the defaults. Write `worktreeHome` only when it is not `../<repo>-worktrees`. Write `stackPacks` only when it is not empty, in the order `dotnet`, `react`, `ios`. Keep the current `planPath`, `forensicsDir`, and `forge` values. Use the key order of the table, two-space indents, and a final newline, so a second run writes the same bytes. When no key differs and the file is absent, do not make the file.
-6. Run `node <this skill's directory>/scripts/check-config.mjs .agents/pdstack.json` from the repo root. It prints `config ok`, or `config invalid:` and each problem. On `config invalid`, fix the file and rerun the check.
+5. Detect the forge with `<writer> --detect`. It prints the type and host that every clone of the repo gets with no `forge` key: `github` for `github.com`, and `forgejo` for `codeberg.org` or a host whose name has `forgejo` or `gitea`. Show the result and the current `forge` value, and ask the user to confirm it or name another forge.
+   - When the line says `guessed`, the host names no forge, and forge takes it for GitHub Enterprise. Ask whether the server runs GitHub Enterprise or Forgejo. The answer is the user's choice of forge, even when it is GitHub Enterprise.
+   - On a GitLab origin, `--detect` fails, because pdstack supports GitHub and Forgejo only. Tell the user, and write no `forge` key.
+6. Tell the user how forge signs in on the chosen forge. On GitHub, forge runs the GitHub CLI, so the user signs in to it once with its `auth login` command, adding `--hostname <host>` for GitHub Enterprise. On Forgejo, forge reads a token from `FORGEJO_TOKEN`. The user makes it at `https://<host>/user/settings/applications` with the `read:user`, `write:repository`, and `write:issue` scopes. forge sends the token only to the host in `FORGEJO_TOKEN_HOST`, which is `codeberg.org` when unset, so on a self-hosted server the user also sets `FORGEJO_TOKEN_HOST=<host>`. Both variables go in the user's shell profile, never in a file of the repo.
+7. When the user said a guessed host runs Forgejo, offer once to write the user config, `~/.agents/pdstack.json`, with `<writer> --user --forge forgejo`. Its `forge` key has no host, so every repo whose origin is on a host other than `github.com` or `codeberg.org` resolves to Forgejo with no project key. A project key still wins. Write it only on a yes.
+8. Write the project config with `<writer>`, and pass each choice from steps 3 to 5 as a flag: `--stack-packs <list>`, with the packs comma-separated and an empty value for none, `--worktree-home <path>`, and `--forge <type>` when the user confirmed a guessed host or named another forge than detection. Pass `--forge-host <host>` when the server is not the origin's host. The writer writes only the keys that differ from their defaults, and the `forge` key only when it differs from detection, so a Codeberg or GitHub repo gets none. It keeps `planPath` and `forensicsDir`, and a second run with the same choices writes the same bytes. When no key differs and the file is absent, it makes no file.
+9. Run `node <this skill's directory>/scripts/check-config.mjs .agents/pdstack.json` from the repo root, when the file exists. It prints `config ok`, or `config invalid:` and each problem. On `config invalid`, fix the choice and run the writer again.
 
 ### 12. Make the agent docs
 
 The skills read the issue tracker from `docs/agents/issue-tracker.md` and the domain docs from `docs/agents/domain.md`. Keep each file that exists without change. Make each file that is absent from the templates in [templates/](templates/).
 
-1. **Issue tracker.** Look at `git remote -v`. Propose GitHub for a GitHub remote, GitLab for a GitLab remote, and local markdown when there is no remote. Ask once, and lead with the proposal. Copy the matching template: [GitHub](templates/issue-tracker-github.md), [GitLab](templates/issue-tracker-gitlab.md), or [local markdown](templates/issue-tracker-local.md). For another tracker, such as Jira or Linear, ask the user to describe the workflow in one paragraph, and write the file from that description. Then add a `## Closing a ticket from a PR` section with the closing syntax of the tracker, for example `Closes #<number>` for GitHub and GitLab. `opening-a-pr` uses it.
+1. **Issue tracker.** Propose GitHub when the forge from step 11 is GitHub, Forgejo when it is Forgejo, and local markdown when the repo has no remote. Ask once, and lead with the proposal. Copy the matching template: [GitHub](templates/issue-tracker-github.md), [Forgejo](templates/issue-tracker-forgejo.md), or [local markdown](templates/issue-tracker-local.md). For another tracker, such as Jira or Linear, ask the user to describe the workflow in one paragraph, and write the file from that description. Then add a `## Closing a ticket from a PR` section with the closing syntax of the tracker, for example `Closes #<number>` for GitHub and Forgejo. `opening-a-pr` uses it.
 2. **Domain docs.** Copy [templates/domain.md](templates/domain.md). If the repo keeps its glossary in `CONTEXT.md`, change `GLOSSARY` to `CONTEXT` in the copy.
 3. **Pointer.** Edit `CLAUDE.md` if it exists, else `AGENTS.md`. If neither exists, ask which one to make. If the file has an `## Agent skills` section, update it in place. Otherwise add this section:
 
