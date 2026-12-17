@@ -16,7 +16,7 @@ const KEY_ORDER = ["worktreeHome", "stackPacks", "planPath", "forensicsDir", "fo
 const PACK_ORDER = ["dotnet", "react", "ios"];
 
 function restatesConfirmedDetection(forge, detected) {
-  return !detected.guessed && forge.type === detected.type && (forge.host === undefined || forge.host.toLowerCase() === detected.host);
+  return detected !== undefined && !detected.guessed && forge.type === detected.type && (forge.host === undefined || forge.host.toLowerCase() === detected.host);
 }
 
 export function projectConfig(current, choices, { repo, detected }) {
@@ -63,6 +63,16 @@ function write(file, shown, config, existed) {
   return `wrote ${shown}`;
 }
 
+// detectForge refuses an origin that forge does not support, such as GitLab,
+// which leaves the other keys still worth writing.
+function detectedOrNone(root) {
+  try {
+    return detectForge(root);
+  } catch {
+    return undefined;
+  }
+}
+
 export function main(argv, { cwd = process.cwd(), home = homedir() } = {}) {
   const { values } = parseArgs({
     args: argv,
@@ -91,7 +101,8 @@ export function main(argv, { cwd = process.cwd(), home = homedir() } = {}) {
   const root = repoRoot(cwd);
   const file = join(root, ".agents", "pdstack.json");
   const current = readJson(file);
-  const detected = detectForge(root);
+  const detected = detectedOrNone(root);
+  if (values.forge && !values["forge-host"] && !detected) throw usage("this origin has no detected forge, so --forge needs --forge-host");
   const choices = {
     worktreeHome: values["worktree-home"],
     stackPacks: values["stack-packs"]?.split(",").filter(Boolean),

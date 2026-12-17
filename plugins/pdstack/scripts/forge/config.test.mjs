@@ -113,6 +113,10 @@ describe("resolveForge", () => {
     });
   });
 
+  test("takes an ssh alias named for gitlab whose server is github.com for github", () => {
+    assert.deepEqual(resolveForge(undefined, undefined, ["git@gitlab-work:o/r.git"], { "gitlab-work": "github.com" }), { type: "github", host: "github.com", owner: "o", repo: "r" });
+  });
+
   for (const url of ["https://gitlab.com/o/r.git", "git@gitlab.corp.example:o/r.git"]) {
     test(`refuses a GitLab remote with no forge key: ${url}`, () => {
       assert.throws(() => resolveForge(undefined, undefined, [url]), /a GitLab host, and forge supports only GitHub and Forgejo/);
