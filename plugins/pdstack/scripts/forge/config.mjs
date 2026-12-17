@@ -39,7 +39,14 @@ const bare = (host) => host.replace(/:\d+$/, "");
 
 const KNOWN_TYPE = { "github.com": "github", "codeberg.org": "forgejo" };
 
-const detectType = ({ host, alias = "" }) => KNOWN_TYPE[bare(host)] ?? (/forgejo|gitea/.test(`${host} ${alias}`) ? "forgejo" : "github");
+// A host that names no forge is taken for GitHub Enterprise. The resolved
+// config says so with `guessed`, because a self-hosted Forgejo looks the same.
+function detectType({ host, alias = "" }) {
+  const names = `${host} ${alias}`;
+  if (/gitlab/.test(names)) throw new Error(`origin is on ${host}, a GitLab host, and forge supports only GitHub and Forgejo`);
+  const type = KNOWN_TYPE[bare(host)] ?? (/forgejo|gitea/.test(names) ? "forgejo" : undefined);
+  return type ? { type } : { type: "github", guessed: true };
+}
 
 // gh maps these ssh servers to github.com (go-gh pkg/ssh and its host normalizer).
 const sshServer = (host) => (host === "github.com" || host.endsWith(".github.com") ? "github.com" : host);
@@ -67,10 +74,10 @@ export function resolveForge(projectCfg, globalCfg, remotes, sshHosts = {}) {
       `.agents/pdstack.json: forge.type ${projectCfg.forge.type} has no host, and origin is on ${remote.host}, a ${known} host. Add forge.host with the ${projectCfg.forge.type} server, or remove the forge key`,
     );
   }
-  const forge = projectCfg?.forge ?? (retypes(globalCfg) ? undefined : globalCfg?.forge) ?? { type: remote ? detectType(remote) : "github" };
+  const forge = projectCfg?.forge ?? (retypes(globalCfg) ? undefined : globalCfg?.forge) ?? (remote ? detectType(remote) : { type: "github" });
   const host = (forge.host ?? remote?.host ?? DEFAULT_HOST[forge.type]).toLowerCase();
-  if (![remote?.host, remote?.alias].some((name) => name && bare(name) === bare(host))) return { type: forge.type, host };
-  return { type: forge.type, host, owner: remote.owner, repo: remote.repo };
+  const onRemote = [remote?.host, remote?.alias].some((name) => name && bare(name) === bare(host));
+  return { type: forge.type, host, ...(onRemote && { owner: remote.owner, repo: remote.repo }), ...(forge.guessed && { guessed: true }) };
 }
 
 const forgeSchema = JSON.parse(readFileSync(SCHEMA_PATH, "utf8")).properties.forge;
@@ -106,23 +113,28 @@ function git(cwd, args) {
 }
 
 // An ssh remote host can be a Host alias in the ssh config. Only ssh knows
-// the server it names.
-function sshHostname(host) {
-  const config = spawnSync("ssh", ["-G", "--", host], { encoding: "utf8", timeout: 5000 }).stdout ?? "";
-  return /^hostname (\S+)$/m.exec(config)?.[1];
+// the server it names. Returns the sshHosts argument of resolveForge for url.
+export function sshHostsFor(url) {
+  const remote = parseRemote(url);
+  if (!remote?.ssh) return {};
+  const config = spawnSync("ssh", ["-G", "--", remote.host], { encoding: "utf8", timeout: 5000 }).stdout ?? "";
+  return { [remote.host]: /^hostname (\S+)$/m.exec(config)?.[1] };
+}
+
+function originRemotes(cwd) {
+  const origin = git(cwd, ["remote", "get-url", "origin"]);
+  return origin ? [[origin], sshHostsFor(origin)] : [[], {}];
 }
 
 export function loadForge(cwd = process.cwd(), home = homedir()) {
   const root = git(cwd, ["rev-parse", "--show-toplevel"]) ?? cwd;
-  const origin = git(cwd, ["remote", "get-url", "origin"]);
-  const remote = origin && parseRemote(origin);
-  const sshHosts = remote?.ssh ? { [remote.host]: sshHostname(remote.host) } : {};
-  return resolveForge(
-    readConfig(join(root, ".agents", "pdstack.json")),
-    readConfig(join(home, ".agents", "pdstack.json")),
-    origin ? [origin] : [],
-    sshHosts,
-  );
+  return resolveForge(readConfig(join(root, ".agents", "pdstack.json")), readConfig(join(home, ".agents", "pdstack.json")), ...originRemotes(cwd));
+}
+
+// The forge that every clone of the repository resolves to with no forge key
+// in any config, the one that a project key needs to differ from.
+export function detectForge(cwd = process.cwd()) {
+  return resolveForge(undefined, undefined, ...originRemotes(cwd));
 }
 
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
