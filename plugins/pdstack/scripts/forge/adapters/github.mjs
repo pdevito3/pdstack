@@ -227,6 +227,21 @@ export function createGithubAdapter(config) {
   const env = { ...process.env, GH_PROMPT_DISABLED: "1", GH_HOST: host };
   if (pinned) env.GH_REPO = `${host}/${pinned.owner}/${pinned.repo}`;
 
+  // forge takes a host that names no forge for GitHub Enterprise, so on that
+  // guess gh's failure can mean the host runs Forgejo, and its own words
+  // (a missing checkout, a page that is not JSON) point the wrong way.
+  function fail(stderr, number) {
+    return config.guessed ? onGuessedHost(ghError(stderr, number)) : ghError(stderr, number);
+  }
+  function onGuessedHost(error) {
+    const forgejo = `If ${host} runs Forgejo, add {"forge":{"type":"forgejo","host":"${host}"}} to .agents/pdstack.json`;
+    if (!["USAGE", "FORGE_ERROR"].includes(error.code)) return new ForgeError(error.code, error.message, [forgejo, ...error.hints]);
+    return new ForgeError("CONFIG", `${host} did not answer as GitHub; forge took it for GitHub Enterprise because no forge key names its forge (gh: ${error.message})`, [
+      forgejo,
+      `If ${host} runs GitHub Enterprise, run gh auth login --hostname ${host}`,
+    ]);
+  }
+
   function passHost() {
     Object.assign(process.env, { GH_PROMPT_DISABLED: env.GH_PROMPT_DISABLED, GH_HOST: env.GH_HOST });
   }
@@ -238,10 +253,18 @@ export function createGithubAdapter(config) {
   }
   function gh(args, { input, number } = {}) {
     const result = spawn(args, input);
-    if (result.status !== 0) throw ghError(result.stderr, number);
+    if (result.status !== 0) throw fail(result.stderr, number);
     return result.stdout;
   }
-  const json = (args, options) => JSON.parse(gh(args, options));
+  function json(args, options) {
+    const out = gh(args, options);
+    try {
+      return JSON.parse(out);
+    } catch {
+      const error = new ForgeError("FORGE_ERROR", `gh printed something other than JSON: ${out.trim().split("\n")[0].slice(0, 80)}`);
+      throw config.guessed ? onGuessedHost(error) : error;
+    }
+  }
   const pages = (path, number) => json(["api", "--paginate", "--slurp", `${repoPath}/${path}`], { number }).flat();
   const graphql = (query, fields, options) =>
     json(["api", "graphql", ...(options.paginate ? ["--paginate", "--slurp"] : []), "-f", `query=${query}`, ...fields], options);
@@ -264,7 +287,7 @@ export function createGithubAdapter(config) {
   function readOrRefusal(args) {
     const result = spawn(args);
     if (result.status === 0) return { body: JSON.parse(result.stdout) };
-    const error = ghError(result.stderr);
+    const error = fail(result.stderr);
     if (!["FORBIDDEN", "NOT_FOUND"].includes(error.code)) throw error;
     return /Branch not protected/i.test(error.message) ? { body: {} } : { refused: error.message.replace(/^gh: /, "") };
   }
@@ -278,7 +301,7 @@ export function createGithubAdapter(config) {
     if (found.status !== 0 && /Branch not found/i.test(found.stderr)) {
       throw new ForgeError("NOT_FOUND", `branch ${branch} does not exist`, ["forge repo default-branch", "Pass --repo <owner/name> when it lives in another repository"]);
     }
-    if (found.status !== 0) throw ghError(found.stderr);
+    if (found.status !== 0) throw fail(found.stderr);
     const legacy = JSON.parse(found.stdout).protection ?? {};
     return {
       legacy,
@@ -394,7 +417,7 @@ export function createGithubAdapter(config) {
       const result = spawn(args, body);
       const existing = /already exists:?\s*(https:\/\/\S+\/pull\/\d+)/.exec(result.stderr ?? "");
       if (result.status !== 0 && existing) return { number: numberFromUrl(existing[1]), url: existing[1], created: false };
-      if (result.status !== 0) throw ghError(result.stderr);
+      if (result.status !== 0) throw fail(result.stderr);
       const url = lastLine(result.stdout);
       return { number: numberFromUrl(url), url, created: true };
     },
@@ -415,7 +438,7 @@ export function createGithubAdapter(config) {
 
     prClose({ number, comment: closing }) {
       const result = spawn(["pr", "close", String(number), ...(closing ? ["--comment", closing] : [])]);
-      if (result.status !== 0) throw ghError(result.stderr, number);
+      if (result.status !== 0) throw fail(result.stderr, number);
       return { number, state: "closed", already: /is already closed/i.test(result.stderr ?? "") };
     },
 
@@ -470,7 +493,7 @@ export function createGithubAdapter(config) {
     prChecks({ number, logs }) {
       const result = spawn(["pr", "checks", String(number), "--json", "name,state,bucket,workflow,link"]);
       if (/no checks reported/i.test(result.stderr ?? "")) return { checks: [] };
-      if (![0, 1, 8].includes(result.status) || !result.stdout.trim()) throw ghError(result.stderr, number);
+      if (![0, 1, 8].includes(result.status) || !result.stdout.trim()) throw fail(result.stderr, number);
       const checks = JSON.parse(result.stdout).map((c) => ({ name: c.name, workflow: c.workflow ?? "", bucket: c.bucket === "skipping" ? "skip" : c.bucket, link: c.link ?? "" }));
       if (!logs) return { checks };
       return {

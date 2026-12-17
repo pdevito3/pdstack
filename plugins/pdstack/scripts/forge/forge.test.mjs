@@ -937,3 +937,38 @@ describe("passthrough verbs", { skip }, () => {
     assert.deepEqual(calls, []);
   });
 });
+
+describe("a host forge took for GitHub Enterprise", { skip }, () => {
+  const selfHosted = { remote: "https://git.example.org/team/app.git" };
+  const forgejoKey = 'add {"forge":{"type":"forgejo","host":"git.example.org"}} to .agents/pdstack.json';
+
+  test("names the forge key, not the checkout, when gh finds no repository there", () => {
+    const { out, status } = forge(["repo", "view"], [{ when: "^api", stderr: "failed to run git: fatal: not a git repository\n", status: 1 }], selfHosted);
+    assert.equal(status, 1);
+    assert.match(out, /code: CONFIG/);
+    assert.match(out, /git\.example\.org did not answer as GitHub; forge took it for GitHub Enterprise because no forge key names its forge/);
+    assert.ok(out.includes(forgejoKey), out);
+    assert.doesNotMatch(out, /Run forge inside the repository's checkout/);
+  });
+
+  test("names the forge key when the host answers with a web page", () => {
+    const { out, status } = forge(["repo", "view"], [{ when: "^api", stdout: "<!DOCTYPE html>\n<html></html>\n" }], selfHosted);
+    assert.equal(status, 1);
+    assert.match(out, /code: CONFIG/);
+    assert.match(out, /gh printed something other than JSON: <!DOCTYPE html>/);
+    assert.ok(out.includes(forgejoKey), out);
+  });
+
+  test("keeps gh's answer and adds the forge key hint to an error from the forge itself", () => {
+    const { out } = forge(["pr", "view", "7"], [{ when: "^pr view", stderr: "HTTP 401: Bad credentials\n", status: 1 }], selfHosted);
+    assert.match(out, /code: AUTH/);
+    assert.ok(out.includes(forgejoKey), out);
+  });
+
+  test("leaves a configured host's errors alone", () => {
+    const config = { forge: { type: "github", host: "git.example.org" } };
+    const { out } = forge(["repo", "view"], [{ when: "^api", stderr: "failed to run git: fatal: not a git repository\n", status: 1 }], { ...selfHosted, config });
+    assert.match(out, /code: USAGE/);
+    assert.doesNotMatch(out, /forge key/);
+  });
+});
