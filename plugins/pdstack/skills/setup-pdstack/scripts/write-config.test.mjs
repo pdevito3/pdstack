@@ -65,7 +65,7 @@ describe("write-config.mjs", () => {
 
   test("writes the forge key with its host on a self-hosted remote, and the same bytes on a second run", () => {
     const cwd = repo("self-hosted", "https://git.example.org/team/app.git");
-    assert.match(run(cwd, ["--detect"]).out, /^github git\.example\.org guessed: /);
+    assert.match(run(cwd, ["--detect"]).out, /^github git\.example\.org \(guessed: /);
     const args = ["--forge", "forgejo", "--worktree-home", "../trees", "--stack-packs", "react,dotnet"];
     assert.equal(run(cwd, args).status, 0);
     const first = config(cwd);
