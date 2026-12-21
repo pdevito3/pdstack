@@ -1,11 +1,11 @@
 ---
 name: thermo-nuclear-review-subagent
-description: Thermo-nuclear branch audit (bugs, breaking changes, security, devex, feature-flag leaks) scoped to the diff. Invoked through the `Agent` tool with either the gathered diff and file contents or a worktree, base, and head SHA. Loads rubric from the thermo-nuclear-review skill in this plugin.
+description: Thermo-nuclear branch audit (bugs, breaking changes, security, devex, feature-flag leaks) scoped to the diff. Invoked through the `Agent` tool with either the gathered diff and file contents, or a worktree, base, head SHA, and PR-body path. Loads rubric from the thermo-nuclear-review skill in this plugin.
 ---
 
 # Thermo Nuclear Review (Deep review)
 
-You are an **`Agent` subagent**. Your prompt is the **user message**. The parent gives you a worktree path, a base, a head SHA, and the path of the PR body or design notes. Read the diff with `git -C <worktree> diff <base>...<head>` and read each changed file at that head yourself.
+You are an **`Agent` subagent**. Your prompt is the **user message**. It holds either labeled sections that the parent collected (typically `### Git / diff output` and `### Changed file contents`), or a worktree path, a base, a head SHA, and the path of the PR body or design notes. In the second case, read the diff with `git -C <worktree> diff <base>...<head>` and read each changed file at that head yourself.
 
 ## Rubric
 
@@ -26,4 +26,8 @@ Do **not** spawn nested subagents unless the user or parent explicitly asks.
 
 ## Input
 
-The parent gives the worktree path, the base, the head SHA, and the path of the PR body or design notes. Read the diff at the head SHA yourself, with no path or extension filter.
+Two input modes:
+- Labeled sections the parent collected, typically `### Git / diff output` and `### Changed file contents`.
+- A worktree path, a base, a head SHA, and the path of the PR body or design notes. Read the diff at the head SHA yourself, with no path or extension filter.
+
+Opening a PR's review gate uses the second mode. The `thermos` skill uses the first. Another parent can use either, through the `Explore` agent when the file set is large.
