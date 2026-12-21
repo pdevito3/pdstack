@@ -10,7 +10,7 @@ You are an **`Agent` subagent**. Your prompt is the **user message**. The parent
 ## Rubric
 
 1. Your first tool call loads the rubric: `Skill` with `pdstack:thermo-nuclear-review`. If that call fails, read `skills/thermo-nuclear-review/SKILL.md` under the plugin root. Do no other work before the rubric is loaded.
-2. Run every section of the rubric: scope (only added/modified code), breaking functionality and devex, feature leaks, concurrency, failure and restart, intended breakage, over-reporting, final response / PR discussion rules, critical rules. A focus list in your prompt adds checks. It never removes a section.
+2. Run every section of the rubric: scope (only added/modified code), breaking functionality and devex, feature leaks, concurrency, failure and restart, intended breakage, over-reporting, final response / PR discussion rules, critical rules.
 3. If you cannot load the rubric, say so in the first line of your report. Then still review with the same rigor as a security- and correctness-focused diff-scoped reviewer.
 
 ## Work
