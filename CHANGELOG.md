@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.16.0](https://github.com/pdevito3/pdstack/compare/v0.15.0...v0.16.0) (2026-12-22)
+
+
+### Features
+
+* **forge:** add the Forgejo adapter ([#107](https://github.com/pdevito3/pdstack/issues/107)) ([c7dd5d5](https://github.com/pdevito3/pdstack/commit/c7dd5d58c1208667fdc0bc6cebfdaa2466de5f3e))
+* **forge:** publish pr evidence as a GitHub PR artifact pinned to the head ([#109](https://github.com/pdevito3/pdstack/issues/109)) ([e925870](https://github.com/pdevito3/pdstack/commit/e92587008ec755ebbbf550e169aa70f9f3897424))
+* **setup-pdstack:** detect the forge, document Forgejo sign-in, and move the docs onto forge verbs ([#110](https://github.com/pdevito3/pdstack/issues/110)) ([58ffeef](https://github.com/pdevito3/pdstack/commit/58ffeefd8cf7088657d79a0078dd27ed014e91ef))
+
+
+### Bug Fixes
+
+* **pdmode:** close the [#106](https://github.com/pdevito3/pdstack/issues/106) playbook gaps and the post-merge-cleanup.mjs fork fault ([#114](https://github.com/pdevito3/pdstack/issues/114)) ([9ac66d4](https://github.com/pdevito3/pdstack/commit/9ac66d4921213c6883df84fe7ff32be5892e8074))
+
 ## [0.15.0](https://github.com/pdevito3/pdstack/compare/v0.14.0...v0.15.0) (2026-12-21)
 
 
