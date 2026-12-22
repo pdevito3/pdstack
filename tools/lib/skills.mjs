@@ -112,3 +112,17 @@ export function lintForgeProse(repoRoot) {
   }
   return errors;
 }
+
+const RELATIVE_NODE = /(?<![\w-])node ["']?(?:skills|scripts|hooks|agents)\/[^`"'\s]*/g;
+
+export function lintScriptPaths(repoRoot) {
+  const errors = [];
+  for (const path of proseFiles(repoRoot).filter((path) => path.startsWith("plugins/pdstack/"))) {
+    readFileSync(join(repoRoot, path), "utf8").split("\n").forEach((line, i) => {
+      for (const [match] of line.matchAll(RELATIVE_NODE)) {
+        errors.push(`${path}:${i + 1}: ${match.replace(/["']/, "")} is relative to no folder; name it, as in node <this skill's folder>/scripts/<script>`);
+      }
+    });
+  }
+  return errors;
+}

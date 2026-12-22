@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { checkVersions, lintForgeProse, lintSkills, parseFrontmatter } from "./lib/skills.mjs";
+import { checkVersions, lintForgeProse, lintScriptPaths, lintSkills, parseFrontmatter } from "./lib/skills.mjs";
 
 function repo(files) {
   const root = mkdtempSync(join(tmpdir(), "pdstack-lint-"));
@@ -93,4 +93,17 @@ test("lintForgeProse passes forge verbs with their definition, the forge's own d
 test("lintForgeProse fails on forge verbs with no definition of forge", () => {
   const root = repo({ "plugins/pdstack/skills/a/SKILL.md": `${skill("a")}Run \`forge pr checks 42\`.\n` });
   assert.deepEqual(lintForgeProse(root), ["plugins/pdstack/skills/a/SKILL.md: uses forge verbs but never says that forge means node <plugin>/scripts/forge/forge.mjs"]);
+});
+
+test("lintScriptPaths fails on a plugin script run by a relative path, in prose or a fence, and passes a named folder", () => {
+  const root = repo({
+    "plugins/pdstack/skills/pdmode/playbooks/p.md": "Run `node skills/pdmode/scripts/x.mjs 7` in the repository.\n```sh\nnode \"scripts/y.mjs\"\n```\n",
+    "plugins/pdstack/skills/a/SKILL.md": `${skill("a")}Run \`node <this skill's folder>/scripts/x.mjs\`, \`node dist/cli.js\`, \`node 22\`, or \`node --test\`.\n`,
+    ".agents/skills/b/SKILL.md": `${skill("b")}Run \`node scripts/lint.mjs\` from the repository root.\n`,
+  });
+  const fix = "is relative to no folder; name it, as in node <this skill's folder>/scripts/<script>";
+  assert.deepEqual(lintScriptPaths(root), [
+    `plugins/pdstack/skills/pdmode/playbooks/p.md:1: node skills/pdmode/scripts/x.mjs ${fix}`,
+    `plugins/pdstack/skills/pdmode/playbooks/p.md:3: node scripts/y.mjs ${fix}`,
+  ]);
 });
