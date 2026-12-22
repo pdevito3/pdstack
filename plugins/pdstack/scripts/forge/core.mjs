@@ -25,11 +25,7 @@ import { encode, renderLines, renderOutput, truncate } from "./output.mjs";
  */
 
 export class ForgeError extends Error {
-  /**
-   * @param {string} code @param {string} message
-   * @param {string[]} [hints] next steps; with none, invoke fills the verb's defaults
-   * @param {string[]} [notes] printed after the hints, and never in place of them
-   */
+  /** @param {string} code @param {string} message @param {string[]} [hints] @param {string[]} [notes] */
   constructor(code, message, hints = [], notes = []) {
     super(message);
     this.code = code;
