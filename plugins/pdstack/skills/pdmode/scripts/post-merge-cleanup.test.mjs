@@ -16,6 +16,9 @@ const facts = (extra = {}) => ({
   localInPr: true,
   remoteTip: "f1",
   reflogOnly: 0,
+  destination: "github.com/acme/app",
+  remotes: { base: "origin", head: "origin" },
+  login: null,
   ...extra,
 });
 
@@ -25,8 +28,8 @@ describe("plan", () => {
       done: [
         { action: "remove-worktree", path: "/wt/feat" },
         { action: "delete-local-branch", branch: "feat" },
-        { action: "delete-remote-branch", branch: "feat", expect: "f1" },
-        { action: "update-trunk", branch: "main", path: "/repo" },
+        { action: "delete-remote-branch", remote: "origin", branch: "feat", expect: "f1" },
+        { action: "update-trunk", remote: "origin", branch: "main", path: "/repo" },
       ],
       held: [],
     });
@@ -71,10 +74,35 @@ describe("plan", () => {
     ]);
   });
 
-  test("keeps a remote branch that moved after the merge, and leaves a fork's branch alone", () => {
+  test("keeps a remote branch that moved after the merge", () => {
     assert.deepEqual(plan(facts({ remoteTip: "f3" })).held, [{ target: "origin/feat", reason: "remote branch moved after the merge" }]);
-    const fork = plan(facts({ pr: { ...pr, isCrossRepository: true } }));
-    assert.ok(!fork.done.some((step) => step.action === "delete-remote-branch"));
+  });
+
+  test("in a fork checkout, updates trunk from the parent's remote and deletes the branch from the fork's", () => {
+    const fork = { ...pr, isCrossRepository: true, headRepo: "Me/app" };
+    const { done } = plan(facts({ pr: fork, remotes: { base: "upstream", head: "origin" }, login: "me" }));
+    assert.deepEqual(done.slice(-2), [
+      { action: "delete-remote-branch", remote: "origin", branch: "feat", expect: "f1" },
+      { action: "update-trunk", remote: "upstream", branch: "main", path: "/repo" },
+    ]);
+  });
+
+  test("leaves the branch of another person's fork alone", () => {
+    const theirs = { ...pr, isCrossRepository: true, headRepo: "ana/app" };
+    for (const head of ["contributor", null]) {
+      const { held, done } = plan(facts({ pr: theirs, remotes: { base: "origin", head }, login: "me" }));
+      assert.deepEqual(held, []);
+      assert.ok(!done.some((step) => step.action === "delete-remote-branch"));
+    }
+  });
+
+  test("holds the branch of your fork that no remote names, and trunk when no remote is the PR's repository", () => {
+    const fork = plan(facts({ pr: { ...pr, isCrossRepository: true, headRepo: "me/app" }, remotes: { base: "origin", head: null }, remoteTip: null, login: "me" }));
+    assert.deepEqual(fork.held, [{ target: "feat", reason: "no remote of this clone is me/app, the fork that holds the branch; delete feat there" }]);
+    const unnamed = plan(facts({ remotes: { base: null, head: null }, remoteTip: null }));
+    const reason = "no remote of this clone is github.com/acme/app, the repository the PR merged into";
+    assert.deepEqual(unnamed.held, [{ target: "feat", reason }, { target: "main", reason }]);
+    assert.ok(!unnamed.done.some((step) => step.action === "update-trunk"));
   });
 
   test("holds trunk for a changed tracked file but not for an untracked one, and updates the ref when no checkout has it", () => {
@@ -83,12 +111,12 @@ describe("plan", () => {
     const untracked = plan(facts({ worktrees: [tree("/repo", "main", { primary: true, dirty: [".DS_Store"] })] }));
     assert.deepEqual(untracked.held, []);
     const noCheckout = plan(facts({ worktrees: [tree("/repo", "other", { primary: true })] }));
-    assert.deepEqual(noCheckout.done.at(-1), { action: "update-trunk", branch: "main", path: null });
+    assert.deepEqual(noCheckout.done.at(-1), { action: "update-trunk", remote: "origin", branch: "main", path: null });
   });
 
   test("does nothing but update trunk on a rerun", () => {
     const rerun = plan(facts({ worktrees: [tree("/repo", "main", { primary: true })], localTip: null, localInPr: false, remoteTip: null }));
-    assert.deepEqual(rerun, { done: [{ action: "update-trunk", branch: "main", path: "/repo" }], held: [] });
+    assert.deepEqual(rerun, { done: [{ action: "update-trunk", remote: "origin", branch: "main", path: "/repo" }], held: [] });
   });
 });
 
@@ -147,32 +175,28 @@ describe("post-merge-cleanup.mjs against real repositories", { skip: process.pla
   };
   const git = (cwd, ...args) => execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 
-  // Remotes carry forge URLs, which git maps to local bare repositories, so the
-  // script can match a remote to the repository the forge names.
   const remoteUrl = (owner, name) => `https://github.com/${owner}/${name}.git`;
-  function serve(url, path) {
+  function insteadOfBareRepo(url, path) {
     git(root, "config", "--global", `url.${path}.insteadOf`, url);
     return url;
   }
 
-  // With fork, origin is a fork of the repository the PR merges into, and
-  // upstream is that repository.
   function scenario(name, { amend = false, fork = false } = {}) {
     const dir = join(root, name);
     mkdirSync(dir);
-    const origin = join(dir, "origin.git");
-    git(dir, "init", "--quiet", "--bare", "--initial-branch=main", origin);
+    const parent = join(dir, "parent.git");
+    git(dir, "init", "--quiet", "--bare", "--initial-branch=main", parent);
     const seed = join(dir, "seed");
-    git(dir, "clone", "--quiet", origin, seed);
+    git(dir, "clone", "--quiet", parent, seed);
     writeFileSync(join(seed, "a.txt"), "a\n");
     git(seed, "add", "a.txt");
     git(seed, "commit", "--quiet", "-m", "base");
     git(seed, "push", "--quiet", "origin", "main");
-    const parentUrl = serve(remoteUrl("acme", name), origin);
-    const fromFork = fork ? join(dir, "fork.git") : origin;
-    if (fork) git(dir, "clone", "--quiet", "--bare", origin, fromFork);
+    const parentUrl = insteadOfBareRepo(remoteUrl("acme", name), parent);
+    const fromFork = fork ? join(dir, "fork.git") : parent;
+    if (fork) git(dir, "clone", "--quiet", "--bare", parent, fromFork);
     const repo = join(dir, "repo");
-    git(dir, "clone", "--quiet", fork ? serve(remoteUrl("me", name), fromFork) : parentUrl, repo);
+    git(dir, "clone", "--quiet", fork ? insteadOfBareRepo(remoteUrl("me", name), fromFork) : parentUrl, repo);
     if (fork) {
       git(repo, "remote", "add", "upstream", parentUrl);
       git(repo, "fetch", "--quiet", "upstream");
@@ -186,19 +210,23 @@ describe("post-merge-cleanup.mjs against real repositories", { skip: process.pla
     git(worktree, "push", "--quiet", "-u", "origin", "feat");
     const head = git(worktree, "rev-parse", "HEAD");
     const merger = join(dir, "merger");
-    git(dir, "clone", "--quiet", origin, merger);
+    git(dir, "clone", "--quiet", parent, merger);
     git(merger, "fetch", "--quiet", fromFork, "feat");
     git(merger, "merge", "--quiet", "--squash", "FETCH_HEAD");
     git(merger, "commit", "--quiet", "-m", "feat (#7)");
     git(merger, "push", "--quiet", "origin", "main");
     const bin = join(dir, "bin");
     mkdirSync(bin);
-    const view = { number: 7, state: "MERGED", headRefName: "feat", headRefOid: head, baseRefName: "main", isCrossRepository: fork };
+    const view = {
+      number: 7, state: "MERGED", headRefName: "feat", headRefOid: head, baseRefName: "main", isCrossRepository: fork,
+      headRepository: { name }, headRepositoryOwner: { login: fork ? "me" : "acme" },
+    };
     const repoView = { html_url: `https://github.com/acme/${name}`, full_name: `acme/${name}`, default_branch: "main" };
     writeFileSync(join(bin, "gh"), `#!${process.execPath}
 const args = process.argv.slice(2);
-const repoView = args[0] === "api" && args[1] === "repos/{owner}/{repo}";
-process.stdout.write(JSON.stringify(repoView ? ${JSON.stringify(repoView)} : ${JSON.stringify(view)}));
+const api = args[0] === "api" ? args[1] : null;
+const reply = api === "repos/{owner}/{repo}" ? ${JSON.stringify(repoView)} : api === "user" ? { login: "me" } : ${JSON.stringify(view)};
+process.stdout.write(JSON.stringify(reply));
 `);
     chmodSync(join(bin, "gh"), 0o755);
     const run = (cwd = repo) => {
@@ -207,11 +235,11 @@ process.stdout.write(JSON.stringify(repoView ? ${JSON.stringify(repoView)} : ${J
       });
       return { status: result.status, report: result.stdout ? JSON.parse(result.stdout) : null, stderr: result.stderr };
     };
-    return { dir, origin, fork: fromFork, repo, worktree, run };
+    return { dir, parent, fork: fromFork, repo, worktree, run };
   }
 
   test("cleans up a squash-merged PR, and a rerun has nothing left to do", () => {
-    const { origin, repo, worktree, run } = scenario("clean");
+    const { parent, repo, worktree, run } = scenario("clean");
     writeFileSync(join(repo, ".git", "info", "exclude"), "build/\n");
     mkdirSync(join(worktree, "build"));
     writeFileSync(join(worktree, "build", "App.o"), "o");
@@ -221,18 +249,18 @@ process.stdout.write(JSON.stringify(repoView ? ${JSON.stringify(repoView)} : ${J
     assert.ok(!existsSync(worktree), "worktree and its ignored build/ output removed");
     assert.equal(git(repo, "branch", "--list", "feat"), "", "local branch deleted");
     assert.equal(git(repo, "ls-remote", "--heads", "origin", "feat"), "", "remote branch deleted");
-    assert.equal(git(repo, "rev-parse", "main"), git(origin, "rev-parse", "main"), "trunk fast-forwarded");
+    assert.equal(git(repo, "rev-parse", "main"), git(parent, "rev-parse", "main"), "trunk fast-forwarded");
     const second = run();
     assert.equal(second.status, 0, second.stderr);
     assert.deepEqual(second.report.done.map((step) => step.action), ["update-trunk"]);
   });
 
   test("in a fork checkout, fast-forwards trunk from upstream and deletes the branch from the fork", () => {
-    const { origin, fork, repo, worktree, run } = scenario("fork", { fork: true });
+    const { parent, fork, repo, worktree, run } = scenario("fork", { fork: true });
     const result = run();
     assert.equal(result.status, 0, JSON.stringify(result.report) + result.stderr);
     assert.ok(!existsSync(worktree), "worktree removed");
-    assert.equal(git(repo, "rev-parse", "main"), git(origin, "rev-parse", "main"), "trunk has the merge from upstream");
+    assert.equal(git(repo, "rev-parse", "main"), git(parent, "rev-parse", "main"), "trunk has the merge from upstream");
     assert.equal(git(fork, "branch", "--list", "feat"), "", "branch deleted from the fork");
   });
 
@@ -265,7 +293,7 @@ process.stdout.write(JSON.stringify(repoView ? ${JSON.stringify(repoView)} : ${J
   });
 
   test("cleans up in a bare clone with worktrees", () => {
-    const { dir, origin, run } = scenario("bare");
+    const { dir, parent, run } = scenario("bare");
     const bare = join(dir, "bare.git");
     git(dir, "clone", "--quiet", "--bare", remoteUrl("acme", "bare"), bare);
     const trunk = join(dir, "bare-worktrees", "main");
@@ -277,7 +305,7 @@ process.stdout.write(JSON.stringify(repoView ? ${JSON.stringify(repoView)} : ${J
     assert.equal(result.status, 0, result.stderr);
     assert.ok(!existsSync(feat), "worktree removed");
     assert.equal(git(bare, "branch", "--list", "feat"), "", "local branch deleted");
-    assert.equal(git(trunk, "rev-parse", "HEAD"), git(origin, "rev-parse", "main"), "trunk fast-forwarded");
+    assert.equal(git(trunk, "rev-parse", "HEAD"), git(parent, "rev-parse", "main"), "trunk fast-forwarded");
   });
 
   test("holds an ignored folder with a non-ASCII name", () => {

@@ -14,7 +14,7 @@ const DEFAULT_HOST = { github: "github.com", forgejo: "codeberg.org" };
 
 // An http(s) host keeps its port, because the forge's web API listens there.
 // An ssh host drops it, because the ssh port is not the web port.
-function parseRemote(url) {
+export function parseRemote(url) {
   let host, path;
   let ssh = true;
   const scp = /^(?:[^@/]+@)?([^:/]+):(?!\/)(.+)$/.exec(url);

@@ -79,7 +79,7 @@ const rollupCheck = (c) => ({
 });
 
 const lower = (value) => (value ? String(value).toLowerCase() : "");
-const PR_FIELDS = "number,title,state,isDraft,url,author,headRefName,headRefOid,baseRefName,isCrossRepository,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,labels,body,mergedAt,mergeCommit";
+const PR_FIELDS = "number,title,state,isDraft,url,author,headRefName,headRefOid,headRepository,headRepositoryOwner,baseRefName,isCrossRepository,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,labels,body,mergedAt,mergeCommit";
 const LIST_FIELDS = "number,title,state,isDraft,author,headRefName,headRefOid";
 
 function pullRequest(pr) {
@@ -90,7 +90,11 @@ function pullRequest(pr) {
     draft: Boolean(pr.isDraft),
     url: pr.url ?? "",
     author: pr.author?.login ?? "",
-    head: { ref: pr.headRefName ?? "", sha: pr.headRefOid ?? "" },
+    head: {
+      ref: pr.headRefName ?? "",
+      sha: pr.headRefOid ?? "",
+      repo: pr.headRepositoryOwner?.login && pr.headRepository?.name ? `${pr.headRepositoryOwner.login}/${pr.headRepository.name}` : null,
+    },
     base: { ref: pr.baseRefName ?? "" },
     crossRepository: Boolean(pr.isCrossRepository),
     mergeable: { MERGEABLE: "yes", CONFLICTING: "no" }[pr.mergeable] ?? "unknown",

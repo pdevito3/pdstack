@@ -11,7 +11,7 @@ import { encode, renderLines, renderOutput, truncate } from "./output.mjs";
  * @typedef {{ name: string, workflow: string, bucket: CheckBucket, link: string }} Check
  * @typedef {{ passed: number, failed: number, pending: number, skipped: number, cancelled: number, total: number }} CheckSummary
  * @typedef {{ number: number, title: string, state: "open" | "closed" | "merged", draft: boolean, url: string,
- *   author: string, head: { ref: string, sha: string }, base: { ref: string }, crossRepository: boolean,
+ *   author: string, head: { ref: string, sha: string, repo: string | null }, base: { ref: string }, crossRepository: boolean,
  *   mergeable: "yes" | "no" | "unknown", mergeState: string, review: string, checks: Check[],
  *   labels: string[], body: string, mergedAt: string | null, mergeCommit: string | null, authorRole: string | null }} PullRequest
  * @typedef {{ published: "artifact" | "body", where: string, head: string, reason?: string }} EvidenceResult
