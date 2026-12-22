@@ -1,0 +1,46 @@
+name: forge-forgejo-live
+
+x-forgejo: &forgejo
+  healthcheck:
+    test: ["CMD", "curl", "-fsS", "http://localhost:3000/api/v1/version"]
+    interval: 2s
+    timeout: 2s
+    retries: 60
+
+services:
+  forgejo17:
+    <<: *forgejo
+    image: codeberg.org/forgejo/forgejo:17.0.3
+    ports: ["127.0.0.1:3017:3000"]
+    environment: &env
+      FORGEJO__security__INSTALL_LOCK: "true"
+      FORGEJO__database__DB_TYPE: sqlite3
+      FORGEJO__service__DISABLE_REGISTRATION: "true"
+      FORGEJO__server__OFFLINE_MODE: "true"
+      FORGEJO__server__ROOT_URL: http://localhost:3017/
+
+  forgejo15:
+    <<: *forgejo
+    image: codeberg.org/forgejo/forgejo:15.0.13
+    ports: ["127.0.0.1:3015:3000"]
+    environment:
+      <<: *env
+      FORGEJO__server__ROOT_URL: http://localhost:3015/
+
+  # A <name>:host label runs jobs in the runner's own shell, so it needs no Docker socket.
+  runner:
+    image: code.forgejo.org/forgejo/runner:11.3.1
+    depends_on:
+      forgejo17:
+        condition: service_healthy
+    restart: on-failure
+    environment:
+      RUNNER_SECRET: ${RUNNER_SECRET:?server.mjs start registers the runner secret and passes it}
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        cd /tmp &&
+        forgejo-runner create-runner-file --instance http://forgejo17:3000 --secret "$$RUNNER_SECRET" --name live-runner &&
+        sed -i 's/"labels": *\(null\|\[\]\)/"labels": ["debian:host"]/' .runner &&
+        exec forgejo-runner daemon

@@ -675,12 +675,6 @@ describe("forge CLI on GitHub", { skip }, () => {
     assert.match(out, /code: FORGE_CLI_MISSING/);
   });
 
-  test("a forge with no adapter yet is refused with a next step", () => {
-    const { out, status } = forge(["pr", "view", "1"], [], { config: { forge: { type: "forgejo", host: "codeberg.org" } } });
-    assert.equal(status, 1);
-    assert.match(out, /error: "no forgejo adapter yet/);
-  });
-
   test("forge run through a symlink still runs and prints", () => {
     const link = join(root, "forge-link.mjs");
     symlinkSync(CLI, link);

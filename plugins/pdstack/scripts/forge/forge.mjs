@@ -3,6 +3,7 @@ import { readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { createForgejoAdapter } from "./adapters/forgejo.mjs";
 import { createGithubAdapter } from "./adapters/github.mjs";
 import { loadForge } from "./config.mjs";
 import { ForgeError, VERBS, exitCodeFor, invoke, parseCommand, pinHint, render, rootHelp, textFieldsShowingDifferentOrigin, withRepo } from "./core.mjs";
@@ -10,33 +11,26 @@ import { encode, renderError, renderOutput } from "./output.mjs";
 
 export { invoke } from "./core.mjs";
 
-const ADAPTERS = { github: createGithubAdapter };
+const ADAPTERS = { github: createGithubAdapter, forgejo: createForgejoAdapter };
 
 export function openForge(config = loadForge()) {
-  const create = ADAPTERS[config.type];
-  if (!create) {
-    throw new ForgeError("UNSUPPORTED", `no ${config.type} adapter yet, so forge cannot reach ${config.host}`, [
-      "Use the forge's web UI for this step",
-      'Or set "forge": { "type": "github" } in .agents/pdstack.json when the repository is on GitHub',
-    ]);
-  }
-  return create(config);
+  return ADAPTERS[config.type](config);
 }
 
 async function home(config, output) {
   const bin = fileURLToPath(import.meta.url).replace(homedir(), "~");
   const groups = [...new Set(Object.keys(VERBS).map((v) => v.split(" ")[0]))];
-  const adapter = ADAPTERS[config.type] ? openForge(config) : undefined;
-  const target = adapter && (await invoke(adapter, "repo view"));
+  const adapter = openForge(config);
+  const target = await invoke(adapter, "repo view");
   const view = {
     bin: `node ${bin}`,
     description: "Runs PR, issue, and repository operations on the forge that hosts this checkout",
     forge: { type: config.type, host: config.pinned?.host ?? config.host },
-    capabilities: adapter ? adapter.capabilities : "none: no adapter for this forge yet",
+    capabilities: adapter.capabilities,
   };
-  const hints = [...(target ? [pinHint(target)] : []), "forge pr list", ...groups.map((g) => `forge ${g} --help`)];
-  if (output.json) return JSON.stringify({ ...view, forge: { ...view.forge, repo: target?.repo ?? null, origin: target?.origin ?? null }, help: hints }, null, 2);
-  const { defaultBranch, ...where } = target ? textFieldsShowingDifferentOrigin(target) : {};
+  const hints = [pinHint(target), "forge pr list", ...groups.map((g) => `forge ${g} --help`)];
+  if (output.json) return JSON.stringify({ ...view, forge: { ...view.forge, repo: target.repo, origin: target.origin }, help: hints }, null, 2);
+  const { defaultBranch, ...where } = textFieldsShowingDifferentOrigin(target);
   return renderOutput([encode({ ...view, forge: { ...view.forge, ...where } })], hints);
 }
 
@@ -80,7 +74,7 @@ async function main(argv) {
     return null;
   }
   const args = readBody(command.args);
-  return render(command.verb, await invoke(adapter, command.verb, args), args, command.output);
+  return render(command.verb, await invoke(adapter, command.verb, args), args, command.output, adapter.capabilities);
 }
 
 export async function runPassthrough(verb, argv) {
