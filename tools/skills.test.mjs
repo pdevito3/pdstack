@@ -97,15 +97,49 @@ test("lintForgeProse fails on forge verbs with no definition of forge", () => {
 
 test("lintScriptPaths fails on a plugin script run by a relative path, in prose or a fence, and passes a named folder", () => {
   const root = repo({
+    "plugins/pdstack/skills/pdmode/scripts/x.mjs": "",
+    "plugins/pdstack/scripts/y.mjs": "",
+    "plugins/pdstack/scripts/z.mjs": "",
+    "plugins/pdstack/scripts/forge/forge.mjs": "",
     "plugins/pdstack/skills/pdmode/playbooks/p.md": "Run `node skills/pdmode/scripts/x.mjs 7` in the repository.\n```sh\nnode \"scripts/y.mjs\"\n```\nRun `node ./scripts/z.mjs` or `node plugins/pdstack/scripts/forge/forge.mjs pr view 1`.\n",
     "plugins/pdstack/skills/a/SKILL.md": `${skill("a")}Run \`node <this skill's folder>/scripts/x.mjs\`, \`node dist/cli.js\`, \`node 22\`, or \`node --test\`.\n`,
     ".agents/skills/b/SKILL.md": `${skill("b")}Run \`node scripts/lint.mjs\` from the repository root.\n`,
   });
   const fix = "is relative to no folder; name it, as in node <this skill's folder>/scripts/<script>";
   assert.deepEqual(lintScriptPaths(root), [
-    `plugins/pdstack/skills/pdmode/playbooks/p.md:1: node skills/pdmode/scripts/x.mjs ${fix}`,
-    `plugins/pdstack/skills/pdmode/playbooks/p.md:3: node scripts/y.mjs ${fix}`,
-    `plugins/pdstack/skills/pdmode/playbooks/p.md:5: node ./scripts/z.mjs ${fix}`,
-    `plugins/pdstack/skills/pdmode/playbooks/p.md:5: node plugins/pdstack/scripts/forge/forge.mjs ${fix}`,
+    `plugins/pdstack/skills/pdmode/playbooks/p.md:1: skills/pdmode/scripts/x.mjs ${fix}`,
+    `plugins/pdstack/skills/pdmode/playbooks/p.md:3: scripts/y.mjs ${fix}`,
+    `plugins/pdstack/skills/pdmode/playbooks/p.md:5: ./scripts/z.mjs ${fix}`,
+    `plugins/pdstack/skills/pdmode/playbooks/p.md:5: plugins/pdstack/scripts/forge/forge.mjs ${fix}`,
   ]);
+});
+
+test("lintScriptPaths fails on a run plugin script with no node, after a node flag, or under ../", () => {
+  const root = repo({
+    "plugins/pdstack/skills/r/scripts/find.mjs": "",
+    "plugins/pdstack/skills/r/scripts/tool": "",
+    "plugins/pdstack/skills/r/SKILL.md": `${skill("r")}Run the finder at \`skills/r/scripts/find.mjs\` with a fragment.\n`
+      + "Run `node --test --test-reporter=spec skills/r/scripts/find.mjs` first.\n"
+      + "Then run `node ../r/scripts/find.mjs` here.\n"
+      + "```sh\nscripts/tool --once && ./scripts/find.mjs\n```\n",
+  });
+  const fix = "is relative to no folder; name it, as in node <this skill's folder>/scripts/<script>";
+  assert.deepEqual(lintScriptPaths(root), [
+    `plugins/pdstack/skills/r/SKILL.md:6: skills/r/scripts/find.mjs ${fix}`,
+    `plugins/pdstack/skills/r/SKILL.md:7: skills/r/scripts/find.mjs ${fix}`,
+    `plugins/pdstack/skills/r/SKILL.md:8: ../r/scripts/find.mjs ${fix}`,
+    `plugins/pdstack/skills/r/SKILL.md:10: scripts/tool ${fix}`,
+    `plugins/pdstack/skills/r/SKILL.md:10: ./scripts/find.mjs ${fix}`,
+  ]);
+});
+
+test("lintScriptPaths passes a user's own repository command, a file it only names, and a script a sentence describes", () => {
+  const root = repo({
+    "plugins/pdstack/scripts/run.mjs": "",
+    "plugins/pdstack/hooks/hooks.json": "",
+    "plugins/pdstack/skills/u/SKILL.md": `${skill("u")}Run \`node scripts/build.mjs\` and \`scripts/deploy.sh\` from the user's repository.\n`
+      + "Codex runs `hooks/hooks.json` unchanged. `scripts/run.mjs` runs each family.\n"
+      + "```sh\nnode scripts/build.mjs\n```\n",
+  });
+  assert.deepEqual(lintScriptPaths(root), []);
 });

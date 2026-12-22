@@ -999,7 +999,7 @@
       "path": "plugins/pstack/skills/reflect/SKILL.md",
       "sha": "3e065744513c60b121a44395bf187a845c99727b",
       "status": "modified",
-      "why": "Adds a Past sessions branch that mines named workspaces in slices, and sends approved edits to a PR when the plugin runs from a git clone. Leaves out the Codex, Copilot, Muse, Antigravity, OpenCode 2, Vibe, and Freehand mapping paragraphs, because pdstack ships only the Claude Code and Codex adapters and the codex-mapping hook gives the Codex pointer. Says pdstack in place of pstack in the sentence about a copied skill."
+      "why": "Adds a Past sessions branch that mines named workspaces in slices, and sends approved edits to a PR when the plugin runs from a git clone. Leaves out the Codex, Copilot, Muse, Antigravity, OpenCode 2, Vibe, and Freehand mapping paragraphs, because pdstack ships only the Claude Code and Codex adapters and the codex-mapping hook gives the Codex pointer. Says pdstack in place of pstack in the sentence about a copied skill. Names the transcript finder as `<plugin>/skills/reflect/scripts/find-transcript.mjs`, so the agent does not run it relative to its working directory."
     },
     "plugins/pdstack/skills/setup-pdstack/scripts/check-sheet.mjs": {
       "source": "michael-denyer/pstack-claude",

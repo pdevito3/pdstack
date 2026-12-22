@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { basename, join } from "node:path";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { basename, dirname, join, sep } from "node:path";
 import { listFiles } from "./provenance.mjs";
 
 export function parseFrontmatter(text) {
@@ -113,14 +113,41 @@ export function lintForgeProse(repoRoot) {
   return errors;
 }
 
-const RELATIVE_NODE = /(?<![\w-])node ["']?(?:\.\/)?(?:plugins\/pdstack\/)?(?:skills|scripts|hooks|agents)\/[^`"'\s]*/g;
+const SCRIPT_PATH = /(?<![\w<>/.$}-])(?:(?:\.{1,2}\/)+|(?:plugins\/pdstack\/)?(?=(?:skills|scripts|hooks|agents)\/))[^\s`"'()]*[^\s`"'().,;:]/g;
+const NODE_BEFORE = /(?<![\w-])node(?:\s+-[^\s`"']+)*\s+["']?$/;
+const COMMAND_START = /(?:^|[;&|]|\$)\s*["']?$/;
+const RUN_VERB = /\b(?:run|execute|invoke)\b/i;
+const SCRIPT_FILE = /(?:^|\/)[^/.]+(?:\.(?:mjs|cjs|js|ts|sh|py))?$/;
+
+function namesPluginFile(repoRoot, file, script) {
+  const plugin = join(repoRoot, "plugins/pdstack");
+  return [join(plugin, script.replace(/^(?:\.{1,2}\/)*(?:plugins\/pdstack\/)?/, "")), join(repoRoot, dirname(file), script)]
+    .some((candidate) => candidate.startsWith(plugin + sep) && statSync(candidate, { throwIfNoEntry: false })?.isFile());
+}
+
+function sentenceBefore(line, start) {
+  return line.slice(line.lastIndexOf(". ", start) + 1, start);
+}
+
+function runsScript(line, index, fenced) {
+  const prefix = line.slice(0, index);
+  return NODE_BEFORE.test(prefix) || (fenced && COMMAND_START.test(prefix)) || RUN_VERB.test(sentenceBefore(line, index));
+}
 
 export function lintScriptPaths(repoRoot) {
   const errors = [];
   for (const path of proseFiles(repoRoot).filter((path) => path.startsWith("plugins/pdstack/"))) {
+    let fenced = false;
     readFileSync(join(repoRoot, path), "utf8").split("\n").forEach((line, i) => {
-      for (const [match] of line.matchAll(RELATIVE_NODE)) {
-        errors.push(`${path}:${i + 1}: ${match.replace(/["']/, "")} is relative to no folder; name it, as in node <this skill's folder>/scripts/<script>`);
+      if (/^\s*(```|~~~)/.test(line)) {
+        fenced = !fenced;
+        return;
+      }
+      for (const match of line.matchAll(SCRIPT_PATH)) {
+        const [script] = match;
+        if (runsScript(line, match.index, fenced) && SCRIPT_FILE.test(script) && namesPluginFile(repoRoot, path, script)) {
+          errors.push(`${path}:${i + 1}: ${script} is relative to no folder; name it, as in node <this skill's folder>/scripts/<script>`);
+        }
       }
     });
   }
