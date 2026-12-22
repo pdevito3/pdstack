@@ -56,7 +56,7 @@ function config() {
   try {
     return loadForge();
   } catch (error) {
-    throw new ForgeError("CONFIG", error.message, ["Fix the forge key in .agents/pdstack.json or ~/.agents/pdstack.json"]);
+    throw new ForgeError("CONFIG", error.message, error.hints ?? ["Fix the forge key in .agents/pdstack.json or ~/.agents/pdstack.json"]);
   }
 }
 

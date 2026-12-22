@@ -41,7 +41,14 @@ const KNOWN_TYPE = { "github.com": "github", "codeberg.org": "forgejo" };
 
 function detectType({ host, alias = "" }) {
   const names = `${host} ${alias}`;
-  if (/gitlab/.test(host)) throw new Error(`origin is on ${host}, a GitLab host, and forge supports only GitHub and Forgejo`);
+  if (/gitlab/.test(host)) {
+    throw Object.assign(new Error(`origin is on ${host}, a GitLab host, and forge supports only GitHub and Forgejo`), {
+      hints: [
+        "Keep issues in the local markdown tracker (setup-pdstack's issue-tracker-local.md template), and open merge requests and read CI in GitLab itself",
+        ...(bare(host) === "gitlab.com" ? [] : [`If ${host} runs GitHub Enterprise or Forgejo, add {"forge":{"type":"github","host":"${host}"}} or {"forge":{"type":"forgejo","host":"${host}"}} to .agents/pdstack.json`]),
+      ],
+    });
+  }
   const type = KNOWN_TYPE[bare(host)] ?? (/forgejo|gitea/.test(names) ? "forgejo" : undefined);
   return type ? { type } : { type: "github", guessed: true };
 }

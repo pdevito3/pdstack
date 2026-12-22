@@ -87,6 +87,8 @@ export function main(argv, { cwd = process.cwd(), home = homedir() } = {}) {
     strict: true,
   });
   if (values.detect) {
+    const configured = readJson(join(repoRoot(cwd), ".agents", "pdstack.json"))?.forge;
+    if (configured) return `${configured.type} ${configured.host ?? detectForge(cwd).host} (configured: the forge key of .agents/pdstack.json)`;
     const detected = detectForge(cwd);
     return `${detected.type} ${detected.host}${detected.guessed ? " (guessed: the host names no forge, so forge takes it for GitHub Enterprise)" : ""}`;
   }

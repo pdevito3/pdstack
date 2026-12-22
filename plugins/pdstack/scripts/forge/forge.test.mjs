@@ -938,6 +938,19 @@ describe("passthrough verbs", { skip }, () => {
   });
 });
 
+describe("a GitLab origin", { skip }, () => {
+  test("says forge supports only GitHub and Forgejo and names the fallback, not a forge key to fix", () => {
+    const { out, status, calls } = forge(["pr", "list", "--json"], [], { remote: "https://gitlab.com/team/app.git" });
+    assert.equal(status, 1);
+    assert.deepEqual(calls, []);
+    const error = JSON.parse(out);
+    assert.equal(error.code, "CONFIG");
+    assert.match(error.error, /forge supports only GitHub and Forgejo/);
+    assert.match(error.help[0], /local markdown tracker/);
+    assert.ok(!error.help.some((line) => line.startsWith("Fix the forge key")), out);
+  });
+});
+
 describe("a host forge took for GitHub Enterprise", { skip }, () => {
   const selfHosted = { remote: "https://git.example.org/team/app.git" };
   const forgejoKey = 'add {"forge":{"type":"forgejo","host":"git.example.org"}} to .agents/pdstack.json';

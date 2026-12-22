@@ -76,6 +76,12 @@ describe("write-config.mjs", () => {
     assert.equal(run(cwd, []).out, second.out, "a run with no choices keeps the current values");
   });
 
+  test("--detect reports the project forge key, so a second setup run does not ask about the guess again", () => {
+    const cwd = repo("configured", "https://git.example.org/team/app.git");
+    assert.equal(run(cwd, ["--forge", "forgejo"]).status, 0);
+    assert.equal(run(cwd, ["--detect"]).out, "forgejo git.example.org (configured: the forge key of .agents/pdstack.json)\n");
+  });
+
   test("writes the other keys on a GitLab origin, which has no detected forge", () => {
     const cwd = repo("gitlab", "https://gitlab.com/team/app.git");
     assert.equal(run(cwd, ["--detect"]).status, 1);
