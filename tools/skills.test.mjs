@@ -118,6 +118,7 @@ test("lintScriptPaths fails on a run plugin script with no node, after a node fl
   const root = repo({
     "plugins/pdstack/skills/r/scripts/find.mjs": "",
     "plugins/pdstack/skills/r/scripts/tool": "",
+    "plugins/pdstack/skills/r/playbooks/p.md": "Run `node scripts/find.mjs` from the playbook.\n",
     "plugins/pdstack/skills/r/SKILL.md": `${skill("r")}Run the finder at \`skills/r/scripts/find.mjs\` with a fragment.\n`
       + "Run `node --test --test-reporter=spec skills/r/scripts/find.mjs` first.\n"
       + "Then run `node ../r/scripts/find.mjs` here.\n"
@@ -130,6 +131,7 @@ test("lintScriptPaths fails on a run plugin script with no node, after a node fl
     `plugins/pdstack/skills/r/SKILL.md:8: ../r/scripts/find.mjs ${fix}`,
     `plugins/pdstack/skills/r/SKILL.md:10: scripts/tool ${fix}`,
     `plugins/pdstack/skills/r/SKILL.md:10: ./scripts/find.mjs ${fix}`,
+    `plugins/pdstack/skills/r/playbooks/p.md:1: scripts/find.mjs ${fix}`,
   ]);
 });
 

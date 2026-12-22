@@ -121,7 +121,9 @@ const SCRIPT_FILE = /(?:^|\/)[^/.]+(?:\.(?:mjs|cjs|js|ts|sh|py))?$/;
 
 function namesPluginFile(repoRoot, file, script) {
   const plugin = join(repoRoot, "plugins/pdstack");
-  return [join(plugin, script.replace(/^(?:\.{1,2}\/)*(?:plugins\/pdstack\/)?/, "")), join(repoRoot, dirname(file), script)]
+  const skill = /^plugins\/pdstack\/skills\/[^/]+/.exec(file)?.[0];
+  const bare = script.replace(/^(?:\.{1,2}\/)*(?:plugins\/pdstack\/)?/, "");
+  return [join(plugin, bare), join(repoRoot, dirname(file), script), ...(skill ? [join(repoRoot, skill, bare)] : [])]
     .some((candidate) => candidate.startsWith(plugin + sep) && statSync(candidate, { throwIfNoEntry: false })?.isFile());
 }
 
