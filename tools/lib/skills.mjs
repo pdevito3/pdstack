@@ -113,7 +113,7 @@ export function lintForgeProse(repoRoot) {
   return errors;
 }
 
-const RELATIVE_NODE = /(?<![\w-])node ["']?(?:skills|scripts|hooks|agents)\/[^`"'\s]*/g;
+const RELATIVE_NODE = /(?<![\w-])node ["']?(?:\.\/)?(?:plugins\/pdstack\/)?(?:skills|scripts|hooks|agents)\/[^`"'\s]*/g;
 
 export function lintScriptPaths(repoRoot) {
   const errors = [];

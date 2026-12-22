@@ -97,7 +97,7 @@ test("lintForgeProse fails on forge verbs with no definition of forge", () => {
 
 test("lintScriptPaths fails on a plugin script run by a relative path, in prose or a fence, and passes a named folder", () => {
   const root = repo({
-    "plugins/pdstack/skills/pdmode/playbooks/p.md": "Run `node skills/pdmode/scripts/x.mjs 7` in the repository.\n```sh\nnode \"scripts/y.mjs\"\n```\n",
+    "plugins/pdstack/skills/pdmode/playbooks/p.md": "Run `node skills/pdmode/scripts/x.mjs 7` in the repository.\n```sh\nnode \"scripts/y.mjs\"\n```\nRun `node ./scripts/z.mjs` or `node plugins/pdstack/scripts/forge/forge.mjs pr view 1`.\n",
     "plugins/pdstack/skills/a/SKILL.md": `${skill("a")}Run \`node <this skill's folder>/scripts/x.mjs\`, \`node dist/cli.js\`, \`node 22\`, or \`node --test\`.\n`,
     ".agents/skills/b/SKILL.md": `${skill("b")}Run \`node scripts/lint.mjs\` from the repository root.\n`,
   });
@@ -105,5 +105,7 @@ test("lintScriptPaths fails on a plugin script run by a relative path, in prose 
   assert.deepEqual(lintScriptPaths(root), [
     `plugins/pdstack/skills/pdmode/playbooks/p.md:1: node skills/pdmode/scripts/x.mjs ${fix}`,
     `plugins/pdstack/skills/pdmode/playbooks/p.md:3: node scripts/y.mjs ${fix}`,
+    `plugins/pdstack/skills/pdmode/playbooks/p.md:5: node ./scripts/z.mjs ${fix}`,
+    `plugins/pdstack/skills/pdmode/playbooks/p.md:5: node plugins/pdstack/scripts/forge/forge.mjs ${fix}`,
   ]);
 });
