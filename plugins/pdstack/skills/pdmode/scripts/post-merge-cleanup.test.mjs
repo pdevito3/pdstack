@@ -13,6 +13,7 @@ const facts = (extra = {}) => ({
   pr,
   worktrees: [tree("/repo", "main", { primary: true }), tree("/wt/feat", "feat")],
   localTip: "f1",
+  headInClone: true,
   localInPr: true,
   remoteTip: "f1",
   reflogOnly: 0,
@@ -100,9 +101,15 @@ describe("plan", () => {
     const fork = plan(facts({ pr: { ...pr, isCrossRepository: true, headRepo: "me/app" }, remotes: { base: "origin", head: null }, remoteTip: null, login: "me" }));
     assert.deepEqual(fork.held, [{ target: "feat", reason: "no remote of this clone is me/app, the fork that holds the branch; delete feat there" }]);
     const unnamed = plan(facts({ remotes: { base: null, head: null }, remoteTip: null }));
-    const reason = "no remote of this clone is github.com/acme/app, the repository the PR merged into";
-    assert.deepEqual(unnamed.held, [{ target: "feat", reason }, { target: "main", reason }]);
+    const reason = "no remote of this clone is github.com/acme/app, the repository the PR merged into; add one and run again";
+    assert.deepEqual(unnamed.held, [{ target: "feat, main", reason }]);
     assert.ok(!unnamed.done.some((step) => step.action === "update-trunk"));
+  });
+
+  test("gives one held entry, with the missing remote as its reason, when no remote can show the PR's head", () => {
+    const { done, held } = plan(facts({ remotes: { base: null, head: null }, remoteTip: null, headInClone: false, localInPr: false }));
+    assert.deepEqual(held, [{ target: "feat, main", reason: "no remote of this clone is github.com/acme/app, the repository the PR merged into; add one and run again" }]);
+    assert.deepEqual(done, [{ action: "remove-worktree", path: "/wt/feat" }]);
   });
 
   test("holds trunk for a changed tracked file but not for an untracked one, and updates the ref when no checkout has it", () => {
@@ -181,7 +188,7 @@ describe("post-merge-cleanup.mjs against real repositories", { skip: process.pla
     return url;
   }
 
-  function scenario(name, { amend = false, fork = false } = {}) {
+  function scenario(name, { amend = false, fork = false, upstream = fork } = {}) {
     const dir = join(root, name);
     mkdirSync(dir);
     const parent = join(dir, "parent.git");
@@ -197,7 +204,7 @@ describe("post-merge-cleanup.mjs against real repositories", { skip: process.pla
     if (fork) git(dir, "clone", "--quiet", "--bare", parent, fromFork);
     const repo = join(dir, "repo");
     git(dir, "clone", "--quiet", fork ? insteadOfBareRepo(remoteUrl("me", name), fromFork) : parentUrl, repo);
-    if (fork) {
+    if (upstream) {
       git(repo, "remote", "add", "upstream", parentUrl);
       git(repo, "fetch", "--quiet", "upstream");
     }
@@ -262,6 +269,34 @@ process.stdout.write(JSON.stringify(reply));
     assert.ok(!existsSync(worktree), "worktree removed");
     assert.equal(git(repo, "rev-parse", "main"), git(parent, "rev-parse", "main"), "trunk has the merge from upstream");
     assert.equal(git(fork, "branch", "--list", "feat"), "", "branch deleted from the fork");
+  });
+
+  test("in a fork checkout with no remote for the parent, holds only trunk, with that reason", () => {
+    const { fork, repo, worktree, run } = scenario("fork-no-upstream", { fork: true, upstream: false });
+    const before = git(repo, "rev-parse", "main");
+    const result = run();
+    assert.equal(result.status, 1, result.stderr);
+    assert.deepEqual(result.report.held, [
+      { target: "main", reason: "no remote of this clone is github.com/acme/fork-no-upstream, the repository the PR merged into; add one and run again" },
+    ]);
+    assert.ok(!existsSync(worktree), "worktree removed");
+    assert.equal(git(fork, "branch", "--list", "feat"), "", "branch deleted from the fork");
+    assert.equal(git(repo, "rev-parse", "main"), before, "trunk left as it was");
+  });
+
+  test("when no remote names the PR's repository and the clone lacks its head, holds one entry with that reason", () => {
+    const { repo, worktree, run } = scenario("renamed");
+    git(repo, "remote", "set-url", "origin", insteadOfBareRepo(remoteUrl("acme", "old-name"), join(root, "renamed", "parent.git")));
+    git(worktree, "reset", "--quiet", "--hard", "HEAD~1");
+    git(repo, "update-ref", "-d", "refs/remotes/origin/feat");
+    git(repo, "reflog", "expire", "--expire=now", "--all");
+    git(repo, "gc", "--quiet", "--prune=now");
+    const result = run();
+    assert.equal(result.status, 1, result.stderr);
+    assert.deepEqual(result.report.held, [
+      { target: "feat, main", reason: "no remote of this clone is github.com/acme/renamed, the repository the PR merged into; add one and run again" },
+    ]);
+    assert.equal(git(repo, "branch", "--list", "feat").trim(), "feat", "local branch kept");
   });
 
   test("holds a worktree with an untracked file and still deletes the remote branch", () => {

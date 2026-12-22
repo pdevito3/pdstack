@@ -25,7 +25,7 @@ export function parseWorktrees(output) {
 
 // remotes.base and remotes.head name the remotes of the PR's repository and of the repository that
 // holds its branch, the same one unless the PR came from a fork, or null when no remote names it.
-export function plan({ pr, worktrees, localTip, localInPr, remoteTip, reflogOnly, destination, remotes: { base, head }, login }) {
+export function plan({ pr, worktrees, localTip, headInClone, localInPr, remoteTip, reflogOnly, destination, remotes: { base, head }, login }) {
   const done = [];
   const held = [];
   if (pr.state !== "MERGED") {
@@ -53,29 +53,35 @@ export function plan({ pr, worktrees, localTip, localInPr, remoteTip, reflogOnly
       for (const folder of tree.derivedData) done.push({ action: "remove-derived-data", path: folder });
     }
   }
+  const needsDestinationRemote = new Set();
   if (localTip) {
-    if (!localInPr) held.push({ target: branch, reason: "local branch has commits that are not in the merged PR" });
+    if (!headInClone) needsDestinationRemote.add(branch);
+    else if (!localInPr) held.push({ target: branch, reason: "local branch has commits that are not in the merged PR" });
     else if (!branchFree) held.push({ target: branch, reason: "a held worktree still holds the local branch" });
     else if (lost) held.push({ target: branch, reason: lost });
     else done.push({ action: "delete-local-branch", branch });
   }
-  const unnamed = `no remote of this clone is ${destination}, the repository the PR merged into`;
   // The branch of a PR from another person's fork is theirs to clean up.
   const ours = !pr.isCrossRepository || pr.headRepo?.split("/")[0].toLowerCase() === login?.toLowerCase();
   if (ours && !head) {
-    held.push({
-      target: branch,
-      reason: pr.isCrossRepository ? `no remote of this clone is ${pr.headRepo}, the fork that holds the branch; delete ${branch} there` : unnamed,
-    });
+    if (pr.isCrossRepository) {
+      held.push({ target: branch, reason: `no remote of this clone is ${pr.headRepo}, the fork that holds the branch; delete ${branch} there` });
+    } else needsDestinationRemote.add(branch);
   } else if (ours && remoteTip) {
     if (remoteTip === pr.headRefOid) done.push({ action: "delete-remote-branch", remote: head, branch, expect: remoteTip });
     else held.push({ target: `${head}/${branch}`, reason: "remote branch moved after the merge" });
   }
   const trunk = worktrees.find((tree) => tree.branch === pr.baseRefName);
-  if (!base) held.push({ target: pr.baseRefName, reason: unnamed });
+  if (!base) needsDestinationRemote.add(pr.baseRefName);
   else if (trunk?.modified.length) {
     held.push({ target: trunk.path, reason: `trunk checkout has uncommitted changes: ${trunk.modified.join(", ")}` });
   } else done.push({ action: "update-trunk", remote: base, branch: pr.baseRefName, path: trunk?.path ?? null });
+  if (needsDestinationRemote.size) {
+    held.push({
+      target: [...needsDestinationRemote].join(", "),
+      reason: `no remote of this clone is ${destination}, the repository the PR merged into; add one and run again`,
+    });
+  }
   return { done, held };
 }
 
@@ -205,15 +211,17 @@ async function readFacts(cwd, number) {
   const localTip = succeeds(() => git(repo, "rev-parse", "--verify", "--quiet", `refs/heads/${pr.headRefName}`))
     ? git(repo, "rev-parse", `refs/heads/${pr.headRefName}`)
     : null;
-  if (localTip && remotes.base && !succeeds(() => git(repo, "cat-file", "-e", `${pr.headRefOid}^{commit}`))) {
+  let headInClone = !localTip || succeeds(() => git(repo, "cat-file", "-e", `${pr.headRefOid}^{commit}`));
+  if (!headInClone && remotes.base) {
     git(repo, "fetch", "--no-tags", "--no-write-fetch-head", remotes.base, `refs/pull/${pr.number}/head`);
+    headInClone = true;
   }
-  const localInPr = localTip !== null && succeeds(() => git(repo, "merge-base", "--is-ancestor", localTip, pr.headRefOid));
+  const localInPr = localTip !== null && headInClone && succeeds(() => git(repo, "merge-base", "--is-ancestor", localTip, pr.headRefOid));
   const remoteTip = remotes.head
     ? /^([0-9a-f]+)\t/.exec(git(repo, "ls-remote", "--heads", remotes.head, `refs/heads/${pr.headRefName}`))?.[1] ?? null
     : null;
   const { reflogOnly, rewritten } = unreachableCommits(repo, pr, remotes.head, worktrees.filter((tree) => tree.branch === pr.headRefName));
-  return { repo, rewritten, facts: { pr, worktrees, localTip, localInPr, remoteTip, reflogOnly, destination, remotes, login } };
+  return { repo, rewritten, facts: { pr, worktrees, localTip, headInClone, localInPr, remoteTip, reflogOnly, destination, remotes, login } };
 }
 
 // reflogOnly counts commits that only a worktree's HEAD reflog reaches, which `git worktree remove`
