@@ -36,7 +36,7 @@ const STDERR_PATTERNS = [
 ];
 
 // What gh says when the host is not a GitHub server it can use.
-const NOT_GITHUB = /not a git repository|unable to expand placeholder|point to a known GitHub host|correspond to the GH_HOST|error connecting to|invalid character '<'|HTTP 405\b.*\/api\/graphql/i;
+const NOT_GITHUB = /not a git repository|unable to expand placeholder|point to a known GitHub host|correspond to the GH_HOST|invalid character '<'|HTTP 405\b.*\/api\/graphql/i;
 
 function ghError(stderr, number) {
   const line = stderr.trim().split("\n").find(Boolean) ?? "gh failed with no message";
@@ -236,7 +236,7 @@ export function createGithubAdapter(config) {
   }
   function onGuessedHost(error, said) {
     const forgejo = `If ${host} runs Forgejo, add {"forge":{"type":"forgejo","host":"${host}"}} to .agents/pdstack.json`;
-    if (!NOT_GITHUB.test(said)) return new ForgeError(error.code, error.message, [...error.hints, forgejo]);
+    if (!NOT_GITHUB.test(said)) return new ForgeError(error.code, error.message, error.hints, [forgejo]);
     return new ForgeError("CONFIG", `${host} did not answer as GitHub; forge took it for GitHub Enterprise because no forge key names its forge (gh: ${error.message})`, [
       forgejo,
       `If ${host} runs GitHub Enterprise, run gh auth login --hostname ${host}`,

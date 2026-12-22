@@ -25,11 +25,16 @@ import { encode, renderLines, renderOutput, truncate } from "./output.mjs";
  */
 
 export class ForgeError extends Error {
-  /** @param {string} code @param {string} message @param {string[]} [hints] */
-  constructor(code, message, hints = []) {
+  /**
+   * @param {string} code @param {string} message
+   * @param {string[]} [hints] next steps; with none, invoke fills the verb's defaults
+   * @param {string[]} [notes] printed after the hints, and never in place of them
+   */
+  constructor(code, message, hints = [], notes = []) {
     super(message);
     this.code = code;
     this.hints = hints;
+    this.notes = notes;
   }
 }
 
@@ -530,7 +535,7 @@ export async function invoke(adapter, verb, args = {}) {
   try {
     return await run.call(adapter, args);
   } catch (error) {
-    throw error instanceof ForgeError && error.hints.length === 0 ? new ForgeError(error.code, error.message, nextSteps(error.code, verb)) : error;
+    throw error instanceof ForgeError && error.hints.length === 0 ? new ForgeError(error.code, error.message, nextSteps(error.code, verb), error.notes) : error;
   }
 }
 
