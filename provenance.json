@@ -407,7 +407,7 @@
       "path": "plugins/pstack/skills/poteto-mode/playbooks/bug-fix.md",
       "sha": "e36d113bb8686ccc7be8d6226057a807ee9ec465",
       "status": "modified",
-      "why": "Step 1 reproduces at the pre-fix revision, where the reproduction must fail, so the revision that pdmode's nothing-to-drive rule names is defined (issue #106)."
+      "why": "Step 1 reproduces at the pre-fix revision, where the reproduction must fail, so the revision that pdmode's nothing-to-drive rule names is defined, and names a failing test, lint, or Authoring a skill spawn test as the reproduction for agent-facing text (issue #106)."
     },
     "plugins/pdstack/skills/pdmode/playbooks/eval.md": {
       "source": "michael-denyer/pstack-claude",
