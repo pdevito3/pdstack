@@ -220,7 +220,7 @@ async function readFacts(cwd, number) {
   const remoteTip = remotes.head
     ? /^([0-9a-f]+)\t/.exec(git(repo, "ls-remote", "--heads", remotes.head, `refs/heads/${pr.headRefName}`))?.[1] ?? null
     : null;
-  const { reflogOnly, rewritten } = unreachableCommits(repo, pr, remotes.head, worktrees.filter((tree) => tree.branch === pr.headRefName));
+  const { reflogOnly, rewritten } = unreachableCommits(repo, pr, headInClone, remotes.head, worktrees.filter((tree) => tree.branch === pr.headRefName));
   return { repo, rewritten, facts: { pr, worktrees, localTip, headInClone, localInPr, remoteTip, reflogOnly, destination, remotes, login } };
 }
 
@@ -228,7 +228,7 @@ async function readFacts(cwd, number) {
 // deletes. As in worktree-audit.mjs, a commit that the branch reflog lists, such as the tip before a
 // rebase or an amend, is history the user rewrote. Deleting the branch leaves those unreachable, so
 // they are listed as rewritten for recovery until git gc prunes them.
-function unreachableCommits(repo, pr, headRemote, trees) {
+function unreachableCommits(repo, pr, headInClone, headRemote, trees) {
   const walk = (cwd, ref) => {
     try {
       return git(cwd, "rev-list", "--walk-reflogs", ref).split("\n").filter(Boolean);
@@ -239,7 +239,7 @@ function unreachableCommits(repo, pr, headRemote, trees) {
   const branch = `refs/heads/${pr.headRefName}`;
   const tracking = headRemote && `refs/remotes/${headRemote}/${pr.headRefName}`;
   const branchLog = walk(repo, branch);
-  const pushed = [...(tracking ? walk(repo, tracking) : []), pr.headRefOid].map((sha) => `^${sha}`);
+  const pushed = [...(tracking ? walk(repo, tracking) : []), ...(headInClone ? [pr.headRefOid] : [])].map((sha) => `^${sha}`);
   const revList = (args, revisions) =>
     execFileSync("git", ["rev-list", ...args, "--stdin"], {
       cwd: repo, encoding: "utf8", input: `${revisions.join("\n")}\n`, stdio: ["pipe", "pipe", "pipe"], maxBuffer: Infinity,

@@ -188,7 +188,7 @@ describe("post-merge-cleanup.mjs against real repositories", { skip: process.pla
     return url;
   }
 
-  function scenario(name, { amend = false, fork = false, upstream = fork } = {}) {
+  function scenario(name, { amend = false, fork = false, upstream = fork, pushedElsewhere = false } = {}) {
     const dir = join(root, name);
     mkdirSync(dir);
     const parent = join(dir, "parent.git");
@@ -215,7 +215,16 @@ describe("post-merge-cleanup.mjs against real repositories", { skip: process.pla
     git(worktree, "commit", "--quiet", "-m", "feat");
     if (amend) git(worktree, "commit", "--quiet", "--amend", "-m", "feat, amended");
     git(worktree, "push", "--quiet", "-u", "origin", "feat");
-    const head = git(worktree, "rev-parse", "HEAD");
+    let head = git(worktree, "rev-parse", "HEAD");
+    if (pushedElsewhere) {
+      const other = join(dir, "other");
+      git(dir, "clone", "--quiet", "--branch", "feat", fromFork, other);
+      writeFileSync(join(other, "c.txt"), "c\n");
+      git(other, "add", "c.txt");
+      git(other, "commit", "--quiet", "-m", "suggestion");
+      git(other, "push", "--quiet", "origin", "feat");
+      head = git(other, "rev-parse", "HEAD");
+    }
     const merger = join(dir, "merger");
     git(dir, "clone", "--quiet", parent, merger);
     git(merger, "fetch", "--quiet", fromFork, "feat");
@@ -285,12 +294,8 @@ process.stdout.write(JSON.stringify(reply));
   });
 
   test("when no remote names the PR's repository and the clone lacks its head, holds one entry with that reason", () => {
-    const { repo, worktree, run } = scenario("renamed");
+    const { repo, run } = scenario("renamed", { pushedElsewhere: true });
     git(repo, "remote", "set-url", "origin", insteadOfBareRepo(remoteUrl("acme", "old-name"), join(root, "renamed", "parent.git")));
-    git(worktree, "reset", "--quiet", "--hard", "HEAD~1");
-    git(repo, "update-ref", "-d", "refs/remotes/origin/feat");
-    git(repo, "reflog", "expire", "--expire=now", "--all");
-    git(repo, "gc", "--quiet", "--prune=now");
     const result = run();
     assert.equal(result.status, 1, result.stderr);
     assert.deepEqual(result.report.held, [
