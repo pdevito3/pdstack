@@ -63,6 +63,7 @@ describe("forge CLI on Forgejo", () => {
     const pr = JSON.parse(out);
     assert.equal(pr.state, "merged");
     assert.equal(pr.head.ref, "feat/two");
+    assert.equal(pr.head.repo, F["pull.merged"].body.head.repo.full_name);
     assert.equal(pr.mergeCommit, F["pull.merged"].body.merge_commit_sha);
     assert.equal(pr.crossRepository, false);
     assert.equal(pr.url.endsWith("/forge/fixture/pulls/2"), true);

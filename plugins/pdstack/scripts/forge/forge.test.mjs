@@ -80,6 +80,8 @@ const PR = {
   author: { login: "octo" },
   headRefName: "feat/widgets",
   headRefOid: "1111111111111111111111111111111111111111",
+  headRepository: { name: "widgets" },
+  headRepositoryOwner: { login: "acme" },
   baseRefName: "main",
   isCrossRepository: false,
   mergeable: "MERGEABLE",
@@ -118,7 +120,7 @@ describe("forge CLI on GitHub", { skip }, () => {
   test("pr view --json prints the forge-neutral shape scripts read", () => {
     const { out } = forge(["pr", "view", "101", "--json"], [{ when: "^pr view", stdout: PR }, ROLE]);
     const pr = JSON.parse(out);
-    assert.deepEqual(pr.head, { ref: "feat/widgets", sha: HEAD });
+    assert.deepEqual(pr.head, { ref: "feat/widgets", sha: HEAD, repo: "acme/widgets" });
     assert.deepEqual(pr.base, { ref: "main" });
     assert.equal(pr.state, "open");
     assert.equal(pr.crossRepository, false);

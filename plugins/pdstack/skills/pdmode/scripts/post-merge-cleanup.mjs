@@ -5,7 +5,7 @@ import { join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
-import { loadForge } from "../../../scripts/forge/config.mjs";
+import { loadForge, parseRemote } from "../../../scripts/forge/config.mjs";
 import { invoke, openForge } from "../../../scripts/forge/forge.mjs";
 import { DISPOSABLE } from "./worktree-audit.mjs";
 import { foldersForWorktree } from "./xcode-derived-data.mjs";
@@ -23,7 +23,9 @@ export function parseWorktrees(output) {
   return worktrees;
 }
 
-export function plan({ pr, worktrees, localTip, localInPr, remoteTip, reflogOnly }) {
+// remotes.base and remotes.head name the remotes of the PR's repository and of the repository that
+// holds its branch, the same one unless the PR came from a fork, or null when no remote names it.
+export function plan({ pr, worktrees, localTip, headInClone, localInPr, remoteTip, reflogOnly, destination, remotes: { base, head }, login }) {
   const done = [];
   const held = [];
   if (pr.state !== "MERGED") {
@@ -51,20 +53,35 @@ export function plan({ pr, worktrees, localTip, localInPr, remoteTip, reflogOnly
       for (const folder of tree.derivedData) done.push({ action: "remove-derived-data", path: folder });
     }
   }
+  const needsDestinationRemote = new Set();
   if (localTip) {
-    if (!localInPr) held.push({ target: branch, reason: "local branch has commits that are not in the merged PR" });
+    if (!headInClone) needsDestinationRemote.add(branch);
+    else if (!localInPr) held.push({ target: branch, reason: "local branch has commits that are not in the merged PR" });
     else if (!branchFree) held.push({ target: branch, reason: "a held worktree still holds the local branch" });
     else if (lost) held.push({ target: branch, reason: lost });
     else done.push({ action: "delete-local-branch", branch });
   }
-  if (remoteTip && !pr.isCrossRepository) {
-    if (remoteTip === pr.headRefOid) done.push({ action: "delete-remote-branch", branch, expect: remoteTip });
-    else held.push({ target: `origin/${branch}`, reason: "remote branch moved after the merge" });
+  // The branch of a PR from another person's fork is theirs to clean up.
+  const ours = !pr.isCrossRepository || pr.headRepo?.split("/")[0].toLowerCase() === login?.toLowerCase();
+  if (ours && !head) {
+    if (pr.isCrossRepository) {
+      held.push({ target: branch, reason: `no remote of this clone is ${pr.headRepo}, the fork that holds the branch; delete ${branch} there` });
+    } else needsDestinationRemote.add(branch);
+  } else if (ours && remoteTip) {
+    if (remoteTip === pr.headRefOid) done.push({ action: "delete-remote-branch", remote: head, branch, expect: remoteTip });
+    else held.push({ target: `${head}/${branch}`, reason: "remote branch moved after the merge" });
   }
   const trunk = worktrees.find((tree) => tree.branch === pr.baseRefName);
-  if (trunk?.modified.length) {
+  if (!base) needsDestinationRemote.add(pr.baseRefName);
+  else if (trunk?.modified.length) {
     held.push({ target: trunk.path, reason: `trunk checkout has uncommitted changes: ${trunk.modified.join(", ")}` });
-  } else done.push({ action: "update-trunk", branch: pr.baseRefName, path: trunk?.path ?? null });
+  } else done.push({ action: "update-trunk", remote: base, branch: pr.baseRefName, path: trunk?.path ?? null });
+  if (needsDestinationRemote.size) {
+    held.push({
+      target: [...needsDestinationRemote].join(", "),
+      reason: `no remote of this clone is ${destination}, the repository the PR merged into; add one and run again`,
+    });
+  }
   return { done, held };
 }
 
@@ -148,18 +165,44 @@ function submoduleWork(path) {
     });
 }
 
+// Remote URLs as written, before insteadOf rewrites them, name the forge repository.
+function remotesFor(cwd, destination, pr) {
+  let config = "";
+  try {
+    config = git(cwd, "config", "--get-regexp", "^remote\\..+\\.url$");
+  } catch (error) {
+    if (error.status !== 1) throw error; // 1: no remote
+  }
+  const remotes = config.split("\n").filter(Boolean)
+    .map((line) => /^remote\.(.+)\.url (.+)$/.exec(line))
+    .filter(Boolean)
+    .map(([, remote, url]) => ({ remote, repo: parseRemote(url) }));
+  const named = (full) => {
+    if (!full) return null;
+    const [owner, name] = full.toLowerCase().split("/").slice(-2);
+    return remotes.find(({ repo }) => repo?.owner.toLowerCase() === owner && repo.repo.toLowerCase() === name)?.remote ?? null;
+  };
+  const base = named(destination);
+  return { base, head: pr.isCrossRepository ? named(pr.headRepo) : base };
+}
+
 async function readFacts(cwd, number) {
-  const view = await invoke(openForge(loadForge(cwd)), "pr view", { number: Number(number) });
+  const forge = openForge(loadForge(cwd));
+  const view = await invoke(forge, "pr view", { number: Number(number) });
+  const destination = (await invoke(forge, "repo view", {})).repo;
+  const login = view.crossRepository ? await invoke(forge, "repo whoami", {}) : null;
   const pr = {
     number: view.number,
     state: view.state.toUpperCase(),
     headRefName: view.head.ref,
     headRefOid: view.head.sha,
+    headRepo: view.head.repo,
     baseRefName: view.base.ref,
     isCrossRepository: view.crossRepository,
   };
   const records = parseWorktrees(git(cwd, "worktree", "list", "--porcelain", "-z"));
   const repo = records[0].path;
+  const remotes = remotesFor(repo, destination, pr);
   const worktrees = records
     .map((tree, index) => ({ ...tree, primary: index === 0 }))
     .filter((tree) => !tree.bare && !tree.prunable && [pr.headRefName, pr.baseRefName].includes(tree.branch))
@@ -168,20 +211,24 @@ async function readFacts(cwd, number) {
   const localTip = succeeds(() => git(repo, "rev-parse", "--verify", "--quiet", `refs/heads/${pr.headRefName}`))
     ? git(repo, "rev-parse", `refs/heads/${pr.headRefName}`)
     : null;
-  if (localTip && !succeeds(() => git(repo, "cat-file", "-e", `${pr.headRefOid}^{commit}`))) {
-    git(repo, "fetch", "--no-tags", "--no-write-fetch-head", "origin", `refs/pull/${pr.number}/head`);
+  let headInClone = !localTip || succeeds(() => git(repo, "cat-file", "-e", `${pr.headRefOid}^{commit}`));
+  if (!headInClone && remotes.base) {
+    git(repo, "fetch", "--no-tags", "--no-write-fetch-head", remotes.base, `refs/pull/${pr.number}/head`);
+    headInClone = true;
   }
-  const localInPr = localTip !== null && succeeds(() => git(repo, "merge-base", "--is-ancestor", localTip, pr.headRefOid));
-  const remoteTip = /^([0-9a-f]+)\t/.exec(git(repo, "ls-remote", "--heads", "origin", `refs/heads/${pr.headRefName}`))?.[1] ?? null;
-  const { reflogOnly, rewritten } = unreachableCommits(repo, pr, worktrees.filter((tree) => tree.branch === pr.headRefName));
-  return { repo, rewritten, facts: { pr, worktrees, localTip, localInPr, remoteTip, reflogOnly } };
+  const localInPr = localTip !== null && headInClone && succeeds(() => git(repo, "merge-base", "--is-ancestor", localTip, pr.headRefOid));
+  const remoteTip = remotes.head
+    ? /^([0-9a-f]+)\t/.exec(git(repo, "ls-remote", "--heads", remotes.head, `refs/heads/${pr.headRefName}`))?.[1] ?? null
+    : null;
+  const { reflogOnly, rewritten } = unreachableCommits(repo, pr, headInClone, remotes.head, worktrees.filter((tree) => tree.branch === pr.headRefName));
+  return { repo, rewritten, facts: { pr, worktrees, localTip, headInClone, localInPr, remoteTip, reflogOnly, destination, remotes, login } };
 }
 
 // reflogOnly counts commits that only a worktree's HEAD reflog reaches, which `git worktree remove`
 // deletes. As in worktree-audit.mjs, a commit that the branch reflog lists, such as the tip before a
 // rebase or an amend, is history the user rewrote. Deleting the branch leaves those unreachable, so
 // they are listed as rewritten for recovery until git gc prunes them.
-function unreachableCommits(repo, pr, trees) {
+function unreachableCommits(repo, pr, headInClone, headRemote, trees) {
   const walk = (cwd, ref) => {
     try {
       return git(cwd, "rev-list", "--walk-reflogs", ref).split("\n").filter(Boolean);
@@ -190,9 +237,9 @@ function unreachableCommits(repo, pr, trees) {
     }
   };
   const branch = `refs/heads/${pr.headRefName}`;
-  const tracking = `refs/remotes/origin/${pr.headRefName}`;
+  const tracking = headRemote && `refs/remotes/${headRemote}/${pr.headRefName}`;
   const branchLog = walk(repo, branch);
-  const pushed = [...walk(repo, tracking), pr.headRefOid].map((sha) => `^${sha}`);
+  const pushed = [...(tracking ? walk(repo, tracking) : []), ...(headInClone ? [pr.headRefOid] : [])].map((sha) => `^${sha}`);
   const revList = (args, revisions) =>
     execFileSync("git", ["rev-list", ...args, "--stdin"], {
       cwd: repo, encoding: "utf8", input: `${revisions.join("\n")}\n`, stdio: ["pipe", "pipe", "pipe"], maxBuffer: Infinity,
@@ -213,12 +260,12 @@ const ACTIONS = {
   "remove-worktree": (repo, { path }) => git(repo, "worktree", "remove", "--force", path),
   "remove-derived-data": (repo, { path }) => rmSync(path, { recursive: true, force: true }),
   "delete-local-branch": (repo, { branch }) => git(repo, "branch", "-D", branch),
-  "delete-remote-branch": (repo, { branch, expect }) =>
-    git(repo, "push", `--force-with-lease=refs/heads/${branch}:${expect}`, "origin", "--delete", branch),
-  "update-trunk": (repo, { branch, path }) =>
+  "delete-remote-branch": (repo, { remote, branch, expect }) =>
+    git(repo, "push", `--force-with-lease=refs/heads/${branch}:${expect}`, remote, "--delete", branch),
+  "update-trunk": (repo, { remote, branch, path }) =>
     path
-      ? git(path, "pull", "--ff-only", "origin", branch)
-      : git(repo, "fetch", "origin", `refs/heads/${branch}:refs/heads/${branch}`),
+      ? git(path, "pull", "--ff-only", remote, branch)
+      : git(repo, "fetch", remote, `refs/heads/${branch}:refs/heads/${branch}`),
 };
 
 async function main(argv) {

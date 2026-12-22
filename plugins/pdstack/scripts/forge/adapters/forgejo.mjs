@@ -43,7 +43,7 @@ function pullRequest(pr, { checks = [], review = "none" } = {}) {
     draft: Boolean(pr.draft),
     url: pr.html_url ?? "",
     author: pr.user?.login ?? "",
-    head: { ref: pr.head?.ref ?? "", sha: pr.head?.sha ?? "" },
+    head: { ref: pr.head?.ref ?? "", sha: pr.head?.sha ?? "", repo: pr.head?.repo?.full_name || null },
     base: { ref: pr.base?.ref ?? "" },
     crossRepository: pr.head?.repo_id !== pr.base?.repo_id,
     mergeable: state !== "open" ? "unknown" : pr.mergeable ? "yes" : "no",
