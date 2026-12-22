@@ -85,6 +85,7 @@ export function isErrorOutput(text) {
 }
 
 export function renderError(error, { json = false } = {}) {
-  if (json) return JSON.stringify({ error: error.message, code: error.code, help: error.hints ?? [] }, null, 2);
-  return renderOutput([encode({ error: error.message, code: error.code })], error.hints ?? []);
+  const help = [...(error.hints ?? []), ...(error.notes ?? [])];
+  if (json) return JSON.stringify({ error: error.message, code: error.code, help }, null, 2);
+  return renderOutput([encode({ error: error.message, code: error.code })], help);
 }

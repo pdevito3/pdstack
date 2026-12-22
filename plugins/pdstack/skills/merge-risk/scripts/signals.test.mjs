@@ -127,3 +127,21 @@ test("with no arguments the CLI diffs HEAD against main and reports kinds, line 
 		rmSync(repo, { recursive: true, force: true });
 	}
 });
+
+test("with no arguments the CLI still reports the local diff when origin is on a forge forge cannot use", () => {
+	const repo = mkdtempSync(join(tmpdir(), "merge-risk-"));
+	try {
+		const run = (...args) => execFileSync("git", args, { cwd: repo, encoding: "utf8" });
+		run("init", "-q", "-b", "main");
+		run("remote", "add", "origin", "https://gitlab.com/o/r.git");
+		writeFileSync(join(repo, "a.ts"), "a\n");
+		run("add", "a.ts");
+		run("-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "commit", "-qm", "a");
+		run("checkout", "-qb", "feature");
+		const out = JSON.parse(execFileSync("node", [script], { cwd: repo, encoding: "utf8" }));
+		assert.equal(out.pr, null);
+		assert.equal(out.base, "main");
+	} finally {
+		rmSync(repo, { recursive: true, force: true });
+	}
+});

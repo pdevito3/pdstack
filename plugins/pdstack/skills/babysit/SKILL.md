@@ -8,7 +8,7 @@ user-invocable: false
 
 Claude Code analog of Cursor's built-in `/babysit`. The implementation is a loop over `forge`, which means `node <plugin>/scripts/forge/forge.mjs`, the pdstack forge CLI, with `<plugin>` two folders above this skill's folder, plus the Claude Code `loop` skill for pacing.
 
-Inside pdmode, the **Babysit** playbook ([`../pdmode/playbooks/babysit.md`](../pdmode/playbooks/babysit.md)) supersedes this skill: it owns mode declaration, the merge frontier, stack safety, and the `watch-pr` watcher. This skill stays the standalone `/babysit` entry point for a single PR outside a pdmode run.
+Inside pdmode, the **Babysit** playbook ([`../pdmode/playbooks/babysit.md`](../pdmode/playbooks/babysit.md)) supersedes this skill: it owns mode declaration, the merge frontier, stack safety, and the `forge pr watch` watcher. This skill stays the standalone `/babysit` entry point for a single PR outside a pdmode run.
 
 ## When to use
 

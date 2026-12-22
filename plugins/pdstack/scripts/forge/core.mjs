@@ -3,7 +3,7 @@ import { encode, renderLines, renderOutput, truncate } from "./output.mjs";
 
 /**
  * @typedef {"github" | "forgejo"} ForgeType
- * @typedef {{ type: ForgeType, host: string, owner?: string, repo?: string, pinned?: { owner: string, repo: string, host?: string }, cwd?: string }} ForgeConfig
+ * @typedef {{ type: ForgeType, host: string, owner?: string, repo?: string, guessed?: true, pinned?: { owner: string, repo: string, host?: string }, cwd?: string }} ForgeConfig
  *   cwd is the checkout the forge CLI runs in, when it is not the process's directory.
  * @typedef {"threadReply" | "threadResolve" | "autoMergeHeadGuard" | "artifacts" | "subIssues" | "ciLogs" | "repoRules"} Capability
  * @typedef {Record<Capability, boolean>} Capabilities
@@ -25,11 +25,12 @@ import { encode, renderLines, renderOutput, truncate } from "./output.mjs";
  */
 
 export class ForgeError extends Error {
-  /** @param {string} code @param {string} message @param {string[]} [hints] */
-  constructor(code, message, hints = []) {
+  /** @param {string} code @param {string} message @param {string[]} [hints] @param {string[]} [notes] */
+  constructor(code, message, hints = [], notes = []) {
     super(message);
     this.code = code;
     this.hints = hints;
+    this.notes = notes;
   }
 }
 
@@ -530,7 +531,7 @@ export async function invoke(adapter, verb, args = {}) {
   try {
     return await run.call(adapter, args);
   } catch (error) {
-    throw error instanceof ForgeError && error.hints.length === 0 ? new ForgeError(error.code, error.message, nextSteps(error.code, verb)) : error;
+    throw error instanceof ForgeError && error.hints.length === 0 ? new ForgeError(error.code, error.message, nextSteps(error.code, verb), error.notes) : error;
   }
 }
 

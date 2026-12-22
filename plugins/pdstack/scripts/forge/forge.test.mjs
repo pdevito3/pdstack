@@ -937,3 +937,88 @@ describe("passthrough verbs", { skip }, () => {
     assert.deepEqual(calls, []);
   });
 });
+
+describe("a GitLab origin", { skip }, () => {
+  test("says forge supports only GitHub and Forgejo and names the fallback, not a forge key to fix", () => {
+    const { out, status, calls } = forge(["pr", "list", "--json"], [], { remote: "https://gitlab.com/team/app.git" });
+    assert.equal(status, 1);
+    assert.deepEqual(calls, []);
+    const error = JSON.parse(out);
+    assert.equal(error.code, "CONFIG");
+    assert.match(error.error, /forge supports only GitHub and Forgejo/);
+    assert.match(error.help[0], /local markdown tracker/);
+    assert.ok(!error.help.some((line) => line.startsWith("Fix the forge key")), out);
+  });
+});
+
+describe("a host forge took for GitHub Enterprise", { skip }, () => {
+  const selfHosted = { remote: "https://git.example.org/team/app.git" };
+  const forgejoKey = 'add {"forge":{"type":"forgejo","host":"git.example.org"}} to .agents/pdstack.json';
+
+  test("names the forge key, not the checkout, when gh finds no repository there", () => {
+    const { out, status } = forge(["repo", "view"], [{ when: "^api", stderr: "failed to run git: fatal: not a git repository\n", status: 1 }], selfHosted);
+    assert.equal(status, 1);
+    assert.match(out, /code: CONFIG/);
+    assert.match(out, /git\.example\.org did not answer as GitHub; forge took it for GitHub Enterprise because no forge key names its forge/);
+    assert.ok(out.includes(forgejoKey), out);
+    assert.doesNotMatch(out, /Run forge inside the repository's checkout/);
+  });
+
+  test("names the forge key when the host answers with a web page", () => {
+    const { out, status } = forge(["repo", "view"], [{ when: "^api", stdout: "<!DOCTYPE html>\n<html></html>\n" }], selfHosted);
+    assert.equal(status, 1);
+    assert.match(out, /code: CONFIG/);
+    assert.match(out, /gh printed something other than JSON: <!DOCTYPE html>/);
+    assert.ok(out.includes(forgejoKey), out);
+  });
+
+  test("keeps gh's answer and adds the forge key hint to an error from the forge itself", () => {
+    const { out } = forge(["pr", "view", "7"], [{ when: "^pr view", stderr: "HTTP 401: Bad credentials\n", status: 1 }], selfHosted);
+    assert.match(out, /code: AUTH/);
+    assert.ok(out.includes(forgejoKey), out);
+  });
+
+  test("keeps gh's own error for a GitHub Enterprise answer, such as a detached HEAD, and adds the forge key hint last", () => {
+    const { out } = forge(["pr", "merge", "7", "--squash", "--head", HEAD], [{ when: "^pr merge", stderr: "X Pull request #7 is not mergeable: the merge commit cannot be cleanly created.\n", status: 1 }], selfHosted);
+    assert.doesNotMatch(out, /code: CONFIG|did not answer as GitHub/);
+    assert.ok(out.trimEnd().endsWith(forgejoKey), out);
+  });
+
+  test("names the forge key when a Forgejo server refuses gh's GraphQL call", () => {
+    const stderr = "HTTP 405: 405 Method Not Allowed (https://git.example.org/api/graphql)\n";
+    for (const argv of [["pr", "view", "1"], ["pr", "view", "1", "--repo", "git.example.org/team/app"]]) {
+      const { out } = forge(argv, [{ when: "^pr view", stderr, status: 1 }], selfHosted);
+      assert.match(out, /code: CONFIG/, argv.join(" "));
+      assert.ok(out.includes(forgejoKey), out);
+    }
+  });
+
+  test("gives an error that GitHub Enterprise could give the same code, message, and hints as on github.com, plus the forge key hint", () => {
+    const errors = {
+      "a missing PR": [["pr", "view", "7"], "^pr view", "HTTP 404: Not Found (https://api.example/graphql)\n"],
+      "a merge conflict": [["pr", "merge", "7", "--squash", "--head", HEAD], "^pr merge", "X Pull request #7 is not mergeable: the merge commit cannot be cleanly created.\n"],
+      "bad credentials": [["pr", "view", "7"], "^pr view", "HTTP 401: Bad credentials\n"],
+      "a server that is down": [["pr", "view", "7"], "^pr view", "error connecting to git.example.org\n"],
+    };
+    const hint = `If git.example.org runs Forgejo, ${forgejoKey}`;
+    for (const [name, [argv, when, stderr]] of Object.entries(errors)) {
+      const run = (options) => JSON.parse(forge([...argv, "--json"], [{ when, stderr, status: 1 }], options).out);
+      const onGithub = run({});
+      const onGuess = run(selfHosted);
+      assert.ok(onGithub.help.length > 0, name);
+      assert.deepEqual(onGuess, { ...onGithub, help: [...onGithub.help, hint] }, name);
+    }
+  });
+
+  test("names the real host under --repo host/owner/name, so no guess applies", () => {
+    const { out } = forge(["repo", "view", "--repo", "github.com/o/r"], [{ when: "^api", stderr: "error connecting to api.github.com\n", status: 1 }], selfHosted);
+    assert.doesNotMatch(out, /forge key|did not answer/);
+  });
+
+  test("leaves a configured host's errors alone", () => {
+    const config = { forge: { type: "github", host: "git.example.org" } };
+    const { out } = forge(["repo", "view"], [{ when: "^api", stderr: "failed to run git: fatal: not a git repository\n", status: 1 }], { ...selfHosted, config });
+    assert.match(out, /code: USAGE/);
+    assert.doesNotMatch(out, /forge key/);
+  });
+});
