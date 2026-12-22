@@ -294,7 +294,7 @@ process.stdout.write(JSON.stringify(reply));
   });
 
   test("when no remote names the PR's repository and the clone lacks its head, holds one entry with that reason", () => {
-    const { repo, run } = scenario("renamed", { pushedElsewhere: true });
+    const { repo, worktree, run } = scenario("renamed", { pushedElsewhere: true });
     git(repo, "remote", "set-url", "origin", insteadOfBareRepo(remoteUrl("acme", "old-name"), join(root, "renamed", "parent.git")));
     const result = run();
     assert.equal(result.status, 1, result.stderr);
@@ -302,6 +302,7 @@ process.stdout.write(JSON.stringify(reply));
       { target: "feat, main", reason: "no remote of this clone is github.com/acme/renamed, the repository the PR merged into; add one and run again" },
     ]);
     assert.equal(git(repo, "branch", "--list", "feat").trim(), "feat", "local branch kept");
+    assert.ok(!existsSync(worktree), "clean worktree removed, its commits kept on the branch");
   });
 
   test("holds a worktree with an untracked file and still deletes the remote branch", () => {
