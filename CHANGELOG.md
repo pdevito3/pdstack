@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.0](https://github.com/pdevito3/pdstack/compare/v0.16.0...v0.17.0) (2026-12-23)
+
+
+### Features
+
+* **review-gate:** repeat the review until no fix is left, up to five reviews ([#112](https://github.com/pdevito3/pdstack/issues/112)) ([bcf5365](https://github.com/pdevito3/pdstack/commit/bcf53656a4715fb2b640ddbc10ba6074d41dad35))
+
 ## [0.16.0](https://github.com/pdevito3/pdstack/compare/v0.15.0...v0.16.0) (2026-12-22)
 
 
