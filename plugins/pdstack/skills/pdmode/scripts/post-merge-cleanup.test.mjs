@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { after, describe, test } from "node:test";
 
-import { lockLive, mergedPrAt, parseStatus, parseWorktrees, plan, rebuildable, sweepCandidates } from "./post-merge-cleanup.mjs";
+import { lockLive, mergedPrAt, parseStatus, parseWorktrees, plan, rebuildable, releaseLock, sweepCandidates, takeLock } from "./post-merge-cleanup.mjs";
 
 const pr = { number: 7, state: "MERGED", headRefName: "feat", headRefOid: "f1", baseRefName: "main", isCrossRepository: false };
 const tree = (path, branch, extra = {}) => ({ path, branch, locked: null, prunable: false, primary: false, dirty: [], modified: [], derivedData: [], ...extra });
@@ -144,11 +144,12 @@ describe("plan", () => {
   });
 });
 
-test("sweepCandidates takes each pushed branch other than trunk whose remote copy is gone", () => {
-  const branches = [["main", "origin"], ["gone", "origin"], ["kept", "origin"], ["never-pushed", null], ["unreadable", "mirror"]]
-    .map(([name, remote]) => ({ name, tip: "t", remote }));
-  const remoteHeads = new Map([["origin", new Set(["kept"])]]);
-  assert.deepEqual(sweepCandidates({ trunk: "main", branches, remoteHeads }).map(({ name }) => name), ["gone"]);
+test("sweepCandidates takes each pushed branch other than trunk whose upstream ref is gone", () => {
+  const branches = [["main", "origin", "main"], ["gone", "origin", "gone"], ["kept", "origin", "kept"], ["on-main", "origin", "main"],
+    ["renamed", "origin", "old-name"], ["never-pushed", null, ""], ["unreadable", "mirror", "unreadable"]]
+    .map(([name, remote, ref]) => ({ name, tip: "t", remote, upstreamRef: ref && `refs/heads/${ref}` }));
+  const remoteHeads = new Map([["origin", new Set(["refs/heads/main", "refs/heads/kept", "refs/heads/renamed"])]]);
+  assert.deepEqual(sweepCandidates({ trunk: "main", branches, remoteHeads }).map(({ name }) => name), ["gone", "renamed"]);
 });
 
 test("mergedPrAt matches only a merged PR whose head is the branch at its local tip", () => {
@@ -163,6 +164,26 @@ test("lockLive treats a lock older than 30 minutes as stale", () => {
   assert.equal(lockLive(null, now), false);
   assert.equal(lockLive(now - 29 * 60_000, now), true);
   assert.equal(lockLive(now - 31 * 60_000, now), false);
+});
+
+test("releaseLock leaves a lock that another sweep took over after ours went stale", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sweep-lock-"));
+  try {
+    const lock = join(dir, "sweep.lock");
+    const first = takeLock(lock);
+    assert.ok(first);
+    assert.equal(takeLock(lock), null, "a fresh lock blocks a second sweep");
+    const old = new Date(Date.now() - 31 * 60_000);
+    utimesSync(lock, old, old);
+    const second = takeLock(lock);
+    assert.ok(second && second !== first);
+    releaseLock(lock, first);
+    assert.equal(readFileSync(lock, "utf8"), second, "the stale owner's release keeps the new lock");
+    releaseLock(lock, second);
+    assert.ok(!existsSync(lock));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("rebuildable accepts build output and not user files", () => {
@@ -291,6 +312,8 @@ describe("post-merge-cleanup.mjs against real repositories", { skip: process.pla
       headRepository: { name }, headRepositoryOwner: { login: fork ? "me" : "acme" },
     };
     const prsFile = join(bin, "prs.json");
+    const ghLog = join(bin, "gh.log");
+    const ghCalls = (pattern) => (existsSync(ghLog) ? readFileSync(ghLog, "utf8").split("\n").filter((line) => pattern.test(line)).length : 0);
     const listPrs = (prs) => writeFileSync(prsFile, JSON.stringify(prs));
     listPrs({ feat: [{ number: 7, state: "MERGED", isDraft: false, headRefName: "feat", headRefOid: head }] });
     const repoView = { html_url: `https://github.com/acme/${name}`, full_name: `acme/${name}`, default_branch: "main" };
@@ -298,18 +321,20 @@ describe("post-merge-cleanup.mjs against real repositories", { skip: process.pla
 const args = process.argv.slice(2);
 const api = args[0] === "api" ? args[1] : null;
 const flag = (name) => args.includes(name) ? args[args.indexOf(name) + 1] : null;
+require("fs").appendFileSync(${JSON.stringify(ghLog)}, args.join(" ") + "\\n");
 const list = args[0] === "pr" && args[1] === "list" ? JSON.parse(require("fs").readFileSync(${JSON.stringify(prsFile)}, "utf8"))[flag("--head")] ?? [] : null;
+if (list === "hang") Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 600_000);
 const reply = list ?? (api === "repos/{owner}/{repo}" ? ${JSON.stringify(repoView)} : api === "user" ? { login: "me" } : ${JSON.stringify(view)});
 process.stdout.write(JSON.stringify(reply));
 `);
     chmodSync(join(bin, "gh"), 0o755);
-    const run = (cwd = repo, args = ["7"]) => {
+    const run = (cwd = repo, args = ["7"], extraEnv = {}) => {
       const result = spawnSync(process.execPath, [join(import.meta.dirname, "post-merge-cleanup.mjs"), ...args], {
-        cwd, env: { ...env, PATH: `${bin}${delimiter}${env.PATH}` }, encoding: "utf8",
+        cwd, env: { ...env, PATH: `${bin}${delimiter}${env.PATH}`, ...extraEnv }, encoding: "utf8",
       });
       return { status: result.status, report: result.stdout ? JSON.parse(result.stdout) : null, stderr: result.stderr };
     };
-    return { dir, parent, fork: fromFork, repo, worktree, head, run, listPrs };
+    return { dir, parent, fork: fromFork, repo, worktree, head, bin, run, listPrs, ghCalls };
   }
 
   test("cleans up a squash-merged PR, and a rerun has nothing left to do", () => {
@@ -647,5 +672,76 @@ process.stdout.write(JSON.stringify(reply));
     const stale = run(repo, ["--merged"]);
     assert.equal(stale.status, 0, stale.stderr);
     assert.ok(!existsSync(worktree), "merged worktree removed");
+  });
+
+  test("--merged keeps the worktree records of a worktree whose folder moved", () => {
+    const setup = scenario("sweep-moved");
+    const wip = branchWithWorktree(setup.repo, setup.dir, "wip");
+    commitIn(wip, "wip.txt");
+    const moved = join(setup.dir, "moved-wip");
+    execFileSync("mv", [wip, moved]);
+    const record = join(setup.repo, ".git", "worktrees", "wip");
+    assert.ok(existsSync(record));
+    sweepKeeps(setup, "feat", setup.worktree);
+    assert.ok(existsSync(join(record, "HEAD")), "worktree record kept");
+    git(setup.repo, "worktree", "repair", moved);
+    assert.match(git(moved, "log", "-1", "--format=%s"), /^wip\.txt$/);
+  });
+
+  test("--merged keeps a branch that tracks trunk and was pushed under its own name to a fork", () => {
+    const setup = scenario("sweep-tracks-main");
+    const fork = join(setup.dir, "fork.git");
+    git(setup.dir, "clone", "--quiet", "--bare", setup.parent, fork);
+    git(setup.repo, "remote", "add", "myfork", fork);
+    const path = join(setup.dir, "worktrees", "topic");
+    git(setup.repo, "worktree", "add", "--quiet", "--track", "-b", "topic", path, "origin/main");
+    const tip = commitIn(path, "topic.txt");
+    git(path, "push", "--quiet", "myfork", "topic");
+    setup.listPrs({ topic: [{ number: 9, state: "MERGED", isDraft: false, headRefName: "topic", headRefOid: tip }] });
+    sweepKeeps(setup, "topic", path, { remote: false });
+    assert.notEqual(git(setup.repo, "ls-remote", "--heads", "myfork", "topic"), "", "fork copy left as it was");
+  });
+
+  test("--merged ends a hung remote or forge call at its timeout, cleans the rest, and releases the lock", () => {
+    const setup = scenario("sweep-hang");
+    deleteRemote(setup.repo, "feat");
+    writeFileSync(join(setup.bin, "git-remote-slow"), "#!/bin/sh\nsleep 20\n");
+    chmodSync(join(setup.bin, "git-remote-slow"), 0o755);
+    git(setup.repo, "remote", "add", "mirror", "slow::nowhere");
+    git(setup.repo, "branch", "mirrored", "main");
+    git(setup.repo, "config", "branch.mirrored.remote", "mirror");
+    git(setup.repo, "config", "branch.mirrored.merge", "refs/heads/mirrored");
+    const slow = branchWithWorktree(setup.repo, setup.dir, "slow-pr");
+    commitIn(slow, "slow.txt");
+    git(slow, "push", "--quiet", "-u", "origin", "slow-pr");
+    deleteRemote(setup.repo, "slow-pr");
+    setup.listPrs({ feat: [{ number: 7, state: "MERGED", isDraft: false, headRefName: "feat", headRefOid: setup.head }], "slow-pr": "hang" });
+    const started = Date.now();
+    const result = setup.run(setup.repo, ["--merged"], { PDSTACK_SWEEP_TIMEOUT_MS: "1500" });
+    assert.ok(Date.now() - started < 30_000, "the sweep did not wait for the hung calls");
+    assert.equal(result.status, 0, JSON.stringify(result.report) + result.stderr);
+    assert.match(result.stderr, /skipped slow-pr/);
+    assert.deepEqual(result.report.reports.map((report) => report.pr), [7]);
+    assert.deepEqual(result.report.checked.map(({ branch }) => branch), ["feat"]);
+    assert.ok(!existsSync(setup.worktree), "merged worktree removed");
+    assert.ok(existsSync(slow), "worktree of the hung lookup kept");
+    assert.notEqual(git(setup.repo, "branch", "--list", "mirrored"), "", "branch of the hung remote kept");
+    assert.ok(!existsSync(join(setup.repo, ".git", "pdstack", "sweep.lock")), "lock released");
+  });
+
+  test("--merged looks up an unmatched branch again only after its tip moves", () => {
+    const setup = scenario("sweep-cache");
+    const docs = branchWithWorktree(setup.repo, setup.dir, "docs");
+    commitIn(docs, "docs.txt");
+    git(docs, "push", "--quiet", "-u", "origin", "docs");
+    deleteRemote(setup.repo, "docs");
+    const lookups = () => setup.ghCalls(/^pr list .*--head docs\b/);
+    sweepKeeps(setup, "docs", docs, { remote: false });
+    assert.equal(lookups(), 1);
+    sweepKeeps(setup, "docs", docs, { remote: false });
+    assert.equal(lookups(), 1, "an unchanged tip with no merged PR is not looked up again");
+    commitIn(docs, "more.txt");
+    sweepKeeps(setup, "docs", docs, { remote: false });
+    assert.equal(lookups(), 2, "a moved tip is looked up");
   });
 });

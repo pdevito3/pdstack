@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
-import { linkSync, mkdirSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { linkSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -92,7 +93,11 @@ export function plan({ pr, worktrees, localTip, headInClone, localInPr, remoteTi
 }
 
 function git(cwd, ...args) {
-  return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: Infinity })
+  return remoteGit(undefined, cwd, ...args);
+}
+
+function remoteGit(timeout, cwd, ...args) {
+  return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: Infinity, timeout })
     .replace(/\n+$/, "");
 }
 
@@ -193,8 +198,8 @@ function remotesFor(cwd, destination, pr) {
   return { base, head: pr.isCrossRepository ? named(pr.headRepo) : base };
 }
 
-async function readFacts(cwd, number) {
-  const forge = openForge(loadForge(cwd));
+async function readFacts(cwd, number, timeout) {
+  const forge = openForge({ ...loadForge(cwd), timeout });
   const view = await invoke(forge, "pr view", { number: Number(number) });
   const destination = (await invoke(forge, "repo view", {})).repo;
   const login = view.crossRepository ? await invoke(forge, "repo whoami", {}) : null;
@@ -220,12 +225,12 @@ async function readFacts(cwd, number) {
     : null;
   let headInClone = !localTip || succeeds(() => git(repo, "cat-file", "-e", `${pr.headRefOid}^{commit}`));
   if (!headInClone && remotes.base) {
-    git(repo, "fetch", "--no-tags", "--no-write-fetch-head", remotes.base, `refs/pull/${pr.number}/head`);
+    remoteGit(timeout, repo, "fetch", "--no-tags", "--no-write-fetch-head", remotes.base, `refs/pull/${pr.number}/head`);
     headInClone = true;
   }
   const localInPr = localTip !== null && headInClone && succeeds(() => git(repo, "merge-base", "--is-ancestor", localTip, pr.headRefOid));
   const remoteTip = remotes.head
-    ? /^([0-9a-f]+)\t/.exec(git(repo, "ls-remote", "--heads", remotes.head, `refs/heads/${pr.headRefName}`))?.[1] ?? null
+    ? /^([0-9a-f]+)\t/.exec(remoteGit(timeout, repo, "ls-remote", "--heads", remotes.head, `refs/heads/${pr.headRefName}`))?.[1] ?? null
     : null;
   const { reflogOnly, rewritten } = unreachableCommits(repo, pr, headInClone, remotes.head, worktrees.filter((tree) => tree.branch === pr.headRefName));
   return { repo, rewritten, facts: { pr, worktrees, localTip, headInClone, localInPr, remoteTip, reflogOnly, destination, remotes, login } };
@@ -270,21 +275,21 @@ const ACTIONS = {
   "delete-local-branch": (repo, { branch }) => git(repo, "branch", "-D", branch),
   "delete-remote-branch": (repo, { remote, branch, expect }) =>
     git(repo, "push", `--force-with-lease=refs/heads/${branch}:${expect}`, remote, "--delete", branch),
-  "update-trunk": (repo, { remote, branch, path }) =>
+  "update-trunk": (repo, { remote, branch, path }, timeout) =>
     path
-      ? git(path, "pull", "--ff-only", remote, branch)
-      : git(repo, "fetch", remote, `refs/heads/${branch}:refs/heads/${branch}`),
+      ? remoteGit(timeout, path, "pull", "--ff-only", remote, branch)
+      : remoteGit(timeout, repo, "fetch", remote, `refs/heads/${branch}:refs/heads/${branch}`),
 };
 
 const failure = (error) => error.stderr?.toString().trim() || error.message;
 
 async function cleanup(cwd, number, sweep = null) {
-  const { repo, facts, rewritten } = await readFacts(cwd, number);
+  const { repo, facts, rewritten } = await readFacts(cwd, number, sweep?.timeout);
   const { done, held } = plan({ ...facts, sweep });
   const report = { pr: facts.pr.number, done: [], held };
   for (const step of done) {
     try {
-      ACTIONS[step.action](repo, step);
+      ACTIONS[step.action](repo, step, sweep?.timeout);
       report.done.push(step);
     } catch (error) {
       held.push({ target: step.path ?? step.branch, reason: `${step.action} failed: ${failure(error)}` });
@@ -296,6 +301,7 @@ async function cleanup(cwd, number, sweep = null) {
 
 export const SWEEP_EVERY = 60 * 60 * 1000;
 const STALE_LOCK = 30 * 60 * 1000;
+const NETWORK_TIMEOUT = 60 * 1000;
 
 export function sweepFiles(commonDir) {
   const dir = join(commonDir, "pdstack");
@@ -313,63 +319,98 @@ export function mtime(path) {
 export const lockLive = (lockMtime, now) => lockMtime !== null && now - lockMtime < STALE_LOCK;
 
 export const sweepCandidates = ({ trunk, branches, remoteHeads }) =>
-  branches.filter(({ name, remote }) => name !== trunk && remote && remoteHeads.has(remote) && !remoteHeads.get(remote).has(name));
+  branches.filter(({ name, remote, upstreamRef }) => name !== trunk && remote && remoteHeads.has(remote) && !remoteHeads.get(remote).has(upstreamRef));
+
+export const knownUnmerged = (checked, { name, tip }) => checked.some((entry) => entry.branch === name && entry.tip === tip && entry.pr === null);
 
 // A PR from any fork can share the branch's name, so only a merged PR whose head is the local tip matches.
 export const mergedPrAt = ({ name, tip }, prs) =>
   prs.find((pr) => pr.state === "merged" && pr.head.ref === name && pr.head.sha === tip) ?? null;
 
-function readableRemoteHeads(cwd, remotes) {
+function readableRemoteHeads(cwd, remotes, timeout) {
   const heads = new Map();
   for (const remote of remotes) {
     try {
-      heads.set(remote, new Set(git(cwd, "ls-remote", "--heads", remote).split("\n").filter(Boolean).map((line) => line.split("\trefs/heads/")[1])));
+      heads.set(remote, new Set(remoteGit(timeout, cwd, "ls-remote", "--heads", remote).split("\n").filter(Boolean).map((line) => line.split("\t")[1])));
     } catch {}
   }
   return heads;
 }
 
-async function sweep(cwd) {
-  const forge = openForge(loadForge(cwd));
-  git(cwd, "worktree", "prune");
+async function sweep(cwd, { timeout, checked: before }) {
+  const forge = openForge({ ...loadForge(cwd), timeout });
   const { defaultBranch: trunk, repo: destination } = await invoke(forge, "repo view", {});
   const names = git(cwd, "remote").split("\n").filter(Boolean);
   const fallback = remotesFor(cwd, destination, { isCrossRepository: false }).base ?? "origin";
-  const branches = git(cwd, "for-each-ref", "--format=%(refname:lstrip=2)%09%(objectname)%09%(upstream:remotename)", "refs/heads")
+  const branches = git(cwd, "for-each-ref", "--format=%(refname:lstrip=2)%09%(objectname)%09%(upstream:remotename)%09%(upstream:remoteref)", "refs/heads")
     .split("\n")
     .filter(Boolean)
     .map((line) => {
-      const [name, tip, upstream] = line.split("\t");
-      return { name, tip, remote: upstream ? (names.includes(upstream) ? upstream : fallback) : null };
+      const [name, tip, remote, upstreamRef] = line.split("\t");
+      return { name, tip, remote: remote ? (names.includes(remote) ? remote : fallback) : null, upstreamRef };
     });
-  const heads = readableRemoteHeads(cwd, new Set(branches.map(({ remote }) => remote).filter(Boolean)));
+  const heads = readableRemoteHeads(cwd, new Set(branches.map(({ remote }) => remote).filter(Boolean)), timeout);
   let here = null;
   try {
     here = git(cwd, "rev-parse", "--show-toplevel");
   } catch {} // a bare repository has no worktree here
   const reports = [];
+  const checked = [];
   for (const branch of sweepCandidates({ trunk, branches, remoteHeads: heads })) {
-    const pr = mergedPrAt(branch, (await invoke(forge, "pr list", { state: "merged", head: branch.name })).prs);
+    if (knownUnmerged(before, branch)) {
+      checked.push({ branch: branch.name, tip: branch.tip, pr: null });
+      continue;
+    }
+    let listed;
+    try {
+      listed = (await invoke(forge, "pr list", { state: "merged", head: branch.name })).prs;
+    } catch (error) {
+      console.error(`post-merge-cleanup: skipped ${branch.name}: ${failure(error)}`);
+      continue;
+    }
+    const pr = mergedPrAt(branch, listed);
+    checked.push({ branch: branch.name, tip: branch.tip, pr: pr?.number ?? null });
     if (!pr) continue;
     try {
-      reports.push(await cleanup(cwd, pr.number, { worktree: here }));
+      reports.push(await cleanup(cwd, pr.number, { worktree: here, timeout }));
     } catch (error) {
       reports.push({ pr: pr.number, done: [], held: [{ target: `PR #${pr.number}`, reason: `cleanup failed: ${failure(error)}` }] });
     }
   }
-  return { at: new Date().toISOString(), reports };
+  return { at: new Date().toISOString(), reports, checked };
 }
 
-function takeLock(lock) {
-  const create = () => succeeds(() => writeFileSync(lock, String(process.pid), { flag: "wx" }));
-  if (create()) return true;
-  if (lockLive(mtime(lock), Date.now())) return false;
+function readJson(path) {
+  try {
+    return JSON.parse(readFileSync(path, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+function contents(path) {
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    return null;
+  }
+}
+
+export function takeLock(lock) {
+  const token = `${process.pid} ${randomUUID()}`;
+  const create = () => succeeds(() => writeFileSync(lock, token, { flag: "wx" }));
+  if (create()) return token;
+  if (lockLive(mtime(lock), Date.now())) return null;
   const aside = `${lock}.${process.pid}.${Date.now()}.stale`;
-  if (!succeeds(() => renameSync(lock, aside))) return false;
+  if (!succeeds(() => renameSync(lock, aside))) return null;
   const movedFreshLock = lockLive(mtime(aside), Date.now());
   if (movedFreshLock) succeeds(() => linkSync(aside, lock));
   rmSync(aside, { force: true });
-  return !movedFreshLock && create();
+  return !movedFreshLock && create() ? token : null;
+}
+
+export function releaseLock(lock, token) {
+  if (contents(lock) === token) rmSync(lock, { force: true });
 }
 
 async function sweepMain(cwd) {
@@ -381,13 +422,15 @@ async function sweepMain(cwd) {
     console.error(`post-merge-cleanup: ${failure(error)}`);
     return 2;
   }
-  if (!takeLock(files.lock)) {
+  const token = takeLock(files.lock);
+  if (!token) {
     console.error("post-merge-cleanup: another sweep is running in this repository");
     return 0;
   }
   let result;
   try {
-    result = await sweep(cwd);
+    const timeout = Number(process.env.PDSTACK_SWEEP_TIMEOUT_MS) || NETWORK_TIMEOUT;
+    result = await sweep(cwd, { timeout, checked: readJson(files.result)?.checked ?? [] });
     const temp = `${files.result}.${process.pid}.tmp`;
     writeFileSync(temp, `${JSON.stringify(result, null, 2)}\n`);
     renameSync(temp, files.result);
@@ -395,7 +438,7 @@ async function sweepMain(cwd) {
     console.error(`post-merge-cleanup: ${failure(error)}`);
     return 2;
   } finally {
-    rmSync(files.lock, { force: true });
+    releaseLock(files.lock, token);
   }
   console.log(JSON.stringify(result, null, 2));
   return result.reports.some((report) => report.held.length) ? 1 : 0;
