@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.18.0](https://github.com/pdevito3/pdstack/compare/v0.17.0...v0.18.0) (2026-12-27)
+
+
+### Features
+
+* **post-merge-cleanup:** sweep merged branches at session start ([#123](https://github.com/pdevito3/pdstack/issues/123)) ([1e90381](https://github.com/pdevito3/pdstack/commit/1e90381b110b87833c8dd4b5ca553300b8273a90))
+
+
+### Bug Fixes
+
+* **post-merge-cleanup:** stop holding merged worktrees for rebase copies and build output ([#119](https://github.com/pdevito3/pdstack/issues/119)) ([f28ef70](https://github.com/pdevito3/pdstack/commit/f28ef701f45081907bb9d5d44774358e8740df95))
+
 ## [0.17.0](https://github.com/pdevito3/pdstack/compare/v0.16.0...v0.17.0) (2026-12-23)
 
 
