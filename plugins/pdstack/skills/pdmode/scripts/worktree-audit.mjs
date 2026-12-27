@@ -52,7 +52,7 @@ const HEADER = ["SIZE", "AGE", "MERGED", "DIRTY", "REMOTE", "PR", "LAST_CHAT", "
 export const DISPOSABLE = new Set([
   ".build", ".cache", ".dart_tool", ".DS_Store", ".gradle", ".lake", ".lycheecache", ".mypy_cache", ".next", ".nuxt",
   ".parcel-cache", ".pytest_cache", ".ruff_cache", ".svelte-kit", ".tox", ".turbo", ".venv", "__pycache__", "build",
-  "coverage", "DerivedData", "dist", "node_modules", "target", "venv",
+  ".content-collections", "coverage", "DerivedData", "dist", "node_modules", "target", "TestResults", "venv",
 ]);
 
 export function classify(facts) {
@@ -430,11 +430,25 @@ function autostashes(path) {
   }
 }
 
+// `git log --walk-reflogs --format=%H%x09%gs HEAD` output in, the commits to count as work out. A
+// rebase step's entry names a copy that the rebase made of a commit that still exists, such as a pick
+// that a later fixup replaced, so only entries of other kinds count.
+export function reflogWork(output) {
+  const work = new Set();
+  for (const line of output.split("\n")) {
+    const tab = line.indexOf("\t");
+    const subject = line.slice(tab + 1);
+    if (tab > 0 && !subject.startsWith("rebase") && !subject.startsWith("pull --rebase")) work.add(line.slice(0, tab));
+  }
+  return [...work];
+}
+
 // Counts commits that only this worktree's HEAD reflog reaches, which
 // `git worktree remove` deletes. A commit a branch reflog also lists, such as
 // a rebased branch's old tip, lives in the shared logs and survives removal.
+// Rebase steps are left out: see reflogWork.
 function reflogOnly(path, branchLogged) {
-  const visited = new Set(git(path, "rev-list", "--walk-reflogs", "HEAD").split("\n").filter(Boolean));
+  const visited = reflogWork(git(path, "log", "--walk-reflogs", "--format=%H%x09%gs", "HEAD"));
   const input = [...visited, ...[...branchLogged].map((sha) => `^${sha}`)].join("\n");
   // `--not` before `--stdin` leaves the stdin revisions unnegated.
   return Number(execFileSync("git", ["rev-list", "--count", "--not", "--branches", "--tags", "--remotes", "--stdin"], {

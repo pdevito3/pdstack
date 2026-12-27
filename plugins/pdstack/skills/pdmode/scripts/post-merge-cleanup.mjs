@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import { loadForge, parseRemote } from "../../../scripts/forge/config.mjs";
 import { invoke, openForge } from "../../../scripts/forge/forge.mjs";
-import { DISPOSABLE } from "./worktree-audit.mjs";
+import { DISPOSABLE, reflogWork } from "./worktree-audit.mjs";
 import { foldersForWorktree } from "./xcode-derived-data.mjs";
 
 // `--porcelain -z` output: NUL-separated fields, one record per worktree, the primary worktree first.
@@ -101,11 +101,12 @@ function succeeds(run) {
 
 // `bin/` and `obj/` are .NET output only beside a project file. A hand-written `bin/` of scripts has none.
 const DOTNET_OUTPUT = new Set(["bin", "obj"]);
-const DOTNET_PROJECT = /\.(cs|fs|vb)proj$/;
+const DOTNET_PROJECT = /\.(cs|fs|vb|es)proj$/;
 
-// `name` is relative to `root`. Without a root, `bin/` and `obj/` count as work.
+// `name` is relative to `root`. Without a root, `bin/` and `obj/` count as work. An MSBuild task
+// on macOS can write a Windows path, so `\` separates parts too.
 export function rebuildable(name, root) {
-  const parts = name.split("/");
+  const parts = name.split(/[\\/]/);
   return parts.some((part, i) =>
     DISPOSABLE.has(part) || (root && DOTNET_OUTPUT.has(part) && hasDotnetProject(join(root, ...parts.slice(0, i)))));
 }
@@ -227,15 +228,17 @@ async function readFacts(cwd, number) {
 // reflogOnly counts commits that only a worktree's HEAD reflog reaches, which `git worktree remove`
 // deletes. As in worktree-audit.mjs, a commit that the branch reflog lists, such as the tip before a
 // rebase or an amend, is history the user rewrote. Deleting the branch leaves those unreachable, so
-// they are listed as rewritten for recovery until git gc prunes them.
+// they are listed as rewritten for recovery until git gc prunes them. HEAD reflog entries of rebase
+// steps name copies of commits that still exist, so they are left out: see reflogWork.
 function unreachableCommits(repo, pr, headInClone, headRemote, trees) {
-  const walk = (cwd, ref) => {
+  const reflog = (cwd, command, ...args) => {
     try {
-      return git(cwd, "rev-list", "--walk-reflogs", ref).split("\n").filter(Boolean);
+      return git(cwd, command, "--walk-reflogs", ...args);
     } catch {
-      return [];
+      return "";
     }
   };
+  const walk = (cwd, ref) => reflog(cwd, "rev-list", ref).split("\n").filter(Boolean);
   const branch = `refs/heads/${pr.headRefName}`;
   const tracking = headRemote && `refs/remotes/${headRemote}/${pr.headRefName}`;
   const branchLog = walk(repo, branch);
@@ -244,7 +247,7 @@ function unreachableCommits(repo, pr, headInClone, headRemote, trees) {
     execFileSync("git", ["rev-list", ...args, "--stdin"], {
       cwd: repo, encoding: "utf8", input: `${revisions.join("\n")}\n`, stdio: ["pipe", "pipe", "pipe"], maxBuffer: Infinity,
     }).split("\n").filter(Boolean);
-  const heads = trees.flatMap((tree) => walk(tree.path, "HEAD"));
+  const heads = trees.flatMap((tree) => reflogWork(reflog(tree.path, "log", "--format=%H%x09%gs", "HEAD")));
   const reflogOnly = heads.length
     ? revList(["--not", "--branches", "--tags", "--remotes"], [...heads, ...branchLog.map((sha) => `^${sha}`), ...pushed]).length
     : 0;
