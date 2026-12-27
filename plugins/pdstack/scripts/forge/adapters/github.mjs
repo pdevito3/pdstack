@@ -251,8 +251,9 @@ export function createGithubAdapter(config) {
     Object.assign(process.env, { GH_PROMPT_DISABLED: env.GH_PROMPT_DISABLED, GH_HOST: env.GH_HOST });
   }
   function spawn(args, input) {
-    const result = spawnSync("gh", args, { cwd: config.cwd, env, input, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+    const result = spawnSync("gh", args, { cwd: config.cwd, env, input, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, timeout: config.timeout });
     if (result.error?.code === "ENOENT") throw new ForgeError("FORGE_CLI_MISSING", "gh is not installed", ["Install the GitHub CLI from https://cli.github.com"]);
+    if (result.error?.code === "ETIMEDOUT") throw new ForgeError("FORGE_UNREACHABLE", `gh ${args.slice(0, 2).join(" ")} did not finish in ${config.timeout} ms`);
     if (result.error) throw result.error;
     return result;
   }
