@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { after, describe, test } from "node:test";
 
-import { lockLive, mergedPrAt, parseStatus, parseWorktrees, plan, rebuildable, releaseLock, sweepCandidates, takeLock } from "./post-merge-cleanup.mjs";
+import { lockLive, mergedPrAt, parseStatus, parseSweepResult, parseWorktrees, plan, rebuildable, releaseLock, sweepCandidates, sweepTimeout, takeLock } from "./post-merge-cleanup.mjs";
 
 const pr = { number: 7, state: "MERGED", headRefName: "feat", headRefOid: "f1", baseRefName: "main", isCrossRepository: false };
 const tree = (path, branch, extra = {}) => ({ path, branch, locked: null, prunable: false, primary: false, dirty: [], modified: [], derivedData: [], ...extra });
@@ -28,7 +28,7 @@ describe("plan", () => {
     assert.deepEqual(plan(facts()), {
       done: [
         { action: "remove-worktree", path: "/wt/feat" },
-        { action: "delete-local-branch", branch: "feat" },
+        { action: "delete-local-branch", branch: "feat", expect: "f1" },
         { action: "delete-remote-branch", remote: "origin", branch: "feat", expect: "f1" },
         { action: "update-trunk", remote: "origin", branch: "main", path: "/repo" },
       ],
@@ -157,6 +157,19 @@ test("mergedPrAt matches only a merged PR whose head is the branch at its local 
   const branch = { name: "docs", tip: "aaa" };
   assert.equal(mergedPrAt(branch, [listed(9, "merged", "docs", "bbb"), listed(8, "open", "docs", "aaa")]), null, "a stranger's fork PR, and an open PR");
   assert.equal(mergedPrAt(branch, [listed(9, "merged", "docs", "bbb"), listed(4, "merged", "docs", "aaa")]).number, 4);
+});
+
+test("parseSweepResult keeps a well-formed result and rejects each wrong shape", () => {
+  const good = { at: "x", reports: [{ pr: 7, done: [{ action: "update-trunk" }], held: [{ target: "main", reason: "r" }] }], checked: [{ branch: "feat", tip: "f1", pr: null }] };
+  assert.equal(parseSweepResult(good), good);
+  for (const bad of [null, "x", [], { ...good, checked: {} }, { ...good, checked: [null] }, { at: "x", checked: [] }, { ...good, reports: [{ done: [], held: [null] }] }, { ...good, at: 1 }]) {
+    assert.equal(parseSweepResult(bad), null, JSON.stringify(bad));
+  }
+});
+
+test("sweepTimeout takes only a positive whole number of milliseconds", () => {
+  assert.equal(sweepTimeout("1500"), 1500);
+  for (const value of [undefined, "", "0", "-1", "1.5", "1e3", "abc"]) assert.equal(sweepTimeout(value), 60_000, String(value));
 });
 
 test("lockLive treats a lock older than 30 minutes as stale", () => {
@@ -743,5 +756,102 @@ process.stdout.write(JSON.stringify(reply));
     commitIn(docs, "more.txt");
     sweepKeeps(setup, "docs", docs, { remote: false });
     assert.equal(lookups(), 2, "a moved tip is looked up");
+  });
+
+  const realGit = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+  const recordGit = ({ bin }, { atFirstMergeBase = "" } = {}) => {
+    const window = join(bin, "window.sh");
+    const ran = `${window}.ran`;
+    writeFileSync(window, atFirstMergeBase);
+    writeFileSync(join(bin, "git"), `#!/bin/sh
+echo "$*" >> ${JSON.stringify(join(bin, "git.log"))}
+if [ "$1" = merge-base ] && [ -f ${JSON.stringify(window)} ]; then mv ${JSON.stringify(window)} ${JSON.stringify(ran)}; sh ${JSON.stringify(ran)}; fi
+exec ${JSON.stringify(realGit)} "$@"
+`);
+    chmodSync(join(bin, "git"), 0o755);
+    return {
+      calls: () => readFileSync(join(bin, "git.log"), "utf8").split("\n").filter(Boolean),
+      ran: () => existsSync(ran),
+    };
+  };
+  const sh = (value) => `'${value.replaceAll("'", "'\\''")}'`;
+
+  for (const [mode, args] of [["a sweep", ["--merged"]], ["a cleanup of one PR", ["7"]]]) {
+    test(`${mode} keeps a file that another session writes in the worktree during the cleanup`, () => {
+      const setup = scenario(`race-file-${args[0].replace(/\W/g, "")}`);
+      deleteRemote(setup.repo, "feat");
+      const window = recordGit(setup, { atFirstMergeBase: `echo work > ${sh(join(setup.worktree, "notes.md"))}\n` });
+      const result = setup.run(setup.repo, args);
+      assert.ok(window.ran(), "the other session ran during the cleanup");
+      assert.equal(result.status, 1, JSON.stringify(result.report) + result.stderr);
+      assert.deepEqual((result.report.reports?.[0] ?? result.report).held, [
+        { target: setup.worktree, reason: "worktree changed during the cleanup; run again" },
+        { target: "feat", reason: "a held worktree still holds the local branch" },
+      ]);
+      assert.equal(readFileSync(join(setup.worktree, "notes.md"), "utf8"), "work\n", "file kept");
+      assert.equal(git(setup.repo, "rev-parse", "feat"), setup.head, "branch kept");
+    });
+
+    test(`${mode} keeps a commit that another session makes in the worktree during the cleanup`, () => {
+      const setup = scenario(`race-commit-${args[0].replace(/\W/g, "")}`);
+      deleteRemote(setup.repo, "feat");
+      const tree = sh(setup.worktree);
+      const window = recordGit(setup, { atFirstMergeBase: `echo work > ${tree}/notes.md && ${sh(realGit)} -C ${tree} add notes.md && ${sh(realGit)} -C ${tree} commit --quiet -m notes\n` });
+      const result = setup.run(setup.repo, args);
+      assert.ok(window.ran(), "the other session ran during the cleanup");
+      assert.equal(result.status, 1, JSON.stringify(result.report) + result.stderr);
+      assert.ok(existsSync(join(setup.worktree, "notes.md")), "worktree kept");
+      assert.equal(git(setup.repo, "log", "-1", "--format=%s", "feat"), "notes", "branch kept with the new commit");
+    });
+  }
+
+  test("keeps a branch whose tip another session moves during the cleanup", () => {
+    const setup = scenario("race-tip");
+    deleteRemote(setup.repo, "feat");
+    git(setup.repo, "worktree", "remove", setup.worktree);
+    const later = commitIn(branchWithWorktree(setup.repo, setup.dir, "side"), "later.txt");
+    const window = recordGit(setup, { atFirstMergeBase: `${sh(realGit)} -C ${sh(setup.repo)} branch --force feat ${later}\n` });
+    const result = setup.run(setup.repo, ["--merged"]);
+    assert.ok(window.ran(), "the other session ran during the cleanup");
+    assert.equal(result.status, 1, JSON.stringify(result.report) + result.stderr);
+    assert.deepEqual(result.report.reports[0].held.map(({ target }) => target), ["feat"]);
+    assert.match(result.report.reports[0].held[0].reason, /^delete-local-branch failed: /);
+    assert.equal(git(setup.repo, "rev-parse", "feat"), later, "moved branch kept");
+  });
+
+  test("--merged asks the remote for its branches once and skips the per-PR lookup", () => {
+    const setup = scenario("sweep-ls-remote");
+    deleteRemote(setup.repo, "feat");
+    const { calls } = recordGit(setup);
+    const result = setup.run(setup.repo, ["--merged"]);
+    assert.equal(result.status, 0, JSON.stringify(result.report) + result.stderr);
+    assert.ok(!existsSync(setup.worktree), "merged worktree removed");
+    assert.deepEqual(calls().filter((call) => call.startsWith("ls-remote")), ["ls-remote --heads origin"]);
+  });
+
+  test("--merged treats a non-positive or fractional timeout as the default", () => {
+    for (const value of ["-1", "1.5"]) {
+      const setup = scenario(`sweep-timeout${value.replace(/\W/g, "")}`);
+      deleteRemote(setup.repo, "feat");
+      const result = setup.run(setup.repo, ["--merged"], { PDSTACK_SWEEP_TIMEOUT_MS: value });
+      assert.equal(result.status, 0, JSON.stringify(result.report) + result.stderr);
+      assert.ok(!existsSync(setup.worktree), `merged worktree removed with a timeout of ${value}`);
+    }
+  });
+
+  test("--merged reads a sweep.json of the wrong shape as no earlier result", () => {
+    const shapes = {
+      "checked-object": { at: "x", reports: [], checked: {} },
+      "checked-null": { at: "x", reports: [], checked: [null] },
+    };
+    for (const [name, saved] of Object.entries(shapes)) {
+      const setup = scenario(`sweep-shape-${name}`);
+      deleteRemote(setup.repo, "feat");
+      mkdirSync(join(setup.repo, ".git", "pdstack"));
+      writeFileSync(join(setup.repo, ".git", "pdstack", "sweep.json"), JSON.stringify(saved));
+      const result = setup.run(setup.repo, ["--merged"]);
+      assert.equal(result.status, 0, `${name}: ${result.stderr}`);
+      assert.ok(!existsSync(setup.worktree), `${name}: merged worktree removed`);
+    }
   });
 });

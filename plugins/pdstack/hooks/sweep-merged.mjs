@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 import { execFileSync, spawn } from "node:child_process";
-import { closeSync, mkdirSync, openSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, realpathSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
-import { lockLive, mtime, SWEEP_EVERY, sweepFiles } from "../skills/pdmode/scripts/post-merge-cleanup.mjs";
+import { lockLive, mtime, parseSweepResult, readJson, SWEEP_EVERY, sweepFiles } from "../skills/pdmode/scripts/post-merge-cleanup.mjs";
 import { readHookEvent } from "./read-event.mjs";
 
 const CLEANUP = join(resolve(import.meta.dirname, ".."), "skills", "pdmode", "scripts", "post-merge-cleanup.mjs");
@@ -23,25 +23,22 @@ export function summaryLine(result, shownHeld = []) {
   return held.length ? `${line}; held ${held.length}: ${held.join("; ")}` : line;
 }
 
-function readJson(path) {
-  try {
-    return JSON.parse(readFileSync(path, "utf8"));
-  } catch {
-    return null;
-  }
+function showLastResult(files) {
+  const result = parseSweepResult(readJson(files.result));
+  const shown = readJson(files.shown);
+  if (!result || result.at === shown?.at) return;
+  const line = summaryLine(result, Array.isArray(shown?.held) ? shown.held : []);
+  if (line) console.log(line);
+  writeFileSync(files.shown, JSON.stringify({ at: result.at, held: heldItems(result) }));
 }
 
 function run({ cwd = process.cwd() }) {
   const common = execFileSync("git", ["rev-parse", "--git-common-dir"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
   const files = sweepFiles(resolve(cwd, common));
   mkdirSync(files.dir, { recursive: true });
-  const result = readJson(files.result);
-  const shown = readJson(files.shown);
-  if (result && result.at !== shown?.at) {
-    const line = summaryLine(result, shown?.held);
-    if (line) console.log(line);
-    writeFileSync(files.shown, JSON.stringify({ at: result.at, held: heldItems(result) }));
-  }
+  try {
+    showLastResult(files);
+  } catch {}
   if (!shouldStart({ now: Date.now(), logMtime: mtime(files.log), lockMtime: mtime(files.lock) })) return;
   const log = openSync(files.log, "w");
   spawn(process.execPath, [CLEANUP, "--merged"], { cwd, detached: true, stdio: ["ignore", log, log], windowsHide: true }).unref();

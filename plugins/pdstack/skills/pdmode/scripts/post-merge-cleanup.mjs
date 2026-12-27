@@ -63,7 +63,7 @@ export function plan({ pr, worktrees, localTip, headInClone, localInPr, remoteTi
     else if (unmerged) held.push({ target: branch, reason: unmerged });
     else if (!branchFree) held.push({ target: branch, reason: "a held worktree still holds the local branch" });
     else if (lost) held.push({ target: branch, reason: lost });
-    else done.push({ action: "delete-local-branch", branch });
+    else done.push({ action: "delete-local-branch", branch, expect: localTip });
   }
   // The branch of a PR from another person's fork is theirs to clean up.
   const ours = !pr.isCrossRepository || pr.headRepo?.split("/")[0].toLowerCase() === login?.toLowerCase();
@@ -198,7 +198,7 @@ function remotesFor(cwd, destination, pr) {
   return { base, head: pr.isCrossRepository ? named(pr.headRepo) : base };
 }
 
-async function readFacts(cwd, number, timeout) {
+async function readFacts(cwd, number, { timeout, remoteKnownGone }) {
   const forge = openForge({ ...loadForge(cwd), timeout });
   const view = await invoke(forge, "pr view", { number: Number(number) });
   const destination = (await invoke(forge, "repo view", {})).repo;
@@ -218,7 +218,7 @@ async function readFacts(cwd, number, timeout) {
   const worktrees = records
     .map((tree, index) => ({ ...tree, primary: index === 0 }))
     .filter((tree) => !tree.bare && !tree.prunable && [pr.headRefName, pr.baseRefName].includes(tree.branch))
-    .map((tree) => ({ ...tree, ...status(tree.path) }));
+    .map((tree) => ({ ...tree, ...snapshot(tree.path) }));
   for (const tree of worktrees) tree.derivedData = tree.branch === pr.headRefName ? foldersForWorktree(tree.path) : [];
   const localTip = succeeds(() => git(repo, "rev-parse", "--verify", "--quiet", `refs/heads/${pr.headRefName}`))
     ? git(repo, "rev-parse", `refs/heads/${pr.headRefName}`)
@@ -229,12 +229,16 @@ async function readFacts(cwd, number, timeout) {
     headInClone = true;
   }
   const localInPr = localTip !== null && headInClone && succeeds(() => git(repo, "merge-base", "--is-ancestor", localTip, pr.headRefOid));
-  const remoteTip = remotes.head
+  const remoteTip = remotes.head && !remoteKnownGone
     ? /^([0-9a-f]+)\t/.exec(remoteGit(timeout, repo, "ls-remote", "--heads", remotes.head, `refs/heads/${pr.headRefName}`))?.[1] ?? null
     : null;
   const { reflogOnly, rewritten } = unreachableCommits(repo, pr, headInClone, remotes.head, worktrees.filter((tree) => tree.branch === pr.headRefName));
   return { repo, rewritten, facts: { pr, worktrees, localTip, headInClone, localInPr, remoteTip, reflogOnly, destination, remotes, login } };
 }
+
+const snapshot = (path) => ({ head: git(path, "rev-parse", "HEAD"), ...status(path) });
+
+const sameWork = (before, now) => before.head === now.head && before.dirty.join("\0") === now.dirty.join("\0");
 
 // reflogOnly counts commits that only a worktree's HEAD reflog reaches, which `git worktree remove`
 // deletes. As in worktree-audit.mjs, a commit that the branch reflog lists, such as the tip before a
@@ -272,7 +276,10 @@ function unreachableCommits(repo, pr, headInClone, headRemote, trees) {
 const ACTIONS = {
   "remove-worktree": (repo, { path }) => git(repo, "worktree", "remove", "--force", path),
   "remove-derived-data": (repo, { path }) => rmSync(path, { recursive: true, force: true }),
-  "delete-local-branch": (repo, { branch }) => git(repo, "branch", "-D", branch),
+  "delete-local-branch": (repo, { branch, expect }) => {
+    git(repo, "update-ref", "-d", `refs/heads/${branch}`, expect);
+    succeeds(() => git(repo, "config", "--remove-section", `branch.${branch}`));
+  },
   "delete-remote-branch": (repo, { remote, branch, expect }) =>
     git(repo, "push", `--force-with-lease=refs/heads/${branch}:${expect}`, remote, "--delete", branch),
   "update-trunk": (repo, { remote, branch, path }, timeout) =>
@@ -284,15 +291,27 @@ const ACTIONS = {
 const failure = (error) => error.stderr?.toString().trim() || error.message;
 
 async function cleanup(cwd, number, sweep = null) {
-  const { repo, facts, rewritten } = await readFacts(cwd, number, sweep?.timeout);
+  const { repo, facts, rewritten } = await readFacts(cwd, number, { timeout: sweep?.timeout, remoteKnownGone: sweep !== null });
   const { done, held } = plan({ ...facts, sweep });
   const report = { pr: facts.pr.number, done: [], held };
+  let worktreeKept = false;
   for (const step of done) {
+    const target = step.path ?? step.branch;
     try {
+      if (step.action === "remove-worktree" && !sameWork(facts.worktrees.find((tree) => tree.path === step.path), snapshot(step.path))) {
+        held.push({ target, reason: "worktree changed during the cleanup; run again" });
+        worktreeKept = true;
+        continue;
+      }
+      if (step.action === "delete-local-branch" && worktreeKept) {
+        held.push({ target, reason: "a held worktree still holds the local branch" });
+        continue;
+      }
       ACTIONS[step.action](repo, step, sweep?.timeout);
       report.done.push(step);
     } catch (error) {
-      held.push({ target: step.path ?? step.branch, reason: `${step.action} failed: ${failure(error)}` });
+      held.push({ target, reason: `${step.action} failed: ${failure(error)}` });
+      if (step.action === "remove-worktree") worktreeKept = true;
     }
   }
   if (report.done.some((step) => step.action === "delete-local-branch") && rewritten.length) report.rewritten = rewritten;
@@ -320,6 +339,18 @@ export const lockLive = (lockMtime, now) => lockMtime !== null && now - lockMtim
 
 export const sweepCandidates = ({ trunk, branches, remoteHeads }) =>
   branches.filter(({ name, remote, upstreamRef }) => name !== trunk && remote && remoteHeads.has(remote) && !remoteHeads.get(remote).has(upstreamRef));
+
+const isString = (value) => typeof value === "string";
+const isArray = (value, item) => Array.isArray(value) && value.every((entry) => entry !== null && typeof entry === "object" && item(entry));
+
+export function parseSweepResult(value) {
+  const valid = value !== null && typeof value === "object" && isString(value.at)
+    && isArray(value.reports, ({ done, held }) => isArray(done, ({ action }) => isString(action)) && isArray(held, ({ target, reason }) => isString(target) && isString(reason)))
+    && isArray(value.checked, ({ branch, tip, pr }) => isString(branch) && isString(tip) && (pr === null || Number.isInteger(pr)));
+  return valid ? value : null;
+}
+
+export const sweepTimeout = (value) => (/^[1-9]\d*$/.test(value ?? "") ? Number(value) : NETWORK_TIMEOUT);
 
 export const knownUnmerged = (checked, { name, tip }) => checked.some((entry) => entry.branch === name && entry.tip === tip && entry.pr === null);
 
@@ -380,7 +411,7 @@ async function sweep(cwd, { timeout, checked: before }) {
   return { at: new Date().toISOString(), reports, checked };
 }
 
-function readJson(path) {
+export function readJson(path) {
   try {
     return JSON.parse(readFileSync(path, "utf8"));
   } catch {
@@ -429,8 +460,7 @@ async function sweepMain(cwd) {
   }
   let result;
   try {
-    const timeout = Number(process.env.PDSTACK_SWEEP_TIMEOUT_MS) || NETWORK_TIMEOUT;
-    result = await sweep(cwd, { timeout, checked: readJson(files.result)?.checked ?? [] });
+    result = await sweep(cwd, { timeout: sweepTimeout(process.env.PDSTACK_SWEEP_TIMEOUT_MS), checked: parseSweepResult(readJson(files.result))?.checked ?? [] });
     const temp = `${files.result}.${process.pid}.tmp`;
     writeFileSync(temp, `${JSON.stringify(result, null, 2)}\n`);
     renameSync(temp, files.result);

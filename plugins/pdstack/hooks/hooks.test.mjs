@@ -342,7 +342,7 @@ describe("sweep-merged", () => {
         mkdirSync(state);
         writeFileSync(join(state, "sweep.log"), "");
         const held = { target: "/wt/x", reason: "worktree is locked: agent" };
-        const save = (at, reports) => writeFileSync(join(state, "sweep.json"), JSON.stringify({ at, reports }));
+        const save = (at, reports) => writeFileSync(join(state, "sweep.json"), JSON.stringify({ at, reports, checked: [] }));
         save("2026-12-27T11:00:00.000Z", [report(7, ["delete-local-branch"], [held])]);
         const first = start(dir);
         assert.equal(first.status, 0, first.stderr);
@@ -361,6 +361,17 @@ describe("sweep-merged", () => {
         const pause = () => new Promise((done) => setTimeout(done, 100));
         while (!readFileSync(join(state, "sweep.log"), "utf8").includes("post-merge-cleanup:")) await pause();
         while (existsSync(join(state, "sweep.lock"))) await pause();
+      }));
+
+    test("starts a sweep after a result of the wrong shape", { timeout: 20_000 }, () =>
+      inRepo(async (dir, state) => {
+        mkdirSync(state);
+        writeFileSync(join(state, "sweep.json"), JSON.stringify({ at: "2026-12-27T11:00:00.000Z", checked: [] }));
+        const result = start(dir);
+        assert.equal(result.status, 0, result.stderr);
+        assert.equal(result.stdout, "");
+        assert.ok(existsSync(join(state, "sweep.log")), "sweep started");
+        while (existsSync(join(state, "sweep.lock"))) await new Promise((done) => setTimeout(done, 100));
       }));
 
     test("prints nothing and exits 0 outside a git repository or on a broken result", async () => {
