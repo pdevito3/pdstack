@@ -54,7 +54,7 @@ export function plan({ pr, worktrees, localTip, headInClone, localInPr, remoteTi
       branchFree = false;
     } else {
       done.push({ action: "remove-worktree", path: tree.path });
-      for (const folder of tree.derivedData) done.push({ action: "remove-derived-data", path: folder });
+      for (const folder of tree.derivedData) done.push({ action: "remove-derived-data", path: folder, worktree: tree.path });
     }
   }
   const needsDestinationRemote = new Set();
@@ -277,8 +277,8 @@ const ACTIONS = {
   "remove-worktree": (repo, { path }) => git(repo, "worktree", "remove", "--force", path),
   "remove-derived-data": (repo, { path }) => rmSync(path, { recursive: true, force: true }),
   "delete-local-branch": (repo, { branch, expect }) => {
-    git(repo, "update-ref", "-d", `refs/heads/${branch}`, expect);
-    succeeds(() => git(repo, "config", "--remove-section", `branch.${branch}`));
+    if (git(repo, "rev-parse", "--verify", "--quiet", `refs/heads/${branch}`) !== expect) throw new Error(`${branch} moved during the cleanup; run again`);
+    git(repo, "branch", "-D", branch);
   },
   "delete-remote-branch": (repo, { remote, branch, expect }) =>
     git(repo, "push", `--force-with-lease=refs/heads/${branch}:${expect}`, remote, "--delete", branch),
@@ -294,16 +294,17 @@ async function cleanup(cwd, number, sweep = null) {
   const { repo, facts, rewritten } = await readFacts(cwd, number, { timeout: sweep?.timeout, remoteKnownGone: sweep !== null });
   const { done, held } = plan({ ...facts, sweep });
   const report = { pr: facts.pr.number, done: [], held };
-  let worktreeKept = false;
+  const kept = new Set();
   for (const step of done) {
     const target = step.path ?? step.branch;
     try {
       if (step.action === "remove-worktree" && !sameWork(facts.worktrees.find((tree) => tree.path === step.path), snapshot(step.path))) {
         held.push({ target, reason: "worktree changed during the cleanup; run again" });
-        worktreeKept = true;
+        kept.add(step.path);
         continue;
       }
-      if (step.action === "delete-local-branch" && worktreeKept) {
+      if (step.action === "remove-derived-data" && kept.has(step.worktree)) continue;
+      if (step.action === "delete-local-branch" && kept.size) {
         held.push({ target, reason: "a held worktree still holds the local branch" });
         continue;
       }
@@ -311,7 +312,7 @@ async function cleanup(cwd, number, sweep = null) {
       report.done.push(step);
     } catch (error) {
       held.push({ target, reason: `${step.action} failed: ${failure(error)}` });
-      if (step.action === "remove-worktree") worktreeKept = true;
+      if (step.action === "remove-worktree") kept.add(step.path);
     }
   }
   if (report.done.some((step) => step.action === "delete-local-branch") && rewritten.length) report.rewritten = rewritten;

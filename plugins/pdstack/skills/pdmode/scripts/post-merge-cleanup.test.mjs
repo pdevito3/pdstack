@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { after, describe, test } from "node:test";
@@ -47,7 +47,7 @@ describe("plan", () => {
     const xcode = (extra) => [tree("/repo", "main", { primary: true }), tree("/wt/feat", "feat", { derivedData: ["/dd/App-abc"], ...extra })];
     assert.deepEqual(plan(facts({ worktrees: xcode() })).done.slice(0, 2), [
       { action: "remove-worktree", path: "/wt/feat" },
-      { action: "remove-derived-data", path: "/dd/App-abc" },
+      { action: "remove-derived-data", path: "/dd/App-abc", worktree: "/wt/feat" },
     ]);
     assert.ok(!plan(facts({ worktrees: xcode({ dirty: ["todo.md"] }) })).done.some((step) => step.action === "remove-derived-data"));
   });
@@ -802,6 +802,53 @@ exec ${JSON.stringify(realGit)} "$@"
       assert.equal(result.status, 1, JSON.stringify(result.report) + result.stderr);
       assert.ok(existsSync(join(setup.worktree, "notes.md")), "worktree kept");
       assert.equal(git(setup.repo, "log", "-1", "--format=%s", "feat"), "notes", "branch kept with the new commit");
+    });
+
+    test(`${mode} keeps the Xcode DerivedData of a worktree that changes during the cleanup`, () => {
+      const setup = scenario(`race-xcode-${args[0].replace(/\W/g, "")}`);
+      deleteRemote(setup.repo, "feat");
+      const derivedData = join(setup.dir, "DerivedData");
+      const folder = join(derivedData, "App-abc");
+      mkdirSync(folder, { recursive: true });
+      writeFileSync(join(folder, "info.plist"), `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>WorkspacePath</key><string>${join(setup.worktree, "App.xcodeproj")}</string></dict></plist>
+`);
+      writeFileSync(join(setup.bin, "defaults"), `#!/bin/sh\necho ${sh(derivedData)}\n`);
+      chmodSync(join(setup.bin, "defaults"), 0o755);
+      const window = recordGit(setup, { atFirstMergeBase: `echo work > ${sh(join(setup.worktree, "notes.md"))}\n` });
+      const result = setup.run(setup.repo, args);
+      assert.ok(window.ran(), "the other session ran during the cleanup");
+      assert.equal(result.status, 1, JSON.stringify(result.report) + result.stderr);
+      assert.ok(existsSync(setup.worktree), "worktree kept");
+      assert.ok(existsSync(folder), "DerivedData kept");
+    });
+
+    test(`${mode} keeps a merged branch that a moved worktree still has checked out`, () => {
+      const setup = scenario(`moved-${args[0].replace(/\W/g, "")}`);
+      deleteRemote(setup.repo, "feat");
+      const moved = join(setup.dir, "moved-feat");
+      renameSync(setup.worktree, moved);
+      const result = setup.run(setup.repo, args);
+      assert.equal(result.status, 1, JSON.stringify(result.report) + result.stderr);
+      assert.deepEqual((result.report.reports?.[0] ?? result.report).held.map(({ target }) => target), ["feat"]);
+      assert.equal(git(setup.repo, "rev-parse", "feat"), setup.head, "branch kept");
+      assert.equal(git(moved, "symbolic-ref", "HEAD"), "refs/heads/feat");
+    });
+
+    test(`${mode} keeps a merged branch that a worktree is rebasing`, () => {
+      const setup = scenario(`rebasing-${args[0].replace(/\W/g, "")}`);
+      deleteRemote(setup.repo, "feat");
+      git(setup.worktree, "-c", "sequence.editor=sed -i.bak s/^pick/edit/", "rebase", "--quiet", "-i", "HEAD~1");
+      writeFileSync(join(setup.worktree, "b.txt"), "b, edited during the rebase\n");
+      const result = setup.run(setup.repo, args);
+      assert.equal(result.status, 1, JSON.stringify(result.report) + result.stderr);
+      assert.deepEqual((result.report.reports?.[0] ?? result.report).held.map(({ target }) => target), ["feat"]);
+      assert.equal(git(setup.repo, "rev-parse", "feat"), setup.head, "branch kept");
+      git(setup.worktree, "add", "b.txt");
+      git(setup.worktree, "-c", "core.editor=true", "rebase", "--continue");
+      assert.equal(git(setup.worktree, "symbolic-ref", "HEAD"), "refs/heads/feat");
+      assert.equal(readFileSync(join(setup.worktree, "b.txt"), "utf8"), "b, edited during the rebase\n");
+      assert.equal(git(setup.repo, "rev-parse", "feat"), git(setup.worktree, "rev-parse", "HEAD"), "rebase finished on the branch");
     });
   }
 
