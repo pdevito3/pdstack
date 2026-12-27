@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
-import { readdirSync, realpathSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
@@ -25,7 +25,7 @@ export function parseWorktrees(output) {
 
 // remotes.base and remotes.head name the remotes of the PR's repository and of the repository that
 // holds its branch, the same one unless the PR came from a fork, or null when no remote names it.
-export function plan({ pr, worktrees, localTip, headInClone, localInPr, remoteTip, reflogOnly, destination, remotes: { base, head }, login }) {
+export function plan({ pr, worktrees, localTip, headInClone, localInPr, remoteTip, reflogOnly, destination, remotes: { base, head }, login, sweepWorktree = null }) {
   const done = [];
   const held = [];
   if (pr.state !== "MERGED") {
@@ -40,11 +40,13 @@ export function plan({ pr, worktrees, localTip, headInClone, localInPr, remoteTi
   for (const tree of worktrees.filter((tree) => tree.branch === branch)) {
     const reason = tree.primary
       ? `the primary checkout is on ${branch}; switch it to ${pr.baseRefName}`
-      : tree.locked !== null
-        ? `worktree is locked: ${tree.locked || "no reason given"}`
-        : tree.dirty.length
-          ? `worktree has uncommitted work: ${tree.dirty.join(", ")}`
-          : lost;
+      : tree.path === sweepWorktree
+        ? `the sweep runs in this worktree; run post-merge-cleanup.mjs ${pr.number} from another folder`
+        : tree.locked !== null
+          ? `worktree is locked: ${tree.locked || "no reason given"}`
+          : tree.dirty.length
+            ? `worktree has uncommitted work: ${tree.dirty.join(", ")}`
+            : lost;
     if (reason) {
       held.push({ target: tree.path, reason });
       branchFree = false;
@@ -270,33 +272,130 @@ const ACTIONS = {
       : git(repo, "fetch", remote, `refs/heads/${branch}:refs/heads/${branch}`),
 };
 
-async function main(argv) {
-  if (argv.length !== 1 || !/^\d+$/.test(argv[0])) {
-    console.error("usage: post-merge-cleanup.mjs <pr>");
-    return 2;
-  }
-  let repo;
-  let facts;
-  let rewritten;
-  try {
-    ({ repo, facts, rewritten } = await readFacts(process.cwd(), argv[0]));
-  } catch (error) {
-    console.error(`post-merge-cleanup: ${error.stderr?.toString().trim() || error.message}`);
-    return 2;
-  }
-  const { done, held } = plan(facts);
+const failure = (error) => error.stderr?.toString().trim() || error.message;
+
+async function cleanup(cwd, number, sweepWorktree = null) {
+  const { repo, facts, rewritten } = await readFacts(cwd, number);
+  const { done, held } = plan({ ...facts, sweepWorktree });
   const report = { pr: facts.pr.number, done: [], held };
   for (const step of done) {
     try {
       ACTIONS[step.action](repo, step);
       report.done.push(step);
     } catch (error) {
-      held.push({ target: step.path ?? step.branch, reason: `${step.action} failed: ${error.stderr?.toString().trim() || error.message}` });
+      held.push({ target: step.path ?? step.branch, reason: `${step.action} failed: ${failure(error)}` });
     }
   }
   if (report.done.some((step) => step.action === "delete-local-branch") && rewritten.length) report.rewritten = rewritten;
+  return report;
+}
+
+export const SWEEP_EVERY = 60 * 60 * 1000;
+const STALE_LOCK = 30 * 60 * 1000;
+
+export function sweepFiles(commonDir) {
+  const dir = join(commonDir, "pdstack");
+  return { dir, result: join(dir, "sweep.json"), shown: join(dir, "sweep.shown"), lock: join(dir, "sweep.lock"), log: join(dir, "sweep.log") };
+}
+
+export function mtime(path) {
+  try {
+    return statSync(path).mtimeMs;
+  } catch {
+    return null;
+  }
+}
+
+export const lockLive = (lockMtime, now) => lockMtime !== null && now - lockMtime < STALE_LOCK;
+
+const newestPr = (prs) => prs.reduce((newest, pr) => (pr.number > (newest?.number ?? 0) ? pr : newest), null);
+
+export function sweepTargets(trunk, prsByBranch) {
+  return prsByBranch
+    .filter(({ branch }) => branch !== trunk)
+    .map(({ prs }) => newestPr(prs))
+    .filter((pr) => pr?.state === "merged")
+    .map((pr) => pr.number);
+}
+
+async function sweep(cwd) {
+  const forge = openForge(loadForge(cwd));
+  git(cwd, "worktree", "prune");
+  const trunk = (await invoke(forge, "repo view", {})).defaultBranch;
+  const prsByBranch = [];
+  for (const branch of git(cwd, "for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads").split("\n").filter(Boolean)) {
+    prsByBranch.push({ branch, prs: (await invoke(forge, "pr list", { state: "all", head: branch })).prs });
+  }
+  let here = null;
+  try {
+    here = git(cwd, "rev-parse", "--show-toplevel");
+  } catch {} // a bare repository has no worktree here
+  const reports = [];
+  for (const number of sweepTargets(trunk, prsByBranch)) {
+    try {
+      reports.push(await cleanup(cwd, number, here));
+    } catch (error) {
+      reports.push({ pr: number, done: [], held: [{ target: `PR #${number}`, reason: `cleanup failed: ${failure(error)}` }] });
+    }
+  }
+  return { at: new Date().toISOString(), reports };
+}
+
+function takeLock(lock, retry = true) {
+  try {
+    writeFileSync(lock, String(process.pid), { flag: "wx" });
+    return true;
+  } catch (error) {
+    if (error.code !== "EEXIST" || !retry || lockLive(mtime(lock), Date.now())) return false;
+    rmSync(lock, { force: true });
+    return takeLock(lock, false);
+  }
+}
+
+async function sweepMain(cwd) {
+  let files;
+  try {
+    files = sweepFiles(resolve(cwd, git(cwd, "rev-parse", "--git-common-dir")));
+    mkdirSync(files.dir, { recursive: true });
+  } catch (error) {
+    console.error(`post-merge-cleanup: ${failure(error)}`);
+    return 2;
+  }
+  if (!takeLock(files.lock)) {
+    console.error("post-merge-cleanup: another sweep is running in this repository");
+    return 0;
+  }
+  let result;
+  try {
+    result = await sweep(cwd);
+    const temp = `${files.result}.${process.pid}.tmp`;
+    writeFileSync(temp, `${JSON.stringify(result, null, 2)}\n`);
+    renameSync(temp, files.result);
+  } catch (error) {
+    console.error(`post-merge-cleanup: ${failure(error)}`);
+    return 2;
+  } finally {
+    rmSync(files.lock, { force: true });
+  }
+  console.log(JSON.stringify(result, null, 2));
+  return result.reports.some((report) => report.held.length) ? 1 : 0;
+}
+
+async function main(argv) {
+  if (argv.length === 1 && argv[0] === "--merged") return sweepMain(process.cwd());
+  if (argv.length !== 1 || !/^\d+$/.test(argv[0])) {
+    console.error("usage: post-merge-cleanup.mjs <pr> | --merged");
+    return 2;
+  }
+  let report;
+  try {
+    report = await cleanup(process.cwd(), argv[0]);
+  } catch (error) {
+    console.error(`post-merge-cleanup: ${failure(error)}`);
+    return 2;
+  }
   console.log(JSON.stringify(report, null, 2));
-  return held.length ? 1 : 0;
+  return report.held.length ? 1 : 0;
 }
 
 // node leaves argv[1] unresolved and may set it to a non-file (`node -e ... arg`).

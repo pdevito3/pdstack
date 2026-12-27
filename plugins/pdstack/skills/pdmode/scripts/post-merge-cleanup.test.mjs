@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { after, describe, test } from "node:test";
 
-import { parseStatus, parseWorktrees, plan, rebuildable } from "./post-merge-cleanup.mjs";
+import { lockLive, parseStatus, parseWorktrees, plan, rebuildable, sweepTargets } from "./post-merge-cleanup.mjs";
 
 const pr = { number: 7, state: "MERGED", headRefName: "feat", headRefOid: "f1", baseRefName: "main", isCrossRepository: false };
 const tree = (path, branch, extra = {}) => ({ path, branch, locked: null, prunable: false, primary: false, dirty: [], modified: [], derivedData: [], ...extra });
@@ -121,10 +121,35 @@ describe("plan", () => {
     assert.deepEqual(noCheckout.done.at(-1), { action: "update-trunk", remote: "origin", branch: "main", path: null });
   });
 
+  test("holds the worktree a sweep runs in, and the branch it holds", () => {
+    assert.deepEqual(plan(facts({ sweepWorktree: "/wt/feat" })).held, [
+      { target: "/wt/feat", reason: "the sweep runs in this worktree; run post-merge-cleanup.mjs 7 from another folder" },
+      { target: "feat", reason: "a held worktree still holds the local branch" },
+    ]);
+  });
+
   test("does nothing but update trunk on a rerun", () => {
     const rerun = plan(facts({ worktrees: [tree("/repo", "main", { primary: true })], localTip: null, localInPr: false, remoteTip: null }));
     assert.deepEqual(rerun, { done: [{ action: "update-trunk", remote: "origin", branch: "main", path: "/repo" }], held: [] });
   });
+});
+
+test("sweepTargets picks each branch whose newest PR merged, and never trunk", () => {
+  const listed = (branch, ...prs) => ({ branch, prs: prs.map(([number, state]) => ({ number, state })) });
+  assert.deepEqual(sweepTargets("main", [
+    listed("main", [3, "merged"]),
+    listed("done", [5, "merged"]),
+    listed("reused", [8, "open"], [4, "merged"]),
+    listed("abandoned", [6, "closed"]),
+    listed("local"),
+  ]), [5]);
+});
+
+test("lockLive treats a lock older than 30 minutes as stale", () => {
+  const now = Date.parse("2026-12-27T12:00:00Z");
+  assert.equal(lockLive(null, now), false);
+  assert.equal(lockLive(now - 29 * 60_000, now), true);
+  assert.equal(lockLive(now - 31 * 60_000, now), false);
 });
 
 test("rebuildable accepts build output and not user files", () => {
@@ -195,7 +220,7 @@ describe("post-merge-cleanup.mjs against real repositories", { skip: process.pla
     return url;
   }
 
-  function scenario(name, { amend = false, autosquash = false, fork = false, upstream = fork, pushedElsewhere = false } = {}) {
+  function scenario(name, { amend = false, autosquash = false, fork = false, upstream = fork, pushedElsewhere = false, prsByBranch = {} } = {}) {
     const dir = join(root, name);
     mkdirSync(dir);
     const parent = join(dir, "parent.git");
@@ -252,16 +277,18 @@ describe("post-merge-cleanup.mjs against real repositories", { skip: process.pla
       number: 7, state: "MERGED", headRefName: "feat", headRefOid: head, baseRefName: "main", isCrossRepository: fork,
       headRepository: { name }, headRepositoryOwner: { login: fork ? "me" : "acme" },
     };
+    const prs = { feat: [{ number: 7, state: "MERGED", isDraft: false, headRefName: "feat", headRefOid: head }], ...prsByBranch };
     const repoView = { html_url: `https://github.com/acme/${name}`, full_name: `acme/${name}`, default_branch: "main" };
     writeFileSync(join(bin, "gh"), `#!${process.execPath}
 const args = process.argv.slice(2);
 const api = args[0] === "api" ? args[1] : null;
-const reply = api === "repos/{owner}/{repo}" ? ${JSON.stringify(repoView)} : api === "user" ? { login: "me" } : ${JSON.stringify(view)};
+const list = args[0] === "pr" && args[1] === "list" ? ${JSON.stringify(prs)}[args[args.indexOf("--head") + 1]] ?? [] : null;
+const reply = list ?? (api === "repos/{owner}/{repo}" ? ${JSON.stringify(repoView)} : api === "user" ? { login: "me" } : ${JSON.stringify(view)});
 process.stdout.write(JSON.stringify(reply));
 `);
     chmodSync(join(bin, "gh"), 0o755);
-    const run = (cwd = repo) => {
-      const result = spawnSync(process.execPath, [join(import.meta.dirname, "post-merge-cleanup.mjs"), "7"], {
+    const run = (cwd = repo, args = ["7"]) => {
+      const result = spawnSync(process.execPath, [join(import.meta.dirname, "post-merge-cleanup.mjs"), ...args], {
         cwd, env: { ...env, PATH: `${bin}${delimiter}${env.PATH}` }, encoding: "utf8",
       });
       return { status: result.status, report: result.stdout ? JSON.parse(result.stdout) : null, stderr: result.stderr };
@@ -498,5 +525,55 @@ process.stdout.write(JSON.stringify(reply));
     assert.equal(result.status, 1);
     assert.deepEqual(result.report.held, [{ target: "feat", reason: "local branch has commits that are not in the merged PR" }]);
     assert.notEqual(git(repo, "branch", "--list", "feat"), "", "local branch kept");
+  });
+  const branchWithWorktree = (repo, dir, branch) => {
+    const path = join(dir, "worktrees", branch);
+    git(repo, "worktree", "add", "--quiet", "-b", branch, path, "main");
+    return path;
+  };
+
+  test("--merged cleans each branch whose PR merged, leaves the others, and records the result", () => {
+    const prsByBranch = { wip: [{ number: 8, state: "OPEN", isDraft: false, headRefName: "wip", headRefOid: "0".repeat(40) }] };
+    const { dir, repo, worktree, run } = scenario("sweep", { prsByBranch });
+    const wip = branchWithWorktree(repo, dir, "wip");
+    git(repo, "branch", "local-only", "main");
+    const result = run(repo, ["--merged"]);
+    assert.equal(result.status, 0, JSON.stringify(result.report) + result.stderr);
+    assert.deepEqual(result.report.reports.map((report) => report.pr), [7]);
+    assert.ok(!existsSync(worktree), "merged worktree removed");
+    assert.equal(git(repo, "branch", "--list", "feat"), "", "merged branch deleted");
+    assert.ok(existsSync(wip), "open-PR worktree kept");
+    assert.deepEqual(git(repo, "branch", "--list", "--format=%(refname:short)").split("\n"), ["local-only", "main", "wip"]);
+    const saved = JSON.parse(readFileSync(join(repo, ".git", "pdstack", "sweep.json"), "utf8"));
+    assert.deepEqual(saved, result.report);
+    assert.ok(!existsSync(join(repo, ".git", "pdstack", "sweep.lock")), "lock removed");
+  });
+
+  test("--merged holds the worktree it runs in", () => {
+    const { repo, worktree, run } = scenario("sweep-here");
+    const result = run(worktree, ["--merged"]);
+    assert.equal(result.status, 1, result.stderr);
+    assert.deepEqual(result.report.reports[0].held, [
+      { target: worktree, reason: "the sweep runs in this worktree; run post-merge-cleanup.mjs 7 from another folder" },
+      { target: "feat", reason: "a held worktree still holds the local branch" },
+    ]);
+    assert.ok(existsSync(worktree), "worktree kept");
+    assert.notEqual(git(repo, "branch", "--list", "feat"), "", "local branch kept");
+  });
+
+  test("--merged does nothing while another sweep holds a fresh lock, and takes a stale one", () => {
+    const { repo, worktree, run } = scenario("sweep-locked");
+    const lock = join(repo, ".git", "pdstack", "sweep.lock");
+    mkdirSync(join(repo, ".git", "pdstack"));
+    writeFileSync(lock, "1");
+    const blocked = run(repo, ["--merged"]);
+    assert.equal(blocked.status, 0, blocked.stderr);
+    assert.match(blocked.stderr, /another sweep is running/);
+    assert.ok(existsSync(worktree), "nothing removed");
+    const old = new Date(Date.now() - 31 * 60_000);
+    utimesSync(lock, old, old);
+    const stale = run(repo, ["--merged"]);
+    assert.equal(stale.status, 0, stale.stderr);
+    assert.ok(!existsSync(worktree), "merged worktree removed");
   });
 });
