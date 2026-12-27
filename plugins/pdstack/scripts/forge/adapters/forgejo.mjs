@@ -414,13 +414,13 @@ export function createForgejoAdapter(config) {
       return pullRequest(pr, { checks, review: reviewDecision(reviews) });
     },
 
-    async prList({ state = "open", author, head, limit = 30 }) {
+    async prList({ state = "open", author, head, base, limit = 30 }) {
       const max = Number(limit);
       const login = author === "@me" ? await whoami() : author;
       const query = new URLSearchParams({ state: state === "merged" ? "closed" : state, ...(login ? { poster: login } : {}) });
       const prs = await collect(`${repoPath()}/pulls?${query}`, {
         what: `PRs of ${named()}`,
-        keep: (pr) => (state !== "merged" || pr.merged) && (!login || pr.user?.login === login) && (!head || pr.head?.ref === head),
+        keep: (pr) => (state !== "merged" || pr.merged) && (!login || pr.user?.login === login) && (!head || pr.head?.ref === head) && (!base || pr.base?.ref === base),
         max,
       });
       const rows = prs.map((pr) => {

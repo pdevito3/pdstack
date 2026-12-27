@@ -310,13 +310,14 @@ export const lockLive = (lockMtime, now) => lockMtime !== null && now - lockMtim
 
 const newestPr = (prs) => prs.reduce((newest, pr) => (pr.number > (newest?.number ?? 0) ? pr : newest), null);
 
-export function sweepTargets(trunk, prsByBranch) {
+export function mergedBranches(trunk, prsByBranch) {
   return prsByBranch
     .filter(({ branch }) => branch !== trunk)
-    .map(({ prs }) => newestPr(prs))
-    .filter((pr) => pr?.state === "merged")
-    .map((pr) => pr.number);
+    .map(({ branch, prs }) => ({ branch, pr: newestPr(prs) }))
+    .filter(({ pr }) => pr?.state === "merged");
 }
+
+export const sweepTargets = (merged, baseBranches) => merged.filter(({ branch }) => !baseBranches.has(branch)).map(({ pr }) => pr.number);
 
 async function sweep(cwd) {
   const forge = openForge(loadForge(cwd));
@@ -330,8 +331,13 @@ async function sweep(cwd) {
   try {
     here = git(cwd, "rev-parse", "--show-toplevel");
   } catch {} // a bare repository has no worktree here
+  const merged = mergedBranches(trunk, prsByBranch);
+  const baseBranches = new Set();
+  for (const { branch } of merged) {
+    if ((await invoke(forge, "pr list", { state: "all", base: branch, limit: "1" })).prs.length) baseBranches.add(branch);
+  }
   const reports = [];
-  for (const number of sweepTargets(trunk, prsByBranch)) {
+  for (const number of sweepTargets(merged, baseBranches)) {
     try {
       reports.push(await cleanup(cwd, number, here));
     } catch (error) {

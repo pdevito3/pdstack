@@ -114,8 +114,8 @@ export const VERBS = {
     },
   },
   "pr list": {
-    summary: "PRs by state, author, or head branch",
-    options: { state: text, author: text, head: text, limit: text },
+    summary: "PRs by state, author, head branch, or base branch",
+    options: { state: text, author: text, head: text, base: text, limit: text },
     check: (args) => {
       if (args.state && !["open", "closed", "merged", "all"].includes(args.state)) return "--state must be open, closed, merged, or all";
       if (args.limit && !/^[1-9]\d*$/.test(args.limit)) return "--limit must be a positive integer";

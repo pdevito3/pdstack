@@ -372,6 +372,13 @@ describe("forge CLI on Forgejo", () => {
     assert.match(out, /^ {2}2,merged,feat\/two,Add two$/m);
   });
 
+  test("pr list --base keeps only the PRs into that branch", async () => {
+    const intoDevelop = recorded("pull.open", { number: 3, base: { ...F["pull.open"].body.base, ref: "develop" } }).body;
+    const { out } = await forge(["pr", "list", "--base", "develop", "--state", "all"], [at("GET", "/pulls", { status: 200, body: [F["pull.open"].body, intoDevelop] })]);
+    assert.match(out, /^count: 1$/m);
+    assert.match(out, /^ {2}3,open,feat\/one,/m);
+  });
+
   test("pr list asks for pages until it has one more than the limit, and says when more exist", async () => {
     const many = Array.from({ length: 50 }, (_, i) => ({ ...F["pull.open"].body, id: i + 1, number: i + 1 }));
     const { out, calls } = await forge(["pr", "list", "--limit", "3"], [at("GET", "/pulls", { status: 200, body: many })]);

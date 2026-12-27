@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { after, describe, test } from "node:test";
 
-import { lockLive, parseStatus, parseWorktrees, plan, rebuildable, sweepTargets } from "./post-merge-cleanup.mjs";
+import { lockLive, mergedBranches, parseStatus, parseWorktrees, plan, rebuildable, sweepTargets } from "./post-merge-cleanup.mjs";
 
 const pr = { number: 7, state: "MERGED", headRefName: "feat", headRefOid: "f1", baseRefName: "main", isCrossRepository: false };
 const tree = (path, branch, extra = {}) => ({ path, branch, locked: null, prunable: false, primary: false, dirty: [], modified: [], derivedData: [], ...extra });
@@ -134,15 +134,18 @@ describe("plan", () => {
   });
 });
 
-test("sweepTargets picks each branch whose newest PR merged, and never trunk", () => {
+test("sweepTargets picks each branch whose newest PR merged and that no PR uses as its base, and never trunk", () => {
   const listed = (branch, ...prs) => ({ branch, prs: prs.map(([number, state]) => ({ number, state })) });
-  assert.deepEqual(sweepTargets("main", [
+  const merged = mergedBranches("main", [
     listed("main", [3, "merged"]),
     listed("done", [5, "merged"]),
+    listed("develop", [9, "merged"]),
     listed("reused", [8, "open"], [4, "merged"]),
     listed("abandoned", [6, "closed"]),
     listed("local"),
-  ]), [5]);
+  ]);
+  assert.deepEqual(merged.map(({ branch }) => branch), ["done", "develop"]);
+  assert.deepEqual(sweepTargets(merged, new Set(["develop"])), [5]);
 });
 
 test("lockLive treats a lock older than 30 minutes as stale", () => {
@@ -220,7 +223,7 @@ describe("post-merge-cleanup.mjs against real repositories", { skip: process.pla
     return url;
   }
 
-  function scenario(name, { amend = false, autosquash = false, fork = false, upstream = fork, pushedElsewhere = false, prsByBranch = {} } = {}) {
+  function scenario(name, { amend = false, autosquash = false, fork = false, upstream = fork, pushedElsewhere = false, prsByBranch = {}, prsByBase = {} } = {}) {
     const dir = join(root, name);
     mkdirSync(dir);
     const parent = join(dir, "parent.git");
@@ -282,7 +285,8 @@ describe("post-merge-cleanup.mjs against real repositories", { skip: process.pla
     writeFileSync(join(bin, "gh"), `#!${process.execPath}
 const args = process.argv.slice(2);
 const api = args[0] === "api" ? args[1] : null;
-const list = args[0] === "pr" && args[1] === "list" ? ${JSON.stringify(prs)}[args[args.indexOf("--head") + 1]] ?? [] : null;
+const flag = (name) => args.includes(name) ? args[args.indexOf(name) + 1] : null;
+const list = args[0] === "pr" && args[1] === "list" ? (flag("--base") ? ${JSON.stringify(prsByBase)}[flag("--base")] : ${JSON.stringify(prs)}[flag("--head")]) ?? [] : null;
 const reply = list ?? (api === "repos/{owner}/{repo}" ? ${JSON.stringify(repoView)} : api === "user" ? { login: "me" } : ${JSON.stringify(view)});
 process.stdout.write(JSON.stringify(reply));
 `);
@@ -547,6 +551,17 @@ process.stdout.write(JSON.stringify(reply));
     const saved = JSON.parse(readFileSync(join(repo, ".git", "pdstack", "sweep.json"), "utf8"));
     assert.deepEqual(saved, result.report);
     assert.ok(!existsSync(join(repo, ".git", "pdstack", "sweep.lock")), "lock removed");
+  });
+
+  test("--merged keeps a branch whose newest PR merged while another PR uses it as its base", () => {
+    const prsByBase = { feat: [{ number: 10, state: "MERGED", isDraft: false, headRefName: "topic", headRefOid: "0".repeat(40) }] };
+    const { repo, worktree, run } = scenario("sweep-base", { prsByBase });
+    const result = run(repo, ["--merged"]);
+    assert.equal(result.status, 0, JSON.stringify(result.report) + result.stderr);
+    assert.deepEqual(result.report.reports, []);
+    assert.ok(existsSync(worktree), "worktree kept");
+    assert.notEqual(git(repo, "branch", "--list", "feat"), "", "local branch kept");
+    assert.notEqual(git(repo, "ls-remote", "--heads", "origin", "feat"), "", "remote branch kept");
   });
 
   test("--merged holds the worktree it runs in", () => {

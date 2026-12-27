@@ -402,11 +402,12 @@ export function createGithubAdapter(config) {
       return { ...pr, authorRole: lower(role) || null };
     },
 
-    prList({ state = "open", author, head, limit = 30 }) {
+    prList({ state = "open", author, head, base, limit = 30 }) {
       const max = Number(limit);
       const args = ["pr", "list", "--state", state, "--limit", String(max + 1), "--json", LIST_FIELDS];
       if (author) args.push("--author", author);
       if (head) args.push("--head", head);
+      if (base) args.push("--base", base);
       const prs = json(args).map((pr) => {
         const { number, title, state: s, draft, author: a, head: h } = pullRequest(pr);
         return { number, title, state: s, draft, author: a, head: h };
