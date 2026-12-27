@@ -246,7 +246,7 @@ function unreachableCommits(repo, pr, headInClone, headRemote, trees) {
     execFileSync("git", ["rev-list", ...args, "--stdin"], {
       cwd: repo, encoding: "utf8", input: `${revisions.join("\n")}\n`, stdio: ["pipe", "pipe", "pipe"], maxBuffer: Infinity,
     }).split("\n").filter(Boolean);
-  const heads = trees.flatMap((tree) => reflogWork(reflog(tree.path, "log", "--format=%H%x09%gs", "HEAD")));
+  const heads = trees.flatMap((tree) => reflogWork(reflog(tree.path, "log", "--no-show-signature", "--format=%H%x09%gs", "HEAD")));
   const reflogOnly = heads.length
     ? revList(["--not", "--branches", "--tags", "--remotes"], [...heads, ...branchLog.map((sha) => `^${sha}`), ...pushed]).length
     : 0;

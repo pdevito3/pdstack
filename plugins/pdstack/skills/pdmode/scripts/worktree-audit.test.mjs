@@ -9,7 +9,7 @@ test("reflogWork leaves out the copies that rebase steps made and keeps every ot
     "a1\trebase (pick): more",
     "a2\trebase (fixup): feat",
     "e1\tcommit (amend): feat, edited",
-    "e0\trebase -i (edit): feat",
+    "e0\trebase (edit): feat",
     "p1\tpull --rebase (pick): theirs",
     "c3\tcommit: fixup! feat",
     "c2\tcommit: more",

@@ -462,7 +462,7 @@ export function reflogWork(output) {
 // `git worktree remove` deletes. A commit a branch reflog also lists, such as
 // a rebased branch's old tip, lives in the shared logs and survives removal.
 function reflogOnly(path, branchLogged) {
-  const visited = reflogWork(git(path, "log", "--walk-reflogs", "--format=%H%x09%gs", "HEAD"));
+  const visited = reflogWork(git(path, "log", "--walk-reflogs", "--no-show-signature", "--format=%H%x09%gs", "HEAD"));
   const input = [...visited, ...[...branchLogged].map((sha) => `^${sha}`)].join("\n");
   // `--not` before `--stdin` leaves the stdin revisions unnegated.
   return Number(execFileSync("git", ["rev-list", "--count", "--not", "--branches", "--tags", "--remotes", "--stdin"], {
