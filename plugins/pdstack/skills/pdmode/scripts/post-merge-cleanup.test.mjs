@@ -134,6 +134,7 @@ test("rebuildable accepts build output and not user files", () => {
   assert.ok(!rebuildable(".env"));
   assert.ok(rebuildable("TestResults/App.UnitTests-report.html"));
   assert.ok(rebuildable(".content-collections/cache/compare/hangfire/47de51"));
+  assert.ok(!rebuildable("build\\notes.md"), "a file name with a backslash, not a build/ folder");
 });
 
 test("rebuildable accepts bin/ and obj/ only beside a .NET project file", () => {
@@ -380,6 +381,25 @@ process.stdout.write(JSON.stringify(reply));
     writeFileSync(join(worktree, "c.txt"), "c\n");
     git(worktree, "add", "c.txt");
     git(worktree, "commit", "--quiet", "-m", "detached");
+    git(worktree, "switch", "--quiet", "feat");
+    const result = run();
+    assert.equal(result.status, 1);
+    assert.match(result.report.held[0].reason, /^1 commit\(s\) that only a reflog reaches/);
+    assert.ok(existsSync(worktree), "worktree kept");
+    assert.notEqual(git(repo, "branch", "--list", "feat"), "", "local branch kept");
+  });
+
+  test("holds a conflict fix that only a rebase on a detached HEAD wrote", () => {
+    const { repo, worktree, run } = scenario("detached-rebase");
+    for (const branch of ["side", "other"]) {
+      git(worktree, "switch", "--quiet", "-c", branch, "main");
+      writeFileSync(join(worktree, "a.txt"), `${branch}\n`);
+      git(worktree, "commit", "--quiet", "-am", branch);
+    }
+    assert.throws(() => git(worktree, "rebase", "--quiet", "other", git(worktree, "rev-parse", "side")));
+    writeFileSync(join(worktree, "a.txt"), "resolved\n");
+    git(worktree, "add", "a.txt");
+    git(worktree, "-c", "core.editor=true", "rebase", "--continue");
     git(worktree, "switch", "--quiet", "feat");
     const result = run();
     assert.equal(result.status, 1);

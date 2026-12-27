@@ -24,3 +24,52 @@ test("reflogWork leaves out the copies that rebase steps made and keeps every ot
 test("reflogWork reads an empty reflog as no work", () => {
   assert.deepEqual(reflogWork(""), []);
 });
+
+test("reflogWork keeps every entry of a rebase that stopped partway", () => {
+  const output = [
+    "e2\trebase (edit): more",
+    "e1\trebase (continue): feat",
+    "s0\trebase (start): checkout main",
+    "c1\tcommit: feat",
+  ].join("\n");
+  assert.deepEqual(reflogWork(output), ["e2", "e1", "s0", "c1"]);
+});
+
+test("reflogWork keeps the steps of a rebase that finished on a detached HEAD", () => {
+  const output = [
+    "c1\tcheckout: moving from d1 to feat",
+    "d1\trebase (continue): feat",
+    "s0\trebase (start): checkout main",
+    "c1\tcommit: feat",
+  ].join("\n");
+  assert.deepEqual(reflogWork(output), ["c1", "d1", "s0"]);
+});
+
+test("reflogWork keeps the steps of a quit or aborted rebase", () => {
+  const quit = [
+    "c2\tcheckout: moving from e2 to feat",
+    "e2\trebase (edit): more",
+    "e1\trebase (continue): feat",
+    "s0\trebase (start): checkout main",
+  ].join("\n");
+  assert.deepEqual(reflogWork(quit), ["c2", "e2", "e1", "s0"]);
+  const aborted = [
+    "c2\trebase (abort): returning to refs/heads/feat",
+    "e1\trebase (continue): feat",
+    "s0\trebase (start): checkout main",
+  ].join("\n");
+  assert.deepEqual(reflogWork(aborted), ["c2", "e1", "s0"]);
+});
+
+test("reflogWork leaves out the steps of a pull that rebased onto the branch, and keeps what came before", () => {
+  const output = [
+    "p2\tpull -q origin main (finish): returning to refs/heads/main",
+    "p2\tpull -q origin main (pick): mine",
+    "s1\tpull -q origin main (start): checkout s1",
+    "p1\tpull (finish): returning to refs/heads/main",
+    "p1\tpull (pick): mine",
+    "s0\tpull (start): checkout s0",
+    "c1\tcommit: mine",
+  ].join("\n");
+  assert.deepEqual(reflogWork(output), ["c1"]);
+});

@@ -430,15 +430,19 @@ function autostashes(path) {
   }
 }
 
-// `git log --walk-reflogs --format=%H%x09%gs HEAD` output in, the commits to count as work out. A
-// rebase step's entry names a copy that the rebase made of a commit that still exists, such as a pick
-// that a later fixup replaced, so only entries of other kinds count.
+const REBASE_STEP = /^(?:rebase|pull)\b[^:]*\(([a-z -]+)\): (.*)/;
+
+// `git log --walk-reflogs --format=%H%x09%gs HEAD` output in, newest first. The commits to count as work out.
 export function reflogWork(output) {
   const work = new Set();
+  let stepsOfRebaseFinishedOnBranch = false;
   for (const line of output.split("\n")) {
     const tab = line.indexOf("\t");
-    const subject = line.slice(tab + 1);
-    if (tab > 0 && !subject.startsWith("rebase") && !subject.startsWith("pull --rebase")) work.add(line.slice(0, tab));
+    if (tab <= 0) continue;
+    const [, step, message] = line.slice(tab + 1).match(REBASE_STEP) ?? [];
+    if (step === "finish" && message.startsWith("returning to refs/heads/")) stepsOfRebaseFinishedOnBranch = true;
+    if (!(step && stepsOfRebaseFinishedOnBranch)) work.add(line.slice(0, tab));
+    if (step === "start") stepsOfRebaseFinishedOnBranch = false;
   }
   return [...work];
 }
@@ -446,7 +450,6 @@ export function reflogWork(output) {
 // Counts commits that only this worktree's HEAD reflog reaches, which
 // `git worktree remove` deletes. A commit a branch reflog also lists, such as
 // a rebased branch's old tip, lives in the shared logs and survives removal.
-// Rebase steps are left out: see reflogWork.
 function reflogOnly(path, branchLogged) {
   const visited = reflogWork(git(path, "log", "--walk-reflogs", "--format=%H%x09%gs", "HEAD"));
   const input = [...visited, ...[...branchLogged].map((sha) => `^${sha}`)].join("\n");

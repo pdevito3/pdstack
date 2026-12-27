@@ -104,11 +104,11 @@ const DOTNET_OUTPUT = new Set(["bin", "obj"]);
 const DOTNET_PROJECT = /\.(cs|fs|vb|es)proj$/;
 
 // `name` is relative to `root`. Without a root, `bin/` and `obj/` count as work. An MSBuild task
-// on macOS can write a Windows path, so `\` separates parts too.
+// on macOS can write a Windows path, so `\` separates parts in the .NET check too.
 export function rebuildable(name, root) {
-  const parts = name.split(/[\\/]/);
-  return parts.some((part, i) =>
-    DISPOSABLE.has(part) || (root && DOTNET_OUTPUT.has(part) && hasDotnetProject(join(root, ...parts.slice(0, i)))));
+  const msbuildParts = name.split(/[\\/]/);
+  return name.split("/").some((part) => DISPOSABLE.has(part)) || msbuildParts.some((part, i) =>
+    root && DOTNET_OUTPUT.has(part) && hasDotnetProject(join(root, ...msbuildParts.slice(0, i))));
 }
 
 function hasDotnetProject(dir) {
@@ -228,8 +228,7 @@ async function readFacts(cwd, number) {
 // reflogOnly counts commits that only a worktree's HEAD reflog reaches, which `git worktree remove`
 // deletes. As in worktree-audit.mjs, a commit that the branch reflog lists, such as the tip before a
 // rebase or an amend, is history the user rewrote. Deleting the branch leaves those unreachable, so
-// they are listed as rewritten for recovery until git gc prunes them. HEAD reflog entries of rebase
-// steps name copies of commits that still exist, so they are left out: see reflogWork.
+// they are listed as rewritten for recovery until git gc prunes them.
 function unreachableCommits(repo, pr, headInClone, headRemote, trees) {
   const reflog = (cwd, command, ...args) => {
     try {
