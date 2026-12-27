@@ -52,7 +52,7 @@ const HEADER = ["SIZE", "AGE", "MERGED", "DIRTY", "REMOTE", "PR", "LAST_CHAT", "
 export const DISPOSABLE = new Set([
   ".build", ".cache", ".dart_tool", ".DS_Store", ".gradle", ".lake", ".lycheecache", ".mypy_cache", ".next", ".nuxt",
   ".parcel-cache", ".pytest_cache", ".ruff_cache", ".svelte-kit", ".tox", ".turbo", ".venv", "__pycache__", "build",
-  "coverage", "DerivedData", "dist", "node_modules", "target", "venv",
+  ".content-collections", "coverage", "DerivedData", "dist", "node_modules", "target", "TestResults", "venv",
 ]);
 
 export function classify(facts) {
@@ -430,11 +430,39 @@ function autostashes(path) {
   }
 }
 
+const REBASE_STEP =
+  /^(?:(?:rebase|pull)\b.*? \((start|pick|fixup|squash|reword|edit|reset|merge|continue|finish)\): (.*)|rebase: (fast-forward))$/;
+const COMMIT_AT_STOP = /^commit(?: \(amend\))?: /;
+
+// `git log --walk-reflogs --format=%H%x09%gs HEAD` output in, newest first. The commits to count as work out.
+export function reflogWork(output) {
+  const work = new Set();
+  let stepsOfRebaseFinishedOnBranch = false;
+  for (const line of output.split("\n")) {
+    const tab = line.indexOf("\t");
+    if (tab <= 0) continue;
+    const subject = line.slice(tab + 1);
+    const [, named, message, fastForward] = subject.match(REBASE_STEP) ?? [];
+    const step = named ?? fastForward;
+    if (stepsOfRebaseFinishedOnBranch && step) {
+      stepsOfRebaseFinishedOnBranch = step !== "start";
+      continue;
+    }
+    if (step === "finish" && message.startsWith("returning to refs/heads/")) {
+      stepsOfRebaseFinishedOnBranch = true;
+      continue;
+    }
+    stepsOfRebaseFinishedOnBranch &&= COMMIT_AT_STOP.test(subject);
+    work.add(line.slice(0, tab));
+  }
+  return [...work];
+}
+
 // Counts commits that only this worktree's HEAD reflog reaches, which
 // `git worktree remove` deletes. A commit a branch reflog also lists, such as
 // a rebased branch's old tip, lives in the shared logs and survives removal.
 function reflogOnly(path, branchLogged) {
-  const visited = new Set(git(path, "rev-list", "--walk-reflogs", "HEAD").split("\n").filter(Boolean));
+  const visited = reflogWork(git(path, "log", "--walk-reflogs", "--no-show-signature", "--format=%H%x09%gs", "HEAD"));
   const input = [...visited, ...[...branchLogged].map((sha) => `^${sha}`)].join("\n");
   // `--not` before `--stdin` leaves the stdin revisions unnegated.
   return Number(execFileSync("git", ["rev-list", "--count", "--not", "--branches", "--tags", "--remotes", "--stdin"], {

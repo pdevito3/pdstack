@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { after, describe, test } from "node:test";
@@ -132,6 +132,9 @@ test("rebuildable accepts build output and not user files", () => {
   assert.ok(rebuildable("Modules/Core/.build/debug"));
   assert.ok(!rebuildable(".swiftpm/configuration/registries.json"));
   assert.ok(!rebuildable(".env"));
+  assert.ok(rebuildable("TestResults/App.UnitTests-report.html"));
+  assert.ok(rebuildable(".content-collections/cache/compare/hangfire/47de51"));
+  assert.ok(!rebuildable("build\\notes.md"), "a file name with a backslash, not a build/ folder");
 });
 
 test("rebuildable accepts bin/ and obj/ only beside a .NET project file", () => {
@@ -144,6 +147,10 @@ test("rebuildable accepts bin/ and obj/ only beside a .NET project file", () => 
     assert.ok(!rebuildable("tools/bin/deploy.sh", root));
     assert.ok(!rebuildable("src/bin/deploy.sh", root));
     assert.ok(!rebuildable("src/App/bin/App.dll"), "no root, so bin/ counts as work");
+    mkdirSync(join(root, "frontend"));
+    writeFileSync(join(root, "frontend", "frontend.esproj"), "<Project />");
+    assert.ok(rebuildable("frontend/obj/Debug/package.g.props", root));
+    assert.ok(rebuildable("frontend/obj\\Debug/\\package.g.props", root), "a Windows path that an MSBuild task wrote on macOS");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -188,7 +195,7 @@ describe("post-merge-cleanup.mjs against real repositories", { skip: process.pla
     return url;
   }
 
-  function scenario(name, { amend = false, fork = false, upstream = fork, pushedElsewhere = false } = {}) {
+  function scenario(name, { amend = false, autosquash = false, fork = false, upstream = fork, pushedElsewhere = false } = {}) {
     const dir = join(root, name);
     mkdirSync(dir);
     const parent = join(dir, "parent.git");
@@ -214,6 +221,14 @@ describe("post-merge-cleanup.mjs against real repositories", { skip: process.pla
     git(worktree, "add", "b.txt");
     git(worktree, "commit", "--quiet", "-m", "feat");
     if (amend) git(worktree, "commit", "--quiet", "--amend", "-m", "feat, amended");
+    if (autosquash) {
+      for (const [file, message] of [["c.txt", "more"], ["b.txt", "fixup! feat"], ["c.txt", "fixup! more"]]) {
+        appendFileSync(join(worktree, file), `${message}\n`);
+        git(worktree, "add", file);
+        git(worktree, "commit", "--quiet", "-m", message);
+      }
+      git(worktree, "-c", "sequence.editor=:", "rebase", "--quiet", "-i", "--autosquash", "main");
+    }
     git(worktree, "push", "--quiet", "-u", "origin", "feat");
     let head = git(worktree, "rev-parse", "HEAD");
     if (pushedElsewhere) {
@@ -372,6 +387,68 @@ process.stdout.write(JSON.stringify(reply));
     assert.match(result.report.held[0].reason, /^1 commit\(s\) that only a reflog reaches/);
     assert.ok(existsSync(worktree), "worktree kept");
     assert.notEqual(git(repo, "branch", "--list", "feat"), "", "local branch kept");
+  });
+
+  function conflictFixOnDetachedHead(worktree) {
+    for (const branch of ["side", "other"]) {
+      git(worktree, "switch", "--quiet", "-c", branch, "main");
+      writeFileSync(join(worktree, "a.txt"), `${branch}\n`);
+      git(worktree, "commit", "--quiet", "-am", branch);
+    }
+    assert.throws(() => git(worktree, "rebase", "--quiet", "other", git(worktree, "rev-parse", "side")));
+    writeFileSync(join(worktree, "a.txt"), "resolved\n");
+    git(worktree, "add", "a.txt");
+    git(worktree, "-c", "core.editor=true", "rebase", "--continue");
+    git(worktree, "switch", "--quiet", "feat");
+  }
+
+  function rebaseFeatOntoOtherWithConflict(worktree, startRebase) {
+    writeFileSync(join(worktree, "a.txt"), "mine\n");
+    git(worktree, "commit", "--quiet", "-am", "mine");
+    assert.throws(startRebase);
+    writeFileSync(join(worktree, "a.txt"), "resolved again\n");
+    git(worktree, "add", "a.txt");
+    git(worktree, "-c", "core.editor=true", "rebase", "--continue");
+  }
+
+  function assertHeldForReflog({ repo, worktree, run }) {
+    const result = run();
+    assert.equal(result.status, 1);
+    assert.match(result.report.held[0].reason, /^1 commit\(s\) that only a reflog reaches/, JSON.stringify(result.report));
+    assert.ok(existsSync(worktree), "worktree kept");
+    assert.notEqual(git(repo, "branch", "--list", "feat"), "", "local branch kept");
+  }
+
+  test("holds a conflict fix that only a rebase on a detached HEAD wrote", () => {
+    const setup = scenario("detached-rebase");
+    conflictFixOnDetachedHead(setup.worktree);
+    assertHeldForReflog(setup);
+  });
+
+  test("holds that conflict fix after a later pull from a URL rebases the branch through a conflict", () => {
+    const setup = scenario("detached-then-pull");
+    conflictFixOnDetachedHead(setup.worktree);
+    rebaseFeatOntoOtherWithConflict(setup.worktree, () =>
+      git(setup.worktree, "-c", "pull.rebase=true", "pull", "--quiet", `file://${setup.repo}`, "other"));
+    assert.match(git(setup.worktree, "log", "--walk-reflogs", "--format=%gs", "HEAD"), /^pull --quiet file:\/\/.* other \(start\)/m);
+    assertHeldForReflog(setup);
+  });
+
+  test("holds that conflict fix after a later rebase under its own reflog action finishes on the branch", () => {
+    const setup = scenario("detached-then-sync");
+    conflictFixOnDetachedHead(setup.worktree);
+    rebaseFeatOntoOtherWithConflict(setup.worktree, () =>
+      execFileSync("git", ["rebase", "--quiet", "other"], { cwd: setup.worktree, env: { ...env, GIT_REFLOG_ACTION: "sync" }, stdio: "pipe" }));
+    assert.match(git(setup.worktree, "log", "--walk-reflogs", "--format=%gs", "HEAD"), /^rebase \(finish\): returning to refs\/heads\/feat$[^]*^sync \(start\)/m);
+    assertHeldForReflog(setup);
+  });
+
+  test("cleans up after an autosquash rebase, whose replaced picks only the HEAD reflog lists", () => {
+    const { repo, worktree, run } = scenario("autosquash", { autosquash: true });
+    const result = run();
+    assert.equal(result.status, 0, JSON.stringify(result.report) + result.stderr);
+    assert.ok(!existsSync(worktree), "worktree removed");
+    assert.equal(git(repo, "branch", "--list", "feat"), "", "local branch deleted");
   });
 
   test("treats a tip that an amend replaced before the push as rewritten history, also on a rerun", () => {
