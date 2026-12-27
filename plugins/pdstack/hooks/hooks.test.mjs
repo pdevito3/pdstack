@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { describe, test } from "node:test";
 
 import { reminder, toolCallFailed } from "./after-merge.mjs";
 import { REMINDER, shouldRemind } from "./route-follow-up.mjs";
+import { shouldStart, summaryLine } from "./sweep-merged.mjs";
 
 const fixtures = (name) => JSON.parse(readFileSync(join(import.meta.dirname, name), "utf8"));
 const codex = fixtures("codex-fixtures.json");
@@ -284,6 +285,90 @@ describe("codex-mapping", () => {
   test("stays quiet on Claude Code", () => {
     assert.equal(run("SessionStart", claudeCode.sessionStart), "");
     assert.equal(run("SubagentStart", claudeCode.subagentStart), "");
+  });
+});
+
+describe("sweep-merged", () => {
+  const now = Date.parse("2026-12-27T12:00:00Z");
+  const minutes = (n) => now - n * 60_000;
+
+  test("starts a sweep unless one ran in the last hour or a live lock says one is running", () => {
+    assert.equal(shouldStart({ now, logMtime: null, lockMtime: null }), true);
+    assert.equal(shouldStart({ now, logMtime: minutes(61), lockMtime: null }), true);
+    assert.equal(shouldStart({ now, logMtime: minutes(59), lockMtime: null }), false);
+    assert.equal(shouldStart({ now, logMtime: minutes(61), lockMtime: minutes(5) }), false);
+    assert.equal(shouldStart({ now, logMtime: minutes(90), lockMtime: minutes(31) }), true, "a stale lock does not stop a sweep");
+  });
+
+  const report = (pr, actions, held = []) => ({ pr, done: actions.map((action) => ({ action })), held });
+
+  test("summarizes the cleaned branches and each distinct hold in one line", () => {
+    const trunk = { target: "/repo", reason: "trunk checkout has uncommitted changes: a.txt" };
+    assert.equal(summaryLine({ reports: [
+      report(1, ["remove-worktree", "delete-local-branch", "update-trunk"]),
+      report(2, ["delete-local-branch"], [trunk]),
+      report(3, [], [{ target: "/wt/x", reason: "worktree has uncommitted work: todo.md" }, trunk]),
+    ] }), "pdstack cleaned 2 merged branches; held 2: /repo: trunk checkout has uncommitted changes: a.txt; /wt/x: worktree has uncommitted work: todo.md");
+    assert.equal(summaryLine({ reports: [report(1, ["delete-local-branch"])] }), "pdstack cleaned 1 merged branch");
+  });
+
+  test("says nothing when the sweep cleaned and held nothing", () => {
+    assert.equal(summaryLine({ reports: [] }), null);
+    assert.equal(summaryLine({ reports: [report(1, ["update-trunk"])] }), null);
+  });
+
+  describe("as a SessionStart hook", { skip: process.platform === "win32" }, () => {
+    const start = (cwd) => hook("sweep-merged.mjs", { ...claudeCode.sessionStart, cwd });
+    const inRepo = async (run) => {
+      const dir = realpathSync(mkdtempSync(join(tmpdir(), "sweep-merged-")));
+      try {
+        execFileSync("git", ["init", "--quiet", dir]);
+        await run(dir, join(dir, ".git", "pdstack"));
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    };
+
+    test("prints a new result once and starts no sweep within the hour", () =>
+      inRepo((dir, state) => {
+        mkdirSync(state);
+        writeFileSync(join(state, "sweep.log"), "");
+        writeFileSync(join(state, "sweep.json"), JSON.stringify({ at: "2026-12-27T11:00:00.000Z", reports: [report(7, ["delete-local-branch"])] }));
+        const first = start(dir);
+        assert.equal(first.status, 0, first.stderr);
+        assert.equal(first.stdout, "pdstack cleaned 1 merged branch\n");
+        assert.equal(start(dir).stdout, "", "a shown result stays quiet");
+        assert.ok(!existsSync(join(state, "sweep.lock")), "no sweep started");
+      }));
+
+    test("starts a detached sweep that logs under the git common dir and releases its lock", { timeout: 20_000 }, () =>
+      inRepo(async (dir, state) => {
+        const result = start(dir);
+        assert.equal(result.status, 0, result.stderr);
+        assert.equal(result.stdout, "");
+        const pause = () => new Promise((done) => setTimeout(done, 100));
+        while (!readFileSync(join(state, "sweep.log"), "utf8").includes("post-merge-cleanup:")) await pause();
+        while (existsSync(join(state, "sweep.lock"))) await pause();
+      }));
+
+    test("prints nothing and exits 0 outside a git repository or on a broken result", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "sweep-merged-"));
+      try {
+        const outside = start(dir);
+        assert.equal(outside.status, 0, outside.stderr);
+        assert.equal(outside.stdout + outside.stderr, "");
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+      await inRepo((dir, state) => {
+        mkdirSync(state);
+        writeFileSync(join(state, "sweep.log"), "");
+        writeFileSync(join(state, "sweep.json"), "{");
+        const broken = start(dir);
+        assert.equal(broken.status, 0, broken.stderr);
+        assert.equal(broken.stdout + broken.stderr, "");
+      });
+    });
   });
 });
 

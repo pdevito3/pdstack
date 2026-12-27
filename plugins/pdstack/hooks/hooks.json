@@ -8,7 +8,10 @@
     ],
     "SessionStart": [
       {
-        "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/codex-mapping.mjs\"", "timeout": 10 }]
+        "hooks": [
+          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/codex-mapping.mjs\"", "timeout": 10 },
+          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/sweep-merged.mjs\"", "timeout": 10 }
+        ]
       }
     ],
     "SubagentStart": [
