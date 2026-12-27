@@ -73,3 +73,29 @@ test("reflogWork leaves out the steps of a pull that rebased onto the branch, an
   ].join("\n");
   assert.deepEqual(reflogWork(output), ["c1"]);
 });
+
+test("reflogWork keeps the steps of an older rebase when the start of the rebase that finished is not a step it reads", () => {
+  const output = [
+    "f2\trebase (finish): returning to refs/heads/feat",
+    "f1\trebase (continue): feat",
+    "s1\tsync (start): checkout main",
+    "c1\tcheckout: moving from d1 to feat",
+    "d1\trebase (continue): feat",
+    "s0\trebase (start): checkout main",
+  ].join("\n");
+  assert.deepEqual(reflogWork(output), ["s1", "c1", "d1", "s0"]);
+});
+
+test("reflogWork leaves out the steps of a pull from a URL, of rebase -r, and of a commit made at a stop", () => {
+  const output = [
+    "p3\tpull -q file:///tmp/r main (finish): returning to refs/heads/feat",
+    "p3\trebase: fast-forward",
+    "p2\tpull -q file:///tmp/r main (merge): merge-m",
+    "r1\tpull -q file:///tmp/r main (reset): 'branch-point'",
+    "a1\tcommit (amend): mine, edited",
+    "e1\tpull -q file:///tmp/r main (edit): mine",
+    "s0\tpull -q file:///tmp/r main (start): checkout s0",
+    "c1\tcommit: mine",
+  ].join("\n");
+  assert.deepEqual(reflogWork(output), ["a1", "c1"]);
+});

@@ -430,7 +430,9 @@ function autostashes(path) {
   }
 }
 
-const REBASE_STEP = /^(?:rebase|pull)\b[^:]*\(([a-z -]+)\): (.*)/;
+const REBASE_STEP =
+  /^(?:(?:rebase|pull)\b.*? \((start|pick|fixup|squash|reword|edit|reset|merge|continue|finish)\): (.*)|rebase: (fast-forward))$/;
+const COMMIT_AT_STOP = /^commit(?: \(amend\))?: /;
 
 // `git log --walk-reflogs --format=%H%x09%gs HEAD` output in, newest first. The commits to count as work out.
 export function reflogWork(output) {
@@ -439,10 +441,19 @@ export function reflogWork(output) {
   for (const line of output.split("\n")) {
     const tab = line.indexOf("\t");
     if (tab <= 0) continue;
-    const [, step, message] = line.slice(tab + 1).match(REBASE_STEP) ?? [];
-    if (step === "finish" && message.startsWith("returning to refs/heads/")) stepsOfRebaseFinishedOnBranch = true;
-    if (!(step && stepsOfRebaseFinishedOnBranch)) work.add(line.slice(0, tab));
-    if (step === "start") stepsOfRebaseFinishedOnBranch = false;
+    const subject = line.slice(tab + 1);
+    const [, named, message, fastForward] = subject.match(REBASE_STEP) ?? [];
+    const step = named ?? fastForward;
+    if (stepsOfRebaseFinishedOnBranch && step) {
+      stepsOfRebaseFinishedOnBranch = step !== "start";
+      continue;
+    }
+    if (step === "finish" && message.startsWith("returning to refs/heads/")) {
+      stepsOfRebaseFinishedOnBranch = true;
+      continue;
+    }
+    stepsOfRebaseFinishedOnBranch &&= COMMIT_AT_STOP.test(subject);
+    work.add(line.slice(0, tab));
   }
   return [...work];
 }

@@ -389,8 +389,7 @@ process.stdout.write(JSON.stringify(reply));
     assert.notEqual(git(repo, "branch", "--list", "feat"), "", "local branch kept");
   });
 
-  test("holds a conflict fix that only a rebase on a detached HEAD wrote", () => {
-    const { repo, worktree, run } = scenario("detached-rebase");
+  function conflictFixOnDetachedHead(worktree) {
     for (const branch of ["side", "other"]) {
       git(worktree, "switch", "--quiet", "-c", branch, "main");
       writeFileSync(join(worktree, "a.txt"), `${branch}\n`);
@@ -401,11 +400,47 @@ process.stdout.write(JSON.stringify(reply));
     git(worktree, "add", "a.txt");
     git(worktree, "-c", "core.editor=true", "rebase", "--continue");
     git(worktree, "switch", "--quiet", "feat");
+  }
+
+  function rebaseFeatOntoOtherWithConflict(worktree, startRebase) {
+    writeFileSync(join(worktree, "a.txt"), "mine\n");
+    git(worktree, "commit", "--quiet", "-am", "mine");
+    assert.throws(startRebase);
+    writeFileSync(join(worktree, "a.txt"), "resolved again\n");
+    git(worktree, "add", "a.txt");
+    git(worktree, "-c", "core.editor=true", "rebase", "--continue");
+  }
+
+  function assertHeldForReflog({ repo, worktree, run }) {
     const result = run();
     assert.equal(result.status, 1);
-    assert.match(result.report.held[0].reason, /^1 commit\(s\) that only a reflog reaches/);
+    assert.match(result.report.held[0].reason, /^1 commit\(s\) that only a reflog reaches/, JSON.stringify(result.report));
     assert.ok(existsSync(worktree), "worktree kept");
     assert.notEqual(git(repo, "branch", "--list", "feat"), "", "local branch kept");
+  }
+
+  test("holds a conflict fix that only a rebase on a detached HEAD wrote", () => {
+    const setup = scenario("detached-rebase");
+    conflictFixOnDetachedHead(setup.worktree);
+    assertHeldForReflog(setup);
+  });
+
+  test("holds that conflict fix after a later pull from a URL rebases the branch through a conflict", () => {
+    const setup = scenario("detached-then-pull");
+    conflictFixOnDetachedHead(setup.worktree);
+    rebaseFeatOntoOtherWithConflict(setup.worktree, () =>
+      git(setup.worktree, "-c", "pull.rebase=true", "pull", "--quiet", `file://${setup.repo}`, "other"));
+    assert.match(git(setup.worktree, "log", "--walk-reflogs", "--format=%gs", "HEAD"), /^pull --quiet file:\/\/.* other \(start\)/m);
+    assertHeldForReflog(setup);
+  });
+
+  test("holds that conflict fix after a later rebase under its own reflog action finishes on the branch", () => {
+    const setup = scenario("detached-then-sync");
+    conflictFixOnDetachedHead(setup.worktree);
+    rebaseFeatOntoOtherWithConflict(setup.worktree, () =>
+      execFileSync("git", ["rebase", "--quiet", "other"], { cwd: setup.worktree, env: { ...env, GIT_REFLOG_ACTION: "sync" }, stdio: "pipe" }));
+    assert.match(git(setup.worktree, "log", "--walk-reflogs", "--format=%gs", "HEAD"), /^rebase \(finish\): returning to refs\/heads\/feat$[^]*^sync \(start\)/m);
+    assertHeldForReflog(setup);
   });
 
   test("cleans up after an autosquash rebase, whose replaced picks only the HEAD reflog lists", () => {
