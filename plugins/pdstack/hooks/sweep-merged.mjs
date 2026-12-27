@@ -13,17 +13,19 @@ const CLEANUP = join(resolve(import.meta.dirname, ".."), "skills", "pdmode", "sc
 export const shouldStart = ({ now, logMtime, lockMtime }) =>
   !lockLive(lockMtime, now) && (logMtime === null || now - logMtime >= SWEEP_EVERY);
 
-export function summaryLine({ reports }) {
-  const cleaned = reports.filter((report) => report.done.some((step) => step.action === "delete-local-branch")).length;
-  const held = [...new Set(reports.flatMap((report) => report.held.map(({ target, reason }) => `${target}: ${reason}`)))];
+export const heldItems = ({ reports }) => [...new Set(reports.flatMap((report) => report.held.map(({ target, reason }) => `${target}: ${reason}`)))];
+
+export function summaryLine(result, shownHeld = []) {
+  const cleaned = result.reports.filter((report) => report.done.some((step) => step.action === "delete-local-branch")).length;
+  const held = heldItems(result).filter((item) => !shownHeld.includes(item));
   if (!cleaned && !held.length) return null;
   const line = `pdstack cleaned ${cleaned} merged branch${cleaned === 1 ? "" : "es"}`;
   return held.length ? `${line}; held ${held.length}: ${held.join("; ")}` : line;
 }
 
-function readText(path) {
+function readJson(path) {
   try {
-    return readFileSync(path, "utf8");
+    return JSON.parse(readFileSync(path, "utf8"));
   } catch {
     return null;
   }
@@ -33,12 +35,12 @@ function run({ cwd = process.cwd() }) {
   const common = execFileSync("git", ["rev-parse", "--git-common-dir"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
   const files = sweepFiles(resolve(cwd, common));
   mkdirSync(files.dir, { recursive: true });
-  const saved = readText(files.result);
-  const result = saved && JSON.parse(saved);
-  if (result && result.at !== readText(files.shown)) {
-    const line = summaryLine(result);
+  const result = readJson(files.result);
+  const shown = readJson(files.shown);
+  if (result && result.at !== shown?.at) {
+    const line = summaryLine(result, shown?.held);
     if (line) console.log(line);
-    writeFileSync(files.shown, result.at);
+    writeFileSync(files.shown, JSON.stringify({ at: result.at, held: heldItems(result) }));
   }
   if (!shouldStart({ now: Date.now(), logMtime: mtime(files.log), lockMtime: mtime(files.lock) })) return;
   const log = openSync(files.log, "w");

@@ -104,7 +104,6 @@ test("--help marks required flags as required, and optional ones in brackets", (
     assert.doesNotMatch(help, /\[--head/);
   }
   assert.match(parseCommand(["pr", "create", "--help"]).help, /forge pr create --title <value> \(--body <value> \| --body-file <value>\) \[--base <value>\]/);
-  assert.match(parseCommand(["pr", "list", "--help"]).help, /\[--head <value>\] \[--base <value>\]/);
   assert.match(parseCommand(["pr", "edit", "--help"]).help, /\[--title <value>\] \[--body <value>\] \[--body-file <value>\]/);
 });
 

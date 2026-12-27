@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { linkSync, mkdirSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -25,7 +25,7 @@ export function parseWorktrees(output) {
 
 // remotes.base and remotes.head name the remotes of the PR's repository and of the repository that
 // holds its branch, the same one unless the PR came from a fork, or null when no remote names it.
-export function plan({ pr, worktrees, localTip, headInClone, localInPr, remoteTip, reflogOnly, destination, remotes: { base, head }, login, sweepWorktree = null }) {
+export function plan({ pr, worktrees, localTip, headInClone, localInPr, remoteTip, reflogOnly, destination, remotes: { base, head }, login, sweep = null }) {
   const done = [];
   const held = [];
   if (pr.state !== "MERGED") {
@@ -33,6 +33,7 @@ export function plan({ pr, worktrees, localTip, headInClone, localInPr, remoteTi
     return { done, held };
   }
   const branch = pr.headRefName;
+  const unmerged = localTip && headInClone && !localInPr ? "local branch has commits that are not in the merged PR" : null;
   const lost = reflogOnly > 0
     ? `${reflogOnly} commit(s) that only a reflog reaches; keep them with git branch <name> <sha> first`
     : null;
@@ -40,13 +41,13 @@ export function plan({ pr, worktrees, localTip, headInClone, localInPr, remoteTi
   for (const tree of worktrees.filter((tree) => tree.branch === branch)) {
     const reason = tree.primary
       ? `the primary checkout is on ${branch}; switch it to ${pr.baseRefName}`
-      : tree.path === sweepWorktree
+      : sweep && tree.path === sweep.worktree
         ? `the sweep runs in this worktree; run post-merge-cleanup.mjs ${pr.number} from another folder`
         : tree.locked !== null
           ? `worktree is locked: ${tree.locked || "no reason given"}`
           : tree.dirty.length
             ? `worktree has uncommitted work: ${tree.dirty.join(", ")}`
-            : lost;
+            : lost ?? unmerged;
     if (reason) {
       held.push({ target: tree.path, reason });
       branchFree = false;
@@ -58,20 +59,23 @@ export function plan({ pr, worktrees, localTip, headInClone, localInPr, remoteTi
   const needsDestinationRemote = new Set();
   if (localTip) {
     if (!headInClone) needsDestinationRemote.add(branch);
-    else if (!localInPr) held.push({ target: branch, reason: "local branch has commits that are not in the merged PR" });
+    else if (unmerged) held.push({ target: branch, reason: unmerged });
     else if (!branchFree) held.push({ target: branch, reason: "a held worktree still holds the local branch" });
     else if (lost) held.push({ target: branch, reason: lost });
     else done.push({ action: "delete-local-branch", branch });
   }
   // The branch of a PR from another person's fork is theirs to clean up.
   const ours = !pr.isCrossRepository || pr.headRepo?.split("/")[0].toLowerCase() === login?.toLowerCase();
-  if (ours && !head) {
-    if (pr.isCrossRepository) {
-      held.push({ target: branch, reason: `no remote of this clone is ${pr.headRepo}, the fork that holds the branch; delete ${branch} there` });
-    } else needsDestinationRemote.add(branch);
-  } else if (ours && remoteTip) {
-    if (remoteTip === pr.headRefOid) done.push({ action: "delete-remote-branch", remote: head, branch, expect: remoteTip });
-    else held.push({ target: `${head}/${branch}`, reason: "remote branch moved after the merge" });
+  const remoteKnownGone = sweep !== null;
+  if (ours && !remoteKnownGone) {
+    if (!head) {
+      if (pr.isCrossRepository) {
+        held.push({ target: branch, reason: `no remote of this clone is ${pr.headRepo}, the fork that holds the branch; delete ${branch} there` });
+      } else needsDestinationRemote.add(branch);
+    } else if (remoteTip) {
+      if (remoteTip === pr.headRefOid) done.push({ action: "delete-remote-branch", remote: head, branch, expect: remoteTip });
+      else held.push({ target: `${head}/${branch}`, reason: "remote branch moved after the merge" });
+    }
   }
   const trunk = worktrees.find((tree) => tree.branch === pr.baseRefName);
   if (!base) needsDestinationRemote.add(pr.baseRefName);
@@ -274,9 +278,9 @@ const ACTIONS = {
 
 const failure = (error) => error.stderr?.toString().trim() || error.message;
 
-async function cleanup(cwd, number, sweepWorktree = null) {
+async function cleanup(cwd, number, sweep = null) {
   const { repo, facts, rewritten } = await readFacts(cwd, number);
-  const { done, held } = plan({ ...facts, sweepWorktree });
+  const { done, held } = plan({ ...facts, sweep });
   const report = { pr: facts.pr.number, done: [], held };
   for (const step of done) {
     try {
@@ -308,54 +312,64 @@ export function mtime(path) {
 
 export const lockLive = (lockMtime, now) => lockMtime !== null && now - lockMtime < STALE_LOCK;
 
-const newestPr = (prs) => prs.reduce((newest, pr) => (pr.number > (newest?.number ?? 0) ? pr : newest), null);
+export const sweepCandidates = ({ trunk, branches, remoteHeads }) =>
+  branches.filter(({ name, remote }) => name !== trunk && remote && remoteHeads.has(remote) && !remoteHeads.get(remote).has(name));
 
-export function mergedBranches(trunk, prsByBranch) {
-  return prsByBranch
-    .filter(({ branch }) => branch !== trunk)
-    .map(({ branch, prs }) => ({ branch, pr: newestPr(prs) }))
-    .filter(({ pr }) => pr?.state === "merged");
+// A PR from any fork can share the branch's name, so only a merged PR whose head is the local tip matches.
+export const mergedPrAt = ({ name, tip }, prs) =>
+  prs.find((pr) => pr.state === "merged" && pr.head.ref === name && pr.head.sha === tip) ?? null;
+
+function readableRemoteHeads(cwd, remotes) {
+  const heads = new Map();
+  for (const remote of remotes) {
+    try {
+      heads.set(remote, new Set(git(cwd, "ls-remote", "--heads", remote).split("\n").filter(Boolean).map((line) => line.split("\trefs/heads/")[1])));
+    } catch {}
+  }
+  return heads;
 }
-
-export const sweepTargets = (merged, baseBranches) => merged.filter(({ branch }) => !baseBranches.has(branch)).map(({ pr }) => pr.number);
 
 async function sweep(cwd) {
   const forge = openForge(loadForge(cwd));
   git(cwd, "worktree", "prune");
-  const trunk = (await invoke(forge, "repo view", {})).defaultBranch;
-  const prsByBranch = [];
-  for (const branch of git(cwd, "for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads").split("\n").filter(Boolean)) {
-    prsByBranch.push({ branch, prs: (await invoke(forge, "pr list", { state: "all", head: branch })).prs });
-  }
+  const { defaultBranch: trunk, repo: destination } = await invoke(forge, "repo view", {});
+  const names = git(cwd, "remote").split("\n").filter(Boolean);
+  const fallback = remotesFor(cwd, destination, { isCrossRepository: false }).base ?? "origin";
+  const branches = git(cwd, "for-each-ref", "--format=%(refname:lstrip=2)%09%(objectname)%09%(upstream:remotename)", "refs/heads")
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => {
+      const [name, tip, upstream] = line.split("\t");
+      return { name, tip, remote: upstream ? (names.includes(upstream) ? upstream : fallback) : null };
+    });
+  const heads = readableRemoteHeads(cwd, new Set(branches.map(({ remote }) => remote).filter(Boolean)));
   let here = null;
   try {
     here = git(cwd, "rev-parse", "--show-toplevel");
   } catch {} // a bare repository has no worktree here
-  const merged = mergedBranches(trunk, prsByBranch);
-  const baseBranches = new Set();
-  for (const { branch } of merged) {
-    if ((await invoke(forge, "pr list", { state: "all", base: branch, limit: "1" })).prs.length) baseBranches.add(branch);
-  }
   const reports = [];
-  for (const number of sweepTargets(merged, baseBranches)) {
+  for (const branch of sweepCandidates({ trunk, branches, remoteHeads: heads })) {
+    const pr = mergedPrAt(branch, (await invoke(forge, "pr list", { state: "merged", head: branch.name })).prs);
+    if (!pr) continue;
     try {
-      reports.push(await cleanup(cwd, number, here));
+      reports.push(await cleanup(cwd, pr.number, { worktree: here }));
     } catch (error) {
-      reports.push({ pr: number, done: [], held: [{ target: `PR #${number}`, reason: `cleanup failed: ${failure(error)}` }] });
+      reports.push({ pr: pr.number, done: [], held: [{ target: `PR #${pr.number}`, reason: `cleanup failed: ${failure(error)}` }] });
     }
   }
   return { at: new Date().toISOString(), reports };
 }
 
-function takeLock(lock, retry = true) {
-  try {
-    writeFileSync(lock, String(process.pid), { flag: "wx" });
-    return true;
-  } catch (error) {
-    if (error.code !== "EEXIST" || !retry || lockLive(mtime(lock), Date.now())) return false;
-    rmSync(lock, { force: true });
-    return takeLock(lock, false);
-  }
+function takeLock(lock) {
+  const create = () => succeeds(() => writeFileSync(lock, String(process.pid), { flag: "wx" }));
+  if (create()) return true;
+  if (lockLive(mtime(lock), Date.now())) return false;
+  const aside = `${lock}.${process.pid}.${Date.now()}.stale`;
+  if (!succeeds(() => renameSync(lock, aside))) return false;
+  const movedFreshLock = lockLive(mtime(aside), Date.now());
+  if (movedFreshLock) succeeds(() => linkSync(aside, lock));
+  rmSync(aside, { force: true });
+  return !movedFreshLock && create();
 }
 
 async function sweepMain(cwd) {

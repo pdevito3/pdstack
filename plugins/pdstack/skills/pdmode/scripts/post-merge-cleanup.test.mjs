@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { after, describe, test } from "node:test";
 
-import { lockLive, mergedBranches, parseStatus, parseWorktrees, plan, rebuildable, sweepTargets } from "./post-merge-cleanup.mjs";
+import { lockLive, mergedPrAt, parseStatus, parseWorktrees, plan, rebuildable, sweepCandidates } from "./post-merge-cleanup.mjs";
 
 const pr = { number: 7, state: "MERGED", headRefName: "feat", headRefOid: "f1", baseRefName: "main", isCrossRepository: false };
 const tree = (path, branch, extra = {}) => ({ path, branch, locked: null, prunable: false, primary: false, dirty: [], modified: [], derivedData: [], ...extra });
@@ -69,10 +69,20 @@ describe("plan", () => {
     assert.equal(locked.held[0].reason, "worktree is locked: agent");
   });
 
-  test("keeps a local branch with commits the PR does not have", () => {
-    assert.deepEqual(plan(facts({ localTip: "f2", localInPr: false })).held, [
-      { target: "feat", reason: "local branch has commits that are not in the merged PR" },
-    ]);
+  test("keeps a local branch with commits the PR does not have, its worktree, and its remote branch", () => {
+    const reason = "local branch has commits that are not in the merged PR";
+    for (const sweep of [null, { worktree: "/repo" }]) {
+      const { held, done } = plan(facts({ localTip: "f2", localInPr: false, sweep }));
+      assert.deepEqual(held, [{ target: "/wt/feat", reason }, { target: "feat", reason }]);
+      assert.deepEqual(done.map((step) => step.action), sweep ? ["update-trunk"] : ["delete-remote-branch", "update-trunk"]);
+    }
+  });
+
+  test("in a sweep, never deletes or holds a remote branch", () => {
+    const sweep = { worktree: "/repo" };
+    assert.deepEqual(plan(facts({ sweep })).done.map((step) => step.action), ["remove-worktree", "delete-local-branch", "update-trunk"]);
+    const fork = plan(facts({ pr: { ...pr, isCrossRepository: true, headRepo: "me/app" }, remotes: { base: "origin", head: null }, remoteTip: null, login: "me", sweep }));
+    assert.deepEqual(fork.held, []);
   });
 
   test("keeps a remote branch that moved after the merge", () => {
@@ -122,7 +132,7 @@ describe("plan", () => {
   });
 
   test("holds the worktree a sweep runs in, and the branch it holds", () => {
-    assert.deepEqual(plan(facts({ sweepWorktree: "/wt/feat" })).held, [
+    assert.deepEqual(plan(facts({ sweep: { worktree: "/wt/feat" } })).held, [
       { target: "/wt/feat", reason: "the sweep runs in this worktree; run post-merge-cleanup.mjs 7 from another folder" },
       { target: "feat", reason: "a held worktree still holds the local branch" },
     ]);
@@ -134,18 +144,18 @@ describe("plan", () => {
   });
 });
 
-test("sweepTargets picks each branch whose newest PR merged and that no PR uses as its base, and never trunk", () => {
-  const listed = (branch, ...prs) => ({ branch, prs: prs.map(([number, state]) => ({ number, state })) });
-  const merged = mergedBranches("main", [
-    listed("main", [3, "merged"]),
-    listed("done", [5, "merged"]),
-    listed("develop", [9, "merged"]),
-    listed("reused", [8, "open"], [4, "merged"]),
-    listed("abandoned", [6, "closed"]),
-    listed("local"),
-  ]);
-  assert.deepEqual(merged.map(({ branch }) => branch), ["done", "develop"]);
-  assert.deepEqual(sweepTargets(merged, new Set(["develop"])), [5]);
+test("sweepCandidates takes each pushed branch other than trunk whose remote copy is gone", () => {
+  const branches = [["main", "origin"], ["gone", "origin"], ["kept", "origin"], ["never-pushed", null], ["unreadable", "mirror"]]
+    .map(([name, remote]) => ({ name, tip: "t", remote }));
+  const remoteHeads = new Map([["origin", new Set(["kept"])]]);
+  assert.deepEqual(sweepCandidates({ trunk: "main", branches, remoteHeads }).map(({ name }) => name), ["gone"]);
+});
+
+test("mergedPrAt matches only a merged PR whose head is the branch at its local tip", () => {
+  const listed = (number, state, ref, sha) => ({ number, state, head: { ref, sha } });
+  const branch = { name: "docs", tip: "aaa" };
+  assert.equal(mergedPrAt(branch, [listed(9, "merged", "docs", "bbb"), listed(8, "open", "docs", "aaa")]), null, "a stranger's fork PR, and an open PR");
+  assert.equal(mergedPrAt(branch, [listed(9, "merged", "docs", "bbb"), listed(4, "merged", "docs", "aaa")]).number, 4);
 });
 
 test("lockLive treats a lock older than 30 minutes as stale", () => {
@@ -223,7 +233,7 @@ describe("post-merge-cleanup.mjs against real repositories", { skip: process.pla
     return url;
   }
 
-  function scenario(name, { amend = false, autosquash = false, fork = false, upstream = fork, pushedElsewhere = false, prsByBranch = {}, prsByBase = {} } = {}) {
+  function scenario(name, { amend = false, autosquash = false, fork = false, upstream = fork, pushedElsewhere = false } = {}) {
     const dir = join(root, name);
     mkdirSync(dir);
     const parent = join(dir, "parent.git");
@@ -280,13 +290,15 @@ describe("post-merge-cleanup.mjs against real repositories", { skip: process.pla
       number: 7, state: "MERGED", headRefName: "feat", headRefOid: head, baseRefName: "main", isCrossRepository: fork,
       headRepository: { name }, headRepositoryOwner: { login: fork ? "me" : "acme" },
     };
-    const prs = { feat: [{ number: 7, state: "MERGED", isDraft: false, headRefName: "feat", headRefOid: head }], ...prsByBranch };
+    const prsFile = join(bin, "prs.json");
+    const listPrs = (prs) => writeFileSync(prsFile, JSON.stringify(prs));
+    listPrs({ feat: [{ number: 7, state: "MERGED", isDraft: false, headRefName: "feat", headRefOid: head }] });
     const repoView = { html_url: `https://github.com/acme/${name}`, full_name: `acme/${name}`, default_branch: "main" };
     writeFileSync(join(bin, "gh"), `#!${process.execPath}
 const args = process.argv.slice(2);
 const api = args[0] === "api" ? args[1] : null;
 const flag = (name) => args.includes(name) ? args[args.indexOf(name) + 1] : null;
-const list = args[0] === "pr" && args[1] === "list" ? (flag("--base") ? ${JSON.stringify(prsByBase)}[flag("--base")] : ${JSON.stringify(prs)}[flag("--head")]) ?? [] : null;
+const list = args[0] === "pr" && args[1] === "list" ? JSON.parse(require("fs").readFileSync(${JSON.stringify(prsFile)}, "utf8"))[flag("--head")] ?? [] : null;
 const reply = list ?? (api === "repos/{owner}/{repo}" ? ${JSON.stringify(repoView)} : api === "user" ? { login: "me" } : ${JSON.stringify(view)});
 process.stdout.write(JSON.stringify(reply));
 `);
@@ -297,7 +309,7 @@ process.stdout.write(JSON.stringify(reply));
       });
       return { status: result.status, report: result.stdout ? JSON.parse(result.stdout) : null, stderr: result.stderr };
     };
-    return { dir, parent, fork: fromFork, repo, worktree, run };
+    return { dir, parent, fork: fromFork, repo, worktree, head, run, listPrs };
   }
 
   test("cleans up a squash-merged PR, and a rerun has nothing left to do", () => {
@@ -535,37 +547,81 @@ process.stdout.write(JSON.stringify(reply));
     git(repo, "worktree", "add", "--quiet", "-b", branch, path, "main");
     return path;
   };
+  const commitIn = (path, file) => {
+    writeFileSync(join(path, file), `${file}\n`);
+    git(path, "add", file);
+    git(path, "commit", "--quiet", "-m", file);
+    return git(path, "rev-parse", "HEAD");
+  };
+  const deleteRemote = (repo, branch) => git(repo, "push", "--quiet", "origin", "--delete", branch);
+  const sweepKeeps = ({ repo, run }, branch, worktree, { remote = true } = {}) => {
+    const result = run(repo, ["--merged"]);
+    assert.equal(result.status, 0, JSON.stringify(result.report) + result.stderr);
+    assert.deepEqual(result.report.reports, []);
+    assert.ok(existsSync(worktree), "worktree kept");
+    assert.notEqual(git(repo, "branch", "--list", branch), "", "local branch kept");
+    assert.equal(git(repo, "ls-remote", "--heads", "origin", branch) !== "", remote, "remote branch left as it was");
+  };
 
-  test("--merged cleans each branch whose PR merged, leaves the others, and records the result", () => {
-    const prsByBranch = { wip: [{ number: 8, state: "OPEN", isDraft: false, headRefName: "wip", headRefOid: "0".repeat(40) }] };
-    const { dir, repo, worktree, run } = scenario("sweep", { prsByBranch });
+  test("--merged cleans a branch whose remote copy is gone and whose tip is the merged PR's head, and records the result", () => {
+    const { dir, repo, worktree, run } = scenario("sweep");
+    deleteRemote(repo, "feat");
     const wip = branchWithWorktree(repo, dir, "wip");
     git(repo, "branch", "local-only", "main");
     const result = run(repo, ["--merged"]);
     assert.equal(result.status, 0, JSON.stringify(result.report) + result.stderr);
     assert.deepEqual(result.report.reports.map((report) => report.pr), [7]);
+    assert.ok(!result.report.reports[0].done.some((step) => step.action === "delete-remote-branch"));
     assert.ok(!existsSync(worktree), "merged worktree removed");
     assert.equal(git(repo, "branch", "--list", "feat"), "", "merged branch deleted");
-    assert.ok(existsSync(wip), "open-PR worktree kept");
+    assert.ok(existsSync(wip), "unpushed worktree kept");
     assert.deepEqual(git(repo, "branch", "--list", "--format=%(refname:short)").split("\n"), ["local-only", "main", "wip"]);
     const saved = JSON.parse(readFileSync(join(repo, ".git", "pdstack", "sweep.json"), "utf8"));
     assert.deepEqual(saved, result.report);
     assert.ok(!existsSync(join(repo, ".git", "pdstack", "sweep.lock")), "lock removed");
   });
 
-  test("--merged keeps a branch whose newest PR merged while another PR uses it as its base", () => {
-    const prsByBase = { feat: [{ number: 10, state: "MERGED", isDraft: false, headRefName: "topic", headRefOid: "0".repeat(40) }] };
-    const { repo, worktree, run } = scenario("sweep-base", { prsByBase });
-    const result = run(repo, ["--merged"]);
-    assert.equal(result.status, 0, JSON.stringify(result.report) + result.stderr);
-    assert.deepEqual(result.report.reports, []);
-    assert.ok(existsSync(worktree), "worktree kept");
-    assert.notEqual(git(repo, "branch", "--list", "feat"), "", "local branch kept");
-    assert.notEqual(git(repo, "ls-remote", "--heads", "origin", "feat"), "", "remote branch kept");
+  test("--merged keeps a merged branch whose remote copy is still there", () => {
+    const setup = scenario("sweep-remote");
+    sweepKeeps(setup, "feat", setup.worktree);
+  });
+
+  test("--merged keeps a branch with commits after its PR merged, with or without its remote copy", () => {
+    const setup = scenario("sweep-reuse");
+    commitIn(setup.worktree, "follow-up.txt");
+    sweepKeeps(setup, "feat", setup.worktree);
+    deleteRemote(setup.repo, "feat");
+    sweepKeeps(setup, "feat", setup.worktree, { remote: false });
+  });
+
+  test("--merged keeps a branch whose name only a stranger's merged fork PR shares", () => {
+    const setup = scenario("sweep-fork-name");
+    const docs = branchWithWorktree(setup.repo, setup.dir, "docs");
+    const mine = commitIn(docs, "docs.txt");
+    git(docs, "push", "--quiet", "-u", "origin", "docs");
+    setup.listPrs({ docs: [
+      { number: 9, state: "MERGED", isDraft: false, headRefName: "docs", headRefOid: "b".repeat(40) },
+      { number: 8, state: "OPEN", isDraft: false, headRefName: "docs", headRefOid: mine },
+    ] });
+    sweepKeeps(setup, "docs", docs);
+    deleteRemote(setup.repo, "docs");
+    sweepKeeps(setup, "docs", docs, { remote: false });
+  });
+
+  test("--merged keeps a long-lived branch that a merged PR promoted and direct pushes still feed", () => {
+    const setup = scenario("sweep-staging");
+    const staging = branchWithWorktree(setup.repo, setup.dir, "staging");
+    const promoted = commitIn(staging, "staged.txt");
+    git(staging, "push", "--quiet", "-u", "origin", "staging");
+    setup.listPrs({ staging: [{ number: 5, state: "MERGED", isDraft: false, headRefName: "staging", headRefOid: promoted }] });
+    commitIn(staging, "hotfix.txt");
+    git(staging, "push", "--quiet");
+    sweepKeeps(setup, "staging", staging);
   });
 
   test("--merged holds the worktree it runs in", () => {
     const { repo, worktree, run } = scenario("sweep-here");
+    deleteRemote(repo, "feat");
     const result = run(worktree, ["--merged"]);
     assert.equal(result.status, 1, result.stderr);
     assert.deepEqual(result.report.reports[0].held, [
@@ -578,6 +634,7 @@ process.stdout.write(JSON.stringify(reply));
 
   test("--merged does nothing while another sweep holds a fresh lock, and takes a stale one", () => {
     const { repo, worktree, run } = scenario("sweep-locked");
+    deleteRemote(repo, "feat");
     const lock = join(repo, ".git", "pdstack", "sweep.lock");
     mkdirSync(join(repo, ".git", "pdstack"));
     writeFileSync(lock, "1");

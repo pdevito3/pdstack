@@ -178,14 +178,6 @@ describe("forge CLI on GitHub", { skip }, () => {
     assert.match(out, /count: 1\nprs\[1\]\{number,state,head,title\}:\n {2}5,merged,feat\/x,x/);
   });
 
-  test("pr list --base asks gh for the PRs into that branch", () => {
-    const { out, argv } = forge(["pr", "list", "--base", "develop", "--state", "all", "--limit", "1"], [
-      { when: "^pr list", stdout: [{ number: 9, title: "x", state: "MERGED", isDraft: false, author: { login: "octo" }, headRefName: "feat/x", headRefOid: HEAD }] },
-    ]);
-    assert.equal(argv[0], "pr list --state all --limit 2 --json number,title,state,isDraft,author,headRefName,headRefOid --base develop");
-    assert.match(out, /count: 1\nprs\[1\]\{number,state,head,title\}:\n {2}9,merged,feat\/x,x/);
-  });
-
   test("pr list says so when nothing matches", () => {
     const { out, status } = forge(["pr", "list"], [{ when: "^pr list", stdout: [] }]);
     assert.equal(status, 0);

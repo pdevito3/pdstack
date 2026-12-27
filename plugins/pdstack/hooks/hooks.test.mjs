@@ -7,7 +7,7 @@ import { describe, test } from "node:test";
 
 import { reminder, toolCallFailed } from "./after-merge.mjs";
 import { REMINDER, shouldRemind } from "./route-follow-up.mjs";
-import { shouldStart, summaryLine } from "./sweep-merged.mjs";
+import { heldItems, shouldStart, summaryLine } from "./sweep-merged.mjs";
 
 const fixtures = (name) => JSON.parse(readFileSync(join(import.meta.dirname, name), "utf8"));
 const codex = fixtures("codex-fixtures.json");
@@ -317,6 +317,14 @@ describe("sweep-merged", () => {
     assert.equal(summaryLine({ reports: [report(1, ["update-trunk"])] }), null);
   });
 
+  test("leaves out a held item that the last shown result listed", () => {
+    const dirty = { target: "/wt/x", reason: "worktree has uncommitted work: todo.md" };
+    const locked = { target: "/wt/y", reason: "worktree is locked: agent" };
+    const last = { reports: [report(1, [], [dirty])] };
+    assert.equal(summaryLine({ reports: [report(1, [], [dirty])] }, heldItems(last)), null);
+    assert.equal(summaryLine({ reports: [report(1, [], [dirty, locked])] }, heldItems(last)), "pdstack cleaned 0 merged branches; held 1: /wt/y: worktree is locked: agent");
+  });
+
   describe("as a SessionStart hook", { skip: process.platform === "win32" }, () => {
     const start = (cwd) => hook("sweep-merged.mjs", { ...claudeCode.sessionStart, cwd });
     const inRepo = async (run) => {
@@ -329,15 +337,19 @@ describe("sweep-merged", () => {
       }
     };
 
-    test("prints a new result once and starts no sweep within the hour", () =>
+    test("prints a new result once, does not repeat a held item, and starts no sweep within the hour", () =>
       inRepo((dir, state) => {
         mkdirSync(state);
         writeFileSync(join(state, "sweep.log"), "");
-        writeFileSync(join(state, "sweep.json"), JSON.stringify({ at: "2026-12-27T11:00:00.000Z", reports: [report(7, ["delete-local-branch"])] }));
+        const held = { target: "/wt/x", reason: "worktree is locked: agent" };
+        const save = (at, reports) => writeFileSync(join(state, "sweep.json"), JSON.stringify({ at, reports }));
+        save("2026-12-27T11:00:00.000Z", [report(7, ["delete-local-branch"], [held])]);
         const first = start(dir);
         assert.equal(first.status, 0, first.stderr);
-        assert.equal(first.stdout, "pdstack cleaned 1 merged branch\n");
+        assert.equal(first.stdout, "pdstack cleaned 1 merged branch; held 1: /wt/x: worktree is locked: agent\n");
         assert.equal(start(dir).stdout, "", "a shown result stays quiet");
+        save("2026-12-27T12:00:00.000Z", [report(8, [], [held])]);
+        assert.equal(start(dir).stdout, "", "a held item already shown stays quiet");
         assert.ok(!existsSync(join(state, "sweep.lock")), "no sweep started");
       }));
 
