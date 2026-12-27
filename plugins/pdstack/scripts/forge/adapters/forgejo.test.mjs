@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { loadForge } from "../config.mjs";
 import { EVIDENCE_END, EVIDENCE_START } from "../evidence.mjs";
+import { invoke, openForge } from "../forge.mjs";
 import { FIXTURES, checkout, fakeForgejo, recorded, runNode } from "../test/forgejo/fake.mjs";
 
 const CLI = fileURLToPath(new URL("../forge.mjs", import.meta.url));
@@ -735,4 +738,23 @@ describe("recorded fixtures", () => {
     assert.match(FIXTURES.forgejo15.version.body.version, /^15\./);
     assert.equal(readFileSync(new URL("../test/forgejo/fixtures.json", import.meta.url), "utf8").includes("test-token"), false);
   });
+});
+
+test("a forge opened with a timeout gives up on a server that never answers", { timeout: 10_000 }, async () => {
+  const server = createServer(() => {});
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const host = `127.0.0.1:${server.address().port}`;
+  const saved = { FORGEJO_TOKEN: process.env.FORGEJO_TOKEN, FORGEJO_TOKEN_HOST: process.env.FORGEJO_TOKEN_HOST };
+  Object.assign(process.env, { FORGEJO_TOKEN: "test-token", FORGEJO_TOKEN_HOST: host });
+  try {
+    const dir = await checkout(root, { web: `http://${host}`, host });
+    await assert.rejects(invoke(openForge({ ...loadForge(dir), timeout: 200 }), "repo view", {}), { code: "FORGE_UNREACHABLE" });
+  } finally {
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
 });

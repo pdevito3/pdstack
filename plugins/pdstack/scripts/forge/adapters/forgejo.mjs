@@ -219,7 +219,9 @@ export function createForgejoAdapter(config) {
     if (body !== undefined) headers["content-type"] = "application/json";
     let response;
     try {
-      response = await fetch(`${web}/api/v1${path}`, { method, headers, body: form ?? (body === undefined ? undefined : JSON.stringify(body)) });
+      response = await fetch(`${web}/api/v1${path}`, {
+        method, headers, body: form ?? (body === undefined ? undefined : JSON.stringify(body)), signal: config.timeout ? AbortSignal.timeout(config.timeout) : undefined,
+      });
     } catch (error) {
       throw new ForgeError("FORGE_UNREACHABLE", `cannot reach ${web}: ${error.cause?.code ?? error.message}`, ["Check that the forge host in .agents/pdstack.json names the Forgejo server, and that it is up"]);
     }
